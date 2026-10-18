@@ -34,8 +34,8 @@ export default function RegisterScreen() {
       return;
     }
 
-    if (password.length < 8) {
-      setErrorMessage('Password must be at least 8 characters in length.');
+    if (password.length < 10) {
+      setErrorMessage('Password must be at least 10 characters long.');
       return;
     }
 
@@ -60,7 +60,7 @@ export default function RegisterScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <BrandHeader title="Create Client Account" subtitle="Experience premier London travel" onBack={() => router.back()} />
+      <BrandHeader title="Create Private Account" subtitle="For clients booking journeys with Comfort Chauffeurs" onBack={() => router.back()} />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -68,6 +68,14 @@ export default function RegisterScreen() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {errorMessage && <ErrorState message={errorMessage} onRetry={() => setErrorMessage(null)} />}
+
+          <View style={styles.noteCard}>
+            <Text style={styles.noteTitle}>A private client account</Text>
+            <Text style={styles.noteText}>
+              Use it to send journey requests, review quotes and follow your trips. Chauffeur, partner and staff accounts are
+              set up by Comfort Chauffeurs and are not created here.
+            </Text>
+          </View>
 
           <View style={styles.formCard}>
             <View style={styles.inputGroup}>
@@ -78,6 +86,8 @@ export default function RegisterScreen() {
                 placeholder="e.g. Lord Alexander Wright"
                 placeholderTextColor={colors.charcoalMuted}
                 autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
                 style={styles.input}
               />
             </View>
@@ -92,6 +102,8 @@ export default function RegisterScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
                 style={styles.input}
               />
             </View>
@@ -104,24 +116,28 @@ export default function RegisterScreen() {
                 placeholder="+44 7700 900077"
                 placeholderTextColor={colors.charcoalMuted}
                 keyboardType="phone-pad"
+                autoComplete="tel"
+                textContentType="telephoneNumber"
                 style={styles.input}
               />
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>PASSWORD (MIN 8 CHARACTERS)</Text>
+              <Text style={styles.label}>PASSWORD (MIN 10 CHARACTERS)</Text>
               <TextInput
                 value={password}
                 onChangeText={setPassword}
                 placeholder="••••••••••••"
                 placeholderTextColor={colors.charcoalMuted}
                 secureTextEntry
+                autoComplete="new-password"
+                textContentType="newPassword"
                 style={styles.input}
               />
             </View>
 
             <PrimaryButton
-              title="CREATE ACCOUNT"
+              title="CREATE PRIVATE ACCOUNT"
               onPress={handleRegister}
               loading={loading}
               style={styles.submitBtn}
@@ -129,7 +145,7 @@ export default function RegisterScreen() {
 
             <View style={styles.loginRow}>
               <Text style={styles.loginPrompt}>Already have an account? </Text>
-              <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
+              <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
                 <Text style={styles.loginLink}>Sign in</Text>
               </TouchableOpacity>
             </View>
@@ -141,6 +157,26 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  noteCard: {
+    backgroundColor: colors.goldGlow,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.lg,
+    marginBottom: spacing.lg
+  },
+  noteTitle: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 17,
+    marginBottom: 4
+  },
+  noteText: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    lineHeight: 19
+  },
   safeArea: {
     flex: 1,
     backgroundColor: colors.charcoal

@@ -236,8 +236,8 @@ export default function LoginScreen() {
             {/* Register Link */}
             <View style={styles.registerPromptRow}>
               <Text style={styles.registerPromptText}>New private client? </Text>
-              <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-                <Text style={styles.registerLinkText}>Register here</Text>
+              <TouchableOpacity onPress={() => router.replace('/(auth)/register')}>
+                <Text style={styles.registerLinkText}>Create a private account</Text>
               </TouchableOpacity>
             </View>
           </View>

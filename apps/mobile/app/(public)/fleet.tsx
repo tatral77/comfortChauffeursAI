@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -16,31 +16,16 @@ import { VehicleCard } from '../../src/components/VehicleCard';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
-import { api } from '../../src/api/client';
-import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
+import { Vehicle } from '@comfort-chauffeurs/contracts';
+import { useVehicles, hourlyLabel } from '../../src/hooks/useVehicles';
+import { vehicleImageFor } from '../../src/data/vehicleImages';
 
 export default function FleetScreen() {
   const router = useRouter();
   const { isAuthenticated, availableWorkspaces } = useAuth();
-  const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
-  const [loading, setLoading] = useState(false);
+  const { vehicles } = useVehicles();
+  const [loading] = useState(false);
   const [selectedVehForModal, setSelectedVehForModal] = useState<Vehicle | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    api
-      .getVehicles()
-      .then((data) => {
-        if (mounted && Array.isArray(data) && data.length > 0) {
-          setVehicles(SEED_VEHICLES);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const handleSelectVehicle = (slug: string) => {
     if (isAuthenticated && availableWorkspaces.includes('customer')) {
@@ -62,7 +47,7 @@ export default function FleetScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
         title="The Executive Fleet"
-        subtitle="Verified Mercedes-Benz vehicles & capacities"
+        subtitle="Published rates and specifications"
         onBack={() => router.back()}
       />
 
@@ -74,19 +59,16 @@ export default function FleetScreen() {
           </View>
         ) : (
           vehicles.map((veh) => {
-            const cap = veh.verifiedPassengerCapacity || 3;
-            const hrRate = veh.publishedHourlyRatePence
-              ? `£${(veh.publishedHourlyRatePence / 100).toFixed(0)}`
-              : undefined;
+            const hrRate = veh.publishedHourlyRatePence ? hourlyLabel(veh) : undefined;
 
             return (
               <VehicleCard
                 key={veh.id}
                 name={veh.displayName}
                 category={veh.category}
-                passengers={cap}
-                luggage={2}
-                cabinBags={2}
+                imageUrl={vehicleImageFor(veh.slug)}
+                seatLabel={veh.publishedSeatLabel}
+                bagLabel={veh.publishedBagLabel || undefined}
                 hourlyRate={hrRate}
                 onSelect={() => handleSelectVehicle(veh.slug)}
                 onPressDetails={() => setSelectedVehForModal(veh)}

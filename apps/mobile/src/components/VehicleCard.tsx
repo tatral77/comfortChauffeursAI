@@ -7,9 +7,12 @@ interface VehicleCardProps {
   name: string;
   category: string;
   imageUrl?: any;
-  passengers: number;
-  luggage: number;
+  passengers?: number;
+  luggage?: number;
   cabinBags?: number;
+  /** Published labels from the fleet listing (not verified capacities), e.g. "4 Seats" */
+  seatLabel?: string;
+  bagLabel?: string;
   hourlyRate?: string;
   onSelect?: () => void;
   onPressDetails?: () => void;
@@ -22,6 +25,8 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   passengers,
   luggage,
   cabinBags,
+  seatLabel,
+  bagLabel,
   hourlyRate,
   onSelect,
   onPressDetails
@@ -50,16 +55,20 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
           )}
         </View>
 
-        {/* Vehicle verified capacities */}
+        {/* Published capacity labels (verified capacities are confirmed by the office) */}
         <View style={styles.specsRow}>
-          <View style={styles.specItem}>
-            <Text style={styles.specIcon}>👤</Text>
-            <Text style={styles.specText}>{passengers} Passengers</Text>
-          </View>
-          <View style={styles.specItem}>
-            <Text style={styles.specIcon}>🧳</Text>
-            <Text style={styles.specText}>{luggage} Large Luggage</Text>
-          </View>
+          {(seatLabel || passengers !== undefined) && (
+            <View style={styles.specItem}>
+              <Text style={styles.specIcon}>👤</Text>
+              <Text style={styles.specText}>{seatLabel ?? `${passengers} Passengers`}</Text>
+            </View>
+          )}
+          {(bagLabel || luggage !== undefined) && (
+            <View style={styles.specItem}>
+              <Text style={styles.specIcon}>🧳</Text>
+              <Text style={styles.specText}>{bagLabel ?? `${luggage} Large Luggage`}</Text>
+            </View>
+          )}
           {cabinBags !== undefined && (
             <View style={styles.specItem}>
               <Text style={styles.specIcon}>💼</Text>
@@ -110,7 +119,7 @@ const styles = StyleSheet.create({
   },
   image: {
     width: '100%',
-    height: 180,
+    aspectRatio: 800 / 402,
     backgroundColor: '#192026'
   },
   imagePlaceholder: {

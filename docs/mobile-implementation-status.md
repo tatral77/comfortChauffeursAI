@@ -124,3 +124,14 @@
 ## 6. Phase M3 Boundary Stop
 
 Per Section 11 of `Comfort_Chauffeurs_Mobile_App_Development_Prompt.txt`, development is **halted at the Mobile Phase M3 boundary**. Mobile Phase M4 (*Admin and Dispatch*) will begin only upon explicit user instruction.
+
+---
+
+## Home screen redesign, accounts and splash (18 Oct 2026)
+
+- **Hero**: full-bleed photographic hero (`HomeHero`) with gradient overlay, animated entrance, "Travel in comfort" headline and two clear actions (Sign in / Create private account). Copy only uses published facts: the old home screen's unverified claims (TfL licensed, 60-minute waiting, live flight tracking, carbon-neutral fleet, 24/7, invented rates and capacities) were removed.
+- **Vehicle images**: the four fleet photos are bundled in `assets/images/vehicles` and matched by fleet slug (`src/data/vehicleImages.ts`). The API only returns web paths, which a native app cannot load, which is why the cards were blank. Home has a snap-scrolling carousel (`FeaturedVehicleCard`); the Fleet screen shows photos too. Rates, seats and bags now come from the published fleet data (`useVehicles` falls back to the bundled fleet when offline); capacities are shown as published labels, not invented numbers.
+- **Accounts**: separate "Already a client? Sign in" and "New? Register private account" cards on home, a dedicated "Create Private Account" screen that explains what a private account is (chauffeur, partner and staff accounts are provisioned by Comfort Chauffeurs), and cross-links between the two screens. Registration now enforces the API's 10-character minimum (it previously allowed 8 and would have been rejected by the server).
+- **Splash**: native splash stays up until a matching branded screen is laid out, then the logo, gold rule and "Travel in comfort" animate for at least 1.8 s (max 4.5 s) and fade into the app. Honours reduced motion. Fonts (Taviraj, Mulish) are now actually loaded; before, the brand serif was never registered.
+- Verified in the Expo web preview at 390 px (splash, hero, carousel, services, account cards, register screen) and by typecheck plus the M1-M3 gates. Not verified on a physical phone or in a release build; the native splash only shows in a development/release build, not Expo Go.
+- Not done: Sign in screen visual polish beyond wording, push/notification screens, light mode.
