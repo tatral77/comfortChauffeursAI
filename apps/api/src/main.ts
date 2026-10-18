@@ -11,6 +11,9 @@ import { validateEnv, getAllowedOrigins } from './config/env.validation';
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   // Load env files before validating (first file wins; real environment variables win over both).
+  // ENV_FILE selects an explicit file (used by the local test setup, e.g. ENV_FILE=.env.test) so test
+  // settings can never silently override the normal .env when the API is started the usual way.
+  if (process.env.ENV_FILE) dotenv.config({ path: process.env.ENV_FILE });
   dotenv.config({ path: '.env.local' });
   dotenv.config({ path: '.env' });
   validateEnv();

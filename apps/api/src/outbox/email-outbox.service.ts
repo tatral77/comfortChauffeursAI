@@ -254,6 +254,9 @@ export class EmailOutboxService implements OnModuleInit {
     } else if (rawType.includes('contact')) {
       headerTitle = 'New Client Website Enquiry';
       badgeLabel = 'CONCIERGE NOTICE';
+    } else if (rawType.includes('acceptance_confirmation')) {
+      headerTitle = 'Quotation Accepted';
+      badgeLabel = 'CLIENT CONFIRMATION';
     } else if (rawType.includes('quote_issued')) {
       headerTitle = 'Quotation Prepared';
       badgeLabel = 'OFFICIAL QUOTATION';

@@ -326,3 +326,10 @@ Owner input still needed before relying on this copy:
 - Playwright E2E (desktop Chrome + Pixel 7) with axe accessibility checks: 99 passed, 12 skipped (device-specific) locally.
 - Defects found and fixed by the new checks: low-contrast step labels and notes, in-text links relying on colour, **unlabelled login/register inputs**, and a **horizontal overflow on the signed-in customer dashboard on phones** (portal nav and claim form did not wrap).
 - Migrations verified from scratch on a fresh database (78 tables, RLS on all).
+
+### Email notifications (18 Oct 2026)
+- **Why clients got no booking confirmation**: the code already queued a client acknowledgement for every booking. It was never delivered because the API was picking up `apps/api/.env.local` (created for local testing) ahead of `.env`. That file set `EMAIL_TEST_MODE=true`, so mail went to an in-memory test transport and was marked "sent" without leaving the server. Test settings now live in `apps/api/.env.test` (selected with `ENV_FILE=.env.test`), so a normally started API uses `.env`. The real SMTP login in `.env` was verified (connect and authenticate only; no email was sent).
+- **Quotation sent**: client email plus a copy to the office mailbox (`BOOKING_TO_EMAIL`, default info@comfortchauffeur.com), on issue and on re-send. Subject of the office copy says who it was sent to; Reply-To is the client.
+- **Quotation accepted**: office notification (now configurable instead of hard-coded) plus a new confirmation to the client that records the acceptance and total, and states that the team will confirm the remaining arrangements (no promise of chauffeur or payment). Delivery is triggered immediately after acceptance.
+- Each recipient has its own outbox row, so one failing address does not block the other. Test: `tests/email_flows.test.js`.
+- Not covered: a real end-to-end send to a mailbox (no live emails were sent), and SPF/DKIM for comfortchauffeur.com, which affect inbox placement and must be set in DNS.

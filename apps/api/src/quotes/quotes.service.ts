@@ -9,6 +9,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { EmailOutboxService } from '../outbox/email-outbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   QuoteVersionDto,
   QuoteLineDto,
@@ -58,6 +59,27 @@ export class QuotesService {
       issuedAt: row.issued_at,
       createdAt: row.created_at
     };
+  }
+
+
+  /** The office mailbox that receives a copy of every quotation event (configurable, defaults to the published address). */
+  private officeEmail(): string {
+    return process.env.BOOKING_TO_EMAIL || process.env.CONTACT_TO_EMAIL || BUSINESS_INFO.email;
+  }
+
+  /**
+   * Queues one outbox email. Each recipient gets its own row (own event key, retries and delivery state),
+   * so a failure for one address never blocks the other.
+   */
+  private async queueEmail(
+    db: { query: (text: string, params?: any[]) => Promise<any> },
+    row: { eventKey: string; quoteId: string; template: string; recipient: string; replyTo?: string; subject: string; payload: object }
+  ) {
+    await db.query(
+      `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, reply_to, subject, payload)
+       VALUES ($1, 'quote', $2, $3, $4, $5, $6, $7)`,
+      [row.eventKey, row.quoteId, row.template, row.recipient, row.replyTo || null, row.subject, JSON.stringify(row.payload)]
+    );
   }
 
   async getQuotesForBooking(bookingId: string, user: UserProfile): Promise<QuoteVersionDto[]> {
@@ -384,18 +406,25 @@ export class QuotesService {
         [quote.id, quote.booking_id]
       );
 
-      // 4. Queue Outbox Notification to Booker
-      await client.query(
-        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-         VALUES ($1, 'quote', $2, 'quote_issued', $3, $4, $5)`,
-        [
-          `quote-issued-${quote.id}-${Date.now()}`,
-          quote.id,
-          booking.booker_email,
-          emailPayload.subject,
-          JSON.stringify(emailPayload)
-        ]
-      );
+      // 4. Queue Outbox Notifications: the client, and a copy for the office
+      await this.queueEmail(client, {
+        eventKey: `quote-issued-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_issued',
+        recipient: booking.booker_email,
+        replyTo: this.officeEmail(),
+        subject: emailPayload.subject,
+        payload: emailPayload
+      });
+      await this.queueEmail(client, {
+        eventKey: `quote-issued-office-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_issued',
+        recipient: this.officeEmail(),
+        replyTo: booking.booker_email,
+        subject: `Quotation sent to ${booking.booker_email}: ${emailPayload.subject}`,
+        payload: { ...emailPayload, subject: `Quotation sent to ${booking.booker_email}: ${emailPayload.subject}` }
+      });
 
       // 5. Audit Log
       await client.query(
@@ -465,17 +494,24 @@ export class QuotesService {
     const expiresAt = quote.expires_at ? new Date(quote.expires_at) : new Date(Date.now() + 72 * 3600 * 1000);
     const emailPayload = this.buildQuotationPayload(quote, booking, linesRes.rows, expiresAt);
 
-    await this.db.query(
-      `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-       VALUES ($1, 'quote', $2, 'quote_issued', $3, $4, $5)`,
-      [
-        `quote-send-${quote.id}-${Date.now()}`,
-        quote.id,
-        booking.booker_email,
-        emailPayload.subject,
-        JSON.stringify(emailPayload)
-      ]
-    );
+    await this.queueEmail(this.db, {
+      eventKey: `quote-send-${quote.id}-${Date.now()}`,
+      quoteId: quote.id,
+      template: 'quote_issued',
+      recipient: booking.booker_email,
+      replyTo: this.officeEmail(),
+      subject: emailPayload.subject,
+      payload: emailPayload
+    });
+    await this.queueEmail(this.db, {
+      eventKey: `quote-send-office-${quote.id}-${Date.now()}`,
+      quoteId: quote.id,
+      template: 'quote_issued',
+      recipient: this.officeEmail(),
+      replyTo: booking.booker_email,
+      subject: `Quotation re-sent to ${booking.booker_email}: ${emailPayload.subject}`,
+      payload: { ...emailPayload, subject: `Quotation re-sent to ${booking.booker_email}: ${emailPayload.subject}` }
+    });
 
     await this.db.query(
       `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
@@ -536,7 +572,7 @@ export class QuotesService {
       throw new ConflictException('This quotation has expired. Please contact our office for a refreshed quote.');
     }
 
-    return this.db.transaction(async (client) => {
+    const accepted = await this.db.transaction(async (client) => {
       // Update quote status to accepted
       const updRes = await client.query(
         `UPDATE quote_versions
@@ -582,16 +618,43 @@ export class QuotesService {
         submittedAt: new Date().toISOString()
       };
 
-      await client.query(
-        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-         VALUES ($1, 'quote', $2, 'quote_accepted', 'info@comfortchauffeur.com', $3, $4)`,
-        [
-          `quote-accepted-${quote.id}-${Date.now()}`,
-          quote.id,
-          `Quote Accepted: ${booking.public_reference}`,
-          JSON.stringify(emailPayload)
-        ]
-      );
+      await this.queueEmail(client, {
+        eventKey: `quote-accepted-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_accepted',
+        recipient: this.officeEmail(),
+        replyTo: user.email,
+        subject: `Quote Accepted: ${booking.public_reference}`,
+        payload: emailPayload
+      });
+
+      // Confirmation to the client. Wording records the acceptance only: it does not promise a
+      // chauffeur, vehicle or payment, which are arranged by the office afterwards.
+      const acceptedTotal = `£${(quote.total_pence / 100).toFixed(2)}`;
+      await this.queueEmail(client, {
+        eventKey: `quote-accepted-client-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'acceptance_confirmation',
+        recipient: booking.booker_email,
+        replyTo: this.officeEmail(),
+        subject: `Quotation accepted [${booking.public_reference}] - Comfort Chauffeurs`,
+        payload: {
+          reference: booking.public_reference,
+          type: 'acceptance_confirmation',
+          senderName: 'Comfort Chauffeurs',
+          senderEmail: this.officeEmail(),
+          subject: `Quotation accepted [${booking.public_reference}] - Comfort Chauffeurs`,
+          rawContent:
+            `Dear ${booking.booker_name || 'Client'},\n\n` +
+            `Thank you. We have recorded your acceptance of quotation version ${quote.version_number} for booking ${booking.public_reference}.\n\n` +
+            `Accepted total: ${acceptedTotal}\n\n` +
+            `Our team will contact you to confirm the remaining arrangements for your journey. ` +
+            `If anything needs to change, reply to this email or call ${BUSINESS_INFO.phone}.\n\n` +
+            `Warm regards,\nComfort Chauffeurs\n${BUSINESS_INFO.email}`,
+          fullData: { reference: booking.public_reference, vehicleDisplayName: undefined },
+          submittedAt: new Date().toISOString()
+        }
+      });
 
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
@@ -606,6 +669,12 @@ export class QuotesService {
 
       return this.mapQuote(updRes.rows[0], linesRes.rows);
     });
+
+    // Deliver the confirmation emails now rather than waiting for the next worker tick.
+    this.emailOutboxService.processOutbox().catch((err) => {
+      this.logger.warn(`Failed to immediately process outbox after quote acceptance: ${err.message}`);
+    });
+    return accepted;
   }
 
   async declineQuote(quoteId: string, user: UserProfile, reason?: string): Promise<QuoteVersionDto> {
