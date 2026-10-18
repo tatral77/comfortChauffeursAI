@@ -1,0 +1,180 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Calendar, Search, Filter, Clock, MapPin, Eye } from 'lucide-react';
+import { getAdminBookings } from '@/lib/api';
+
+export default function AdminBookingsListPage() {
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
+
+  const fetchBookings = async () => {
+    setLoading(true);
+    try {
+      const data = await getAdminBookings(statusFilter || undefined, search || undefined);
+      setBookings(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBookings();
+  }, [statusFilter]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    fetchBookings();
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '28px', flexWrap: 'wrap', gap: '16px' }}>
+        <div>
+          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            Bookings Directory
+          </h1>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.92rem' }}>
+            Manage passenger reservations, vehicle dispatch, internal notes, and changes.
+          </p>
+        </div>
+
+        {/* Search & Filters */}
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px' }}>
+            <input
+              type="text"
+              placeholder="Search reference, name, email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{
+                padding: '8px 14px',
+                backgroundColor: 'rgba(255,255,255,0.04)',
+                border: '1px solid var(--color-border)',
+                color: '#FFF',
+                fontSize: '0.85rem',
+                minWidth: '240px'
+              }}
+            />
+            <button type="submit" className="btn btn-outline" style={{ padding: '8px 14px' }}>
+              <Search size={15} />
+            </button>
+          </form>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{
+              padding: '8px 12px',
+              backgroundColor: '#12171B',
+              border: '1px solid var(--color-border)',
+              color: '#FFF',
+              fontSize: '0.85rem'
+            }}
+          >
+            <option value="">All Statuses</option>
+            <option value="requested">Requested</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          overflowX: 'auto'
+        }}
+      >
+        {loading ? (
+          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+        ) : bookings.length === 0 ? (
+          <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No bookings matching your criteria.</div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Ref</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Booker</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Vehicle</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Route</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Pickup Time</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Status</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)', textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings.map((b) => (
+                <tr key={b.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <td style={{ padding: '12px 16px', color: 'var(--color-gold)', fontWeight: 600 }}>
+                    {b.publicReference}
+                  </td>
+                  <td style={{ padding: '12px 16px', color: '#FFF' }}>
+                    {b.bookerName} <br />
+                    <span style={{ fontSize: '0.78rem', color: '#888' }}>{b.bookerEmail}</span>
+                  </td>
+                  <td style={{ padding: '12px 16px', color: '#CCC' }}>
+                    {b.job?.vehicleName}
+                  </td>
+                  <td style={{ padding: '12px 16px', color: '#BBB', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {b.job?.pickupAddress} &rarr; {b.job?.dropoffAddress}
+                  </td>
+                  <td style={{ padding: '12px 16px', color: '#CCC' }}>
+                    {new Date(b.job?.pickupAt || b.createdAt).toLocaleString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        textTransform: 'uppercase',
+                        padding: '2px 8px',
+                        backgroundColor:
+                          b.status === 'confirmed'
+                            ? 'rgba(34, 197, 94, 0.15)'
+                            : b.status === 'cancelled'
+                            ? 'rgba(239, 68, 68, 0.15)'
+                            : 'rgba(215, 182, 93, 0.15)',
+                        color:
+                          b.status === 'confirmed'
+                            ? '#4ADE80'
+                            : b.status === 'cancelled'
+                            ? '#F87171'
+                            : 'var(--color-gold)',
+                        border: '1px solid currentColor'
+                      }}
+                    >
+                      {b.status}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                    <Link
+                      href={`/admin/bookings/${b.id}`}
+                      className="btn btn-outline"
+                      style={{ padding: '6px 14px', fontSize: '0.78rem' }}
+                    >
+                      Manage &rarr;
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}

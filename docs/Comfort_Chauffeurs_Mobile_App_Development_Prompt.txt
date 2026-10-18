@@ -1,0 +1,244 @@
+COMFORT CHAUFFEURS
+SINGLE MOBILE APP DEVELOPMENT PLAN AND AI CODING AGENT PROMPT
+React Native • Expo • TypeScript • JWT • Existing NestJS and Supabase
+Prepared 15 October 2026
+
+HOW TO USE THIS PROMPT
+Attach this file, the website content/design reference and the website Phases 2–6 specification to the coding agent with access to the actual repositories.
+Default command: “Audit the existing website/backend, then implement Mobile Phase M1 completely. Pass its acceptance gate and stop before M2.”
+For an entire development run: “Implement Mobile Phases M1 through M6 sequentially. Pass every gate before continuing. Use sandbox integrations; preserve the website and existing data. Report exact production configuration requirements.”
+M1–M6 are MOBILE phases and must not be confused with the website phases numbered 1–6. A written website specification does not prove any backend feature is implemented.
+
+1. PRODUCT OBJECTIVE
+Build ONE installable Comfort Chauffeurs app for both iOS and Android, using one Expo/React Native project and role-based experiences for:
+- Customer
+- Company Chauffeur
+- Admin, with capability-based staff permissions
+- External Chauffeur
+Use one app identity/package per platform, not four separate apps. One person may hold multiple authorised roles. After login, show a role/workspace selector only for roles returned by the server. Preserve each role's navigation separately, clear sensitive caches on switch and never allow self-assignment of privileged roles.
+External chauffeuring company coordinator management remains on the website unless separately requested. A driver supplied by an external company can use the external-chauffeur workspace only with explicit approved company membership and job scope; this does not grant company-wide coordinator access.
+The app must be native mobile UI, not a WebView wrapper around the website. Limited hosted browser flows for authentication/payment/document viewing are allowed where appropriate.
+
+2. VERSION POLICY AND TECHNICAL BASELINE
+Use the LATEST STABLE Expo SDK available when implementation begins and the React Native/React versions officially supported by that SDK. “Latest” does not mean installing independently latest React Native on top of an incompatible Expo SDK. Avoid canary, beta and release-candidate packages by default.
+Version check on 15 October 2026: Expo's latest reference identifies SDK 57; its official SDK page lists React Native 0.86. React Native's own latest release series is 0.87, while Expo SDK 58 is shown as beta. Therefore prefer the latest stable Expo-supported combination, rechecking at project start rather than freezing this dated snapshot.
+Use create-expo-app's stable TypeScript setup, Expo Router and compatible stable packages. Resolve native packages with npx expo install; run Expo dependency validation and Expo Doctor. Record exact resolved versions, package-manager version, Node requirements and lockfile in docs/mobile-version-matrix.md. Verify iOS/Android build tool and OS requirements from current official documentation. Use development builds when native functionality requires them; Expo Go success is not release-build validation.
+Recommended capabilities: secure token storage, font/image loading, notifications, splash screen, document/image picking, local authentication where selected, network state and optional location. Select libraries only after compatibility checks. Reuse one query/cache library and one form-validation strategy; do not stack redundant solutions.
+
+3. REUSE THE WEBSITE BACKEND
+Keep Next.js for the website. Add apps/mobile to the existing monorepo where practical, sharing typed API contracts and design tokens. React Native views are not interchangeable with web JSX/CSS; share concepts and safe utilities, not DOM components.
+NestJS owns booking, pricing, quote acceptance, assignments, offer acceptance, status transitions, refunds and permissions. Supabase remains the shared database/Auth/Storage system. All mobile business mutations go through NestJS. Do not create a second mobile booking database, competing status enums or parallel finance logic.
+Inspect current API/OpenAPI, migrations, business services, auth issuer, storage policies, outbox and actual test results. Map missing endpoints in docs/mobile-api-gap-analysis.md. Implement necessary backend additions incrementally and with website regression tests. Never fake success because a backend endpoint is absent.
+Suggested structure:
+apps/mobile/app/(public), (auth), (customer), (chauffeur), (admin), (external-chauffeur)
+apps/mobile/src/features, components, theme, api, auth, notifications, storage, sync, assets
+packages/contracts and packages/design-tokens when suitable
+Keep business rules on the server even when mobile shows early validation.
+
+4. WEBSITE-MATCHED DESIGN SYSTEM
+Inspect the current implemented website first. Preserve its approved logo and content, using the existing reference when helpful. Do not silently redesign the business or invent a new logo.
+Observed brand foundation:
+Gold #D7B65D; charcoal #192026; white #FFFFFF; light surface #F5F5F5.
+Taviraj for branded headings; Mulish for body, labels and operational interfaces, subject to approved font assets/licensing.
+Luxury vehicle photography, restrained iconography, dark photographic hero treatments, clear hierarchy and gold primary actions. The website uses square gold buttons and white fleet cards; retain that character with minimal corner rounding where mobile ergonomics require it.
+Proposed mobile tokens, not measurements of the website: 4/8/12/16/24/32 spacing; 16–20 horizontal gutters; body 16–17; labels 14–16; screen titles 26–32; compact heading 20–24. Support system text scaling. Use at least 44 pt iOS/48 dp Android touch targets where applicable. Status must use text/icons as well as colour.
+Use charcoal text on gold buttons after contrast testing. Avoid small gold text on white. Respect safe areas, keyboard insets, notches, gesture bars and Android back behaviour. Forms must remain usable with large text and an open keyboard. Provide reduced-motion variants and screen-reader semantics.
+The public/customer experience can use larger photography; driver/admin screens prioritise clear next actions and readable job data. Maintain one design language across all workspaces.
+Shared components: BrandHeader, PrimaryButton, SecondaryButton, VehicleCard, JourneySummary, ItineraryTimeline, StatusChip, QuoteBreakdown, BookingStepIndicator, EmptyState, ErrorState, LoadingSkeleton, ConfirmationSheet, DocumentTile, RoleSwitcher and ConnectivityBanner.
+Create a UI gallery/demo route restricted to development for visual review. Do not ship test tools or seeded personal data in production.
+
+5. BEAUTIFUL BRANDED SPLASH SCREEN
+Deliver actual integrated splash assets and configuration, not only a description.
+Native launch layer:
+- Solid charcoal #192026 background, matching the first React screen to prevent a white flash.
+- Centrally placed approved gold Comfort Chauffeurs car-outline logo/mark, high resolution with transparent surroundings, contained without stretching/cropping.
+- Respect native platform icon masks, safe areas and splash layout restrictions. Keep the core mark legible on narrow phones and tablets. Verify current Android/iOS rules instead of forcing a full poster through the native splash API.
+- Use expo-splash-screen's current supported config plugin. Include matching dark configuration where appropriate. Keep config/generated native assets reproducible.
+Optional in-app brand reveal immediately after native launch:
+- Matching charcoal base with a very subtle darker/lighter gradient.
+- Logo above “Comfort Chauffeurs” in Taviraj, with a small quiet “Travel in comfort” line as proposed editorial text, not an existing verified slogan.
+- A restrained gold line or soft glow; no flashing particles, loud animation or busy road graphics.
+- Fade/translate of roughly 250–500 ms only if ready; reduced motion shows a static transition. Do not add an artificial multi-second delay to every launch.
+Preload essential fonts and resolve local session/navigation state with a bounded startup process. Never wait indefinitely for remote images, tracking, push permission or a network request while holding the native splash. Release to a recoverable loading/offline/error screen if needed. Expired sessions go to sign-in without flashing a protected screen.
+Do not recreate the splash when switching roles or every time the app resumes. Deliver source asset, generated platform assets, Expo config and screenshot evidence from release builds on both platforms. Expo Go/development splash behaviour may differ; explicitly verify release builds.
+
+6. JWT AUTHENTICATION AND SESSION DESIGN
+Use JWT access tokens with the SAME trusted identity provider as the website. Default to Supabase Auth-issued JWT access tokens accepted and validated by NestJS. Do not add a second homemade JWT/password system or issue tokens from mobile. If the existing backend already has a different trusted issuer, document a compatible migration/integration before changes.
+NestJS must verify signature against the trusted signing configuration/JWKS, allowed algorithms, issuer, audience where configured, expiry and relevant token claims. JWT decoding alone is not authentication. Never accept a client-selected role/provider/customer ID as authority.
+Use short-lived access tokens and provider-managed rotating/revocable refresh sessions according to current Auth configuration. Store session secrets through a tested secure OS-backed adapter such as Expo SecureStore; avoid plaintext AsyncStorage for refresh tokens. Account for platform size limits, app reinstall/restore behaviour and SDK storage requirements. Keep access tokens in memory where feasible and secure persistence only where necessary. No tokens in analytics, logs, deep-link query strings or crash reports.
+Implement one concurrent refresh operation, bounded retry and session recovery. Replay only safe/idempotent requests after refresh. A failed refresh ends the session; do not loop indefinitely. Logout removes secrets, role caches, local private documents, queued account-bound actions and device push registration. Do not promise that logging out immediately invalidates every JWT without server controls.
+GET /me returns verified memberships and capabilities. Server checks active role/membership for sensitive actions so suspension/removal takes effect promptly. Customer registration is public; chauffeur/external/admin roles require approved provisioning/application workflows. Initial admin must not use a shipped default password.
+Support verified email, password recovery and approved login methods. Auth callbacks use validated allowlisted app/universal links, PKCE/state where required, single-use semantics and secure provider browser sessions. A deep link must not bypass login, MFA, role access or record ownership. Biometric app unlock is optional local convenience, not a replacement for server JWT validation. Admin finance/security actions require configured server step-up/MFA where applicable.
+Shared-device safeguards: obscure sensitive app content in the task-switcher where feasible; re-authenticate sensitive work after configured inactivity. Check revoked permissions on resume/reconnect and revalidate stale screens.
+
+7. BACKEND READINESS MAP
+M1 requires identity/session/API foundations and public content access. Build missing prerequisites explicitly.
+M2 customer management depends on website Phase 2 quote/ownership services; complex itinerary editing depends on website Phase 5 services.
+M3 internal chauffeur operations depend on website Phase 3 dispatch/resources/state machine.
+M4 admin mobile tools depend on website Phases 2–3; provider review features depend on website Phase 4.
+M5 external chauffeur services depend on website Phase 4 offers/compliance/payable services.
+M6 live customer payments depend on website Phase 6 finance; flight monitoring/tracking depend on configured backend adapters.
+The coding agent must either implement an agreed missing shared backend capability or declare the mobile feature unavailable behind a clear feature flag. Never present mocks as live functionality. A blocked optional integration must not block independent mobile work.
+
+MOBILE PHASE M1 — FOUNDATION, SPLASH, JWT AND ROLE NAVIGATION
+Deliver project setup, theme and shared components; integrated splash; authenticated/public routing; JWT login/session refresh/logout; verified /me capabilities; authorised workspace switching; secure configuration; error handling; deep-link foundation and API client.
+Public screens: branded welcome, service/fleet previews, vehicle details, contact/support links, login, customer registration, recovery and verification status. Public content comes from shared approved sources, not new hardcoded contact details.
+Bottom navigation proposals:
+Customer: Home, Book, Trips, Inbox, Account.
+Company Chauffeur: Today, Jobs, Inbox, Account; availability/checklists inside workspace actions.
+Admin: Overview, Bookings, Dispatch, More; alerts inside overview/header.
+External Chauffeur: Offers, Jobs, Earnings, Account; inbox accessible in the header/workspace.
+Use server-granted capabilities to hide unavailable items. One role means direct workspace entry; multiple roles mean authorised selector/last-used preference. Route guards run before protected screens show; backend authorisation is still mandatory.
+Configuration: separate dev/staging/prod API URLs and identifiers; EXPO_PUBLIC values are public, never secrets. Keep payment/private database/admin keys server-side. Add CI checks and startup instructions.
+M1 acceptance:
+- iOS/Android builds launch with the correct splash and no protected-screen flash.
+- Startup handles missing internet, font failure and expired session without hanging.
+- JWT refresh is single-flight; logout clears private cache and device registration.
+- Modified tokens, forged roles and unauthorised deep links fail server checks.
+- Role switching shows only authorised workspaces and clears prior role data.
+- Screen-reader, text scaling, keyboard and safe-area checks pass.
+Default stop: deliver M1 report and wait for the next requested phase.
+
+MOBILE PHASE M2 — CUSTOMER BOOKING AND SELF-SERVICE
+Screens: Home, Fleet, Vehicle Details, Book Journey, Booking Review, Request Receipt, Trips, Trip Details, Quotes, Quote Details, Change/Cancellation Request, Messages, Profile and Documents.
+Build the single-vehicle journey first: choose service and vehicle, pickup/drop-off address and date/time, passenger count, suitcase/cabin bags, special luggage, contact and review. Airport pickup/drop-off collects direction-specific flight/airport/date/terminal details and distinguishes landing, pickup, desired airport arrival and departure times. Use native pickers and visible service time zones. Validate daylight-saving gaps/ambiguity server-side. Do not silently use the device time zone for a London journey when the user is abroad.
+Permit guest requests if the website supports them. Account claiming requires the shared verified one-time ownership flow; matching a typed email/reference is insufficient. All submissions use backend idempotency keys; double taps and reconnect retries cannot create duplicate bookings.
+Respect verified capacity rules, unknown-specification review flags and configured hourly minimums. Do not convert “4 Seats” marketing text into approved passenger capacity. Do not apply hourly minimums to fixed airport transfers by assumption.
+Trip details show commercial, service and payment states separately. A submitted request is not confirmed. Show accepted itinerary/quote revision, released chauffeur details, meeting instructions and support actions. Repeat booking creates a new draft without prior assignment/payment state.
+Quotes: review itemised server totals, terms, expiry and exact itinerary revision; accept/decline through authorised version-checked endpoints. Change requests preserve the current confirmed itinerary until approval. Cancellation request and refund are distinct actions/states.
+Comprehensive booking submodule, only with ready shared backend: event/tour draft, dates, per-vehicle jobs, distinct contacts/loads/routes/times/flight details, duplicate/add/remove, day/group timeline, standby and continuity preferences. Quantities expand into separately editable jobs. Per-leg simultaneous load controls capacity, not cumulative people across a day. Save/reload drafts and surface edit conflicts rather than overwriting another editor. Pending changes show a diff from the approved itinerary.
+Use phone-friendly accordions/cards and step indicators; do not squeeze a desktop grid onto a phone. Optional draft autosave must protect private data and clearly indicate sync state. Quote acceptance, final booking submission and cancellation require online server confirmation.
+M2 acceptance:
+- Normal/airport/hourly requests persist correctly and generate one reference per submission.
+- Customer A cannot open Customer B's trips, documents, quote links or realtime streams.
+- Expired/superseded quotes and stale itinerary revisions cannot be accepted.
+- Website and app show consistent state after edits on either surface.
+- Network loss preserves editable draft input but never displays unverified confirmation.
+- Comprehensive features, if enabled, preserve different per-vehicle details and partial outcomes.
+- No card-payment success is fabricated before the shared finance integration is ready.
+
+MOBILE PHASE M3 — COMPANY CHAUFFEUR OPERATIONS
+Screens: Today, Job List/Calendar, Job Details, Route/Stops, Job Actions, Meeting Instructions, Availability/Leave, Vehicle Checklist, Defects/Incidents, Expense Evidence, Messages and Profile/Documents.
+Company chauffeurs see only their assigned work. Show passenger contacts only within the approved access window. On reassignment/revocation remove access promptly and invalidate cached details. Approved fleet resources, availability and reservations remain controlled by dispatch/backend.
+Actions: acknowledge, en route, arrived, passenger onboard, start journey, complete; waiting/incident/no-show requests through shared state rules. Show current status, next action and recorded timestamps. Prevent illegal transitions and duplicate events server-side. No-show and extra charges require authorised review; GPS alone does not establish liability.
+External navigation handoff to installed maps uses validated destinations. Show useful manual address/terminal details without requiring map availability. Call/message buttons need clear targets; no automatic calls or messages.
+Vehicle checks: pre-service checklist, defects, approved photo evidence and maintenance alerts. Unsafe vehicle state must alert dispatch and block allocation under shared rules. Expense receipts use scoped upload and review, not automatic reimbursement.
+Offline submodule: cache only a minimal time-limited assigned itinerary, protect local records/files and show last-sync time. Queue only permitted operational events, with client event ID, job/assignment revision, occurred_at and received_at. Online authoritative state remains separate from “pending sync”. On reconnect, reject stale/reassigned/cancelled jobs, preserve rejected events for visible resolution and never silently replay against a replacement assignment. Disable offline mutation for quote acceptance, payments, offer acceptance, dispatch allocation and other resource/financial commitments. Purge invalid assignment caches when connectivity permits; explicitly disclose that offline revocation cannot instantly erase disconnected device data.
+Large stationary-use controls and clear dispatch contact. Avoid interactions that encourage use while driving. Offline queue must not silently mark a service complete on the server before acknowledgement.
+M3 acceptance:
+- Wrong chauffeur/job/assignment access fails even with a valid JWT.
+- Reassignment, cancellation and role suspension invalidate stale actions on reconnect.
+- Duplicate/out-of-order events cannot corrupt progress.
+- Defect/incident/expense uploads are private and scoped.
+- Network loss and app restart recover the pending-event queue safely.
+- No passenger price/margin or unrelated driver data appears.
+
+MOBILE PHASE M4 — ADMIN AND DISPATCH
+One mobile admin workspace uses the same staff capabilities as the website. Separate owner, dispatch/operations, customer support and finance actions; not all “admin” users have all permissions.
+Screens: operational Overview, Booking Search/List, Booking Details, Request Review, Quote Builder/Preview, Change/Cancellation Queue, Dispatch List/Timeline, Resource Assignment, Chauffeur/Vehicle Details, Provider Review where ready, Alerts, Enquiries, Messages and Reports summary.
+Prioritise urgent mobile work: today's jobs, unassigned confirmed work, late/missing acknowledgements, unresolved incidents, changed flights, expiring compliance and failed notifications. Use a practical list/day view on phones with optional wider tablet timeline. Complex bulk scheduling/CMS can link to the authorised website if explicitly deferred; document any mobile scope limit rather than hiding it behind nonworking buttons.
+Admin can create/review requests, issue versioned quotes, confirm under policy, process changes, assign/reassign resources and resolve operational alerts. Preview before destructive/financial actions, display consequences and record reasons/actor. Prices and availability checks run on the backend.
+Assignment must use existing transactional reservation logic for chauffeur, actual vehicle, shifts, load, maintenance, credential validity, occupied period and repositioning buffers. Server locks/constraints prevent double booking; dragging a card is not proof of allocation. Failed reassignment must retain the original valid assignment. Show conflict reasons and safe alternatives.
+Provider review/approval and private files require correct staff capabilities. An unauthorised content/support user must not approve credentials, change roles or issue refunds. Finance controls appear only when shared services are ready and capability granted. Sensitive actions use configured step-up/MFA and explicit review screens.
+Contact enquiries retain original visitor message content and accurate email delivery state. Retry via shared outbox, not direct device SMTP. Support staff messaging obeys internal/customer visibility.
+M4 acceptance:
+- Two admins concurrently assigning the same resource cannot both succeed.
+- Stale quote/booking edits show a conflict and preserve data.
+- Capability checks reject finance/security commands from unauthorised staff.
+- Reassignment updates website, driver app and customer information consistently.
+- Customer/internal notes and supplier/customer prices follow visibility rules.
+- All sensitive commands have attributable audit and accurate result states.
+
+MOBILE PHASE M5 — EXTERNAL CHAUFFEUR APPLICATIONS AND WORK
+Screens: Apply/Resume Application, Application Status/Information Requests, Documents, Vehicle Profile, Coverage/Availability, Offers, Offer Details, Accepted Jobs, Job Actions, Earnings, Supplier Invoices, Settlement History and Support.
+Use verified accounts. Application draft/submitted/review/information-required/approved/rejected states follow shared backend workflows. Pending applicants cannot access live offers or work. Documents are privately uploaded using a validated staged flow, size/type limits, quarantine/review and expiry. Camera/photo/document permissions are requested only when needed; allow picker/manual fallback. Approval belongs to authorised reviewers, never the applicant.
+Offer summary shows scope, schedule, load, required vehicle, area, agreed supplier fee, inclusions and expiry. Hide exact passenger contact until the approved release stage. Countdown is informational; server time/expiry wins. Accept/decline commands require online authorisation, current offer revision, eligibility and atomic winner selection. Never queue offer acceptance offline or show accepted before the server commits.
+Accepted jobs reuse M3 operational components with external-provider scope. They must not expose customer selling prices, margin or competitors' records. Changes to accepted scope/fees require supplier agreement variation/reacceptance according to policy. Own company-supplied chauffeurs remain restricted to assigned jobs and approved provider context.
+Earnings distinguish offered fee, agreed fee, approved payable, on-hold/disputed and paid/settled. Submitting an invoice is not payment. Upload invoice/expense evidence and view review decisions. Bank-detail changes use restricted verified backend procedures, not ordinary editable profile fields. Payouts remain shared finance operations.
+Suspension/expired required documents block eligibility and alert dispatch about affected future jobs. Do not silently remove promised work with no operational resolution.
+M5 acceptance:
+- Unapproved applicant cannot retrieve offers or passenger records.
+- Two external users accepting the same offer produce one valid winner.
+- Expired/withdrawn offers fail; retries remain idempotent.
+- Provider A cannot retrieve Provider B's documents, jobs, invoices or push deep links.
+- Document expiry/suspension changes permissions and flags future affected jobs.
+- Earnings agree with backend payable/settlement records and never imply a fake payout.
+
+MOBILE PHASE M6 — PAYMENTS, PUSH, OPTIONAL TRACKING AND RELEASE
+6A Customer finance
+Integrate the chosen shared payment provider's Expo-compatible native SDK or secure hosted checkout in sandbox first. Fetch amount/currency/quote revision from NestJS. Deposits, balance, receipt, refund request and invoices use existing shared services. Never store raw card details or put secret keys in the app. A redirect/native SDK callback is not final proof of capture; display pending until the backend confirms/reconciles provider events. Refresh after returning from checkout or app resume.
+Admin finance screens expose only authorised review/actions. Provider earnings use supplier finance records, not customer charge amounts. Mobile retries cannot duplicate payments/refunds or over-refund. Do not start live charges/payouts during testing.
+6B Push notifications and inbox
+Implement registered-device records per authenticated user, device/install and platform, server-managed tokens, preferences, invalid-token cleanup, logout unlink and capability changes. Push is a delivery hint; in-app inbox/backend state is authoritative. Use a durable notification outbox and provider receipt handling. Delivery is not guaranteed, so urgent dispatch alerts need escalation/fallback.
+Notification text must avoid passenger names, precise pickup addresses, financial details and document contents on lock screens. Payload carries an opaque event/reference only; opening re-fetches authorised details. Handle foreground/background/terminated taps, duplicates, expired links, role mismatch and logged-out states. Denied permission leaves the app usable with inbox/email alternatives. Permission prompts appear contextually, not as mandatory splash prerequisites.
+6C Optional active-service tracking
+Enable only when the owner selects it and shared backend is ready. Customer/admin views have job-scoped permission; chauffeur opts into required active-service collection with clear rationale. Never track all roles or off-duty chauffeurs by default. Request foreground then background access only where necessary and according to current platform policies. Provide manual operational status when permission/OS background execution is unavailable.
+Use authenticated, rate-limited location writes and scoped subscriptions. Store timestamp/accuracy and display stale/offline markers honestly. Stop collection when service/assignment ends, user logs out or tracking is disabled; test lifecycle/task cleanup. Handle battery optimisation, killed app, poor signal and OS limits; never guarantee uninterrupted tracking. Reassignment revokes former viewers and driver access. Define retention, deletion and support procedures.
+6D Optional flight updates
+Read shared flight observations and alerts; retain separate flight/pickup times. Do not change resource schedules automatically from mobile or silently shift later jobs. Dispatch approves conflicts/variations through backend rules.
+6E Performance and release
+Use paginated/virtualised lists, image optimisation and bounded cache. Reconnect subscriptions with fresh auth/scope and invalidate stale data on resume. Handle min-supported-app-version and API compatibility without blocking users unnecessarily. Offline caches expire and must not become a hidden long-term passenger database.
+Deliver Android/iOS development, preview and production build profiles. Verify native permissions, icon, splash, release signing, app links, crash reporting redaction, font/assets and environment separation in release builds. OTA updates must respect native runtime compatibility and rollback; native changes require a new binary. No signing keys or store credentials in git.
+Prepare store metadata, accurate permission explanations, privacy disclosures, support URL, account-deletion workflow with reauthentication and retention exceptions, and reviewer access instructions for all privileged roles. Confirm current store policies at release; do not invent policy compliance. Submission/public release needs the owner's instruction and credentials; preparation and internal testing can be completed first.
+M6 acceptance:
+- Sandbox success/failure/cancellation/timeout/duplicate payment scenarios show correct server state.
+- Push taps cannot cross role/account boundaries and work after cold start/login.
+- Shared-device logout prevents the old account receiving new private notifications.
+- Location denial/background limits do not crash or misrepresent service status.
+- Optional tracking stops appropriately and old/reassigned viewers lose access.
+- Release binaries show branded splash, correct assets and no development secrets/tools.
+- Regression checks cover all four roles and web/mobile consistency.
+
+8. DATA AND API REQUIREMENTS
+Reuse existing booking, job, quote, assignment, offer, document, invoice and payment schemas. Add only mobile necessities such as user_devices/push_tokens, notification_preferences, notification_events/receipts, optional session-device metadata and optional location events. Use additive migrations and no production resets.
+API categories: /me/capabilities; approved public fleet/content; customer booking/quotes/variations/documents; chauffeur assigned jobs/actions/checks; admin requests/dispatch/alerts; applicant documents/review; external offers/agreements/earnings; device registration/inbox; optional active tracking.
+Use shared OpenAPI-generated types or validated contracts; schema validation remains on the server. Every mutation carries idempotency/version information where needed. Return stable errors with safe messages and correlation IDs; never expose stack traces or private records. Use signed storage URLs only after authorisation and keep their expiry short.
+For realtime, use scoped authenticated channels with membership/assignment checks and revocation handling. Do not subscribe every signed-in user to all booking/location/payment database changes. REST refetch after reconnect is required; realtime events can be missed.
+
+9. MOBILE SECURITY AND RELIABILITY CHECKLIST
+- TLS to APIs; no disabled certificate checks; secrets remain server-side.
+- Object-level permissions on every endpoint, export, document and notification target.
+- Supabase RLS/grants and storage policies deny unintended direct access; elevated backend calls require separate permission checks.
+- Deep links and payment redirects use validated destinations. No arbitrary URL execution from messages.
+- Role/customer/provider-scoped query keys; clear caches and subscriptions on switch/logout.
+- Minimise local PII; protect cached files; remove sensitive temporary camera/document files after upload/use.
+- Redact network errors/logs/crash breadcrumbs; no replay analytics on private forms without explicit privacy design.
+- Draft autosave and offline operational events are distinct; show queued/rejected/confirmed truthfully.
+- Account deletion, document retention and location policies require business review; do not promise immediate deletion of legally retained finance records.
+
+10. TESTING AND EVIDENCE
+Test at least two customers, two internal chauffeurs, two external providers and staff with different permissions. Test valid JWTs with wrong role/ownership as well as invalid tokens. Use genuine concurrent backend transactions for offer/assignment/payment races, not only mocked repositories.
+Component tests: forms, role navigation, status components, text scaling and error states.
+Integration tests: secure session storage/refresh, API errors, idempotency, upload failure and queue replay.
+Backend tests: grants/RLS, capability boundaries, version conflicts and lifecycle transitions.
+E2E: customer request/quote/change; admin assign/reassign; chauffeur start/complete; external apply/offer/earnings; sandbox payment/invoice.
+Device matrix: small/large iOS and Android screens, supported minimum OS, keyboard, dark/light system settings, screen readers, reduced motion, large text, offline/slow internet, background/terminated/resumed app and real release-build notification/location behaviour.
+Record actual build/test commands and results. Screenshots from each workspace and launch screen support visual QA; they do not substitute for a working backend. Do not claim device tests passed if only simulator or Expo Go was available.
+
+11. DELIVERABLES AND PHASE GATES
+At each phase deliver source, shared backend changes, migrations, API contracts, test fixtures, README/startup instructions, screenshots and docs/mobile-implementation-status.md. Record completed/blocked/deferred features and production configuration separately.
+Maintain docs/mobile-architecture.md, mobile-permissions.md, mobile-version-matrix.md, mobile-api-gap-analysis.md, mobile-design-system.md, mobile-auth.md, mobile-offline-sync.md and release checklist as relevant. Provide environment templates without secrets and device testing steps.
+Default: finish the selected phase and stop. Explicit all-phase command permits sequential continuation after passing gates. Missing external keys should not stop independent local work, but unverified integrations must be marked unverified. Do not deploy to production, publish to stores, send live test messages or move real money merely to make a demo appear complete.
+
+12. OWNER COMMANDS
+M1: “Implement M1 foundation, website-matched theme, beautiful integrated splash, JWT sessions and all authorised role navigation. Test both platforms and stop before M2.”
+M2: “Verify M1 and backend readiness, implement customer booking/self-service for M2, including comprehensive itineraries only with working shared APIs. Pass the gate and stop.”
+M3: “Implement M3 company chauffeur workflows and the explicit offline-event safeguards. Test reassignment and revoked access. Stop after the gate.”
+M4: “Implement M4 admin mobile operations using existing staff capabilities and dispatch reservations. Pass concurrency/security checks and stop.”
+M5: “Implement M5 external chauffeur applications, private documents, offers, work and earnings. Pass provider isolation/offer-race checks and stop.”
+M6: “Implement M6 payments in sandbox, push/inbox and release readiness. Keep tracking/flight modules disabled unless selected. Deliver tested release builds and remaining production prerequisites.”
+
+OFFICIAL REFERENCES TO RECHECK DURING IMPLEMENTATION
+https://docs.expo.dev/versions/latest/
+https://expo.dev/sdk/57
+https://expo.dev/changelog
+https://reactnative.dev/versions
+https://docs.expo.dev/versions/latest/sdk/splash-screen/
+https://docs.expo.dev/versions/latest/sdk/securestore/
+https://docs.expo.dev/versions/latest/sdk/notifications/
+https://docs.expo.dev/versions/latest/sdk/location/
+https://supabase.com/docs/guides/auth
+https://docs.nestjs.com/security/authentication
+
+FINAL INSTRUCTION
+Build one coherent app with four authorised role experiences, one identity system and one shared business backend. Match the website's visual identity while respecting native mobile usability. Produce the branded splash assets and integrate them. Use trusted JWT sessions, verify every permission server-side, preserve working website behaviour and never disguise missing backend functionality with mock success.

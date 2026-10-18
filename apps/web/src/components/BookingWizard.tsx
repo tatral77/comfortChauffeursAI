@@ -1,0 +1,1061 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Users,
+  Briefcase,
+  Plane,
+  CheckCircle,
+  AlertCircle,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  Info
+} from 'lucide-react';
+import {
+  Vehicle,
+  ServiceType,
+  SERVICE_TYPES,
+  SUPPORTED_AIRPORTS,
+  CreateBookingRequestDto,
+  BookingResponseDto,
+  HOURLY_HIRE_MINIMUM_HOURS
+} from '@comfort-chauffeurs/contracts';
+import { FormField } from './FormField';
+import { ErrorSummary } from './ErrorSummary';
+import { submitBookingRequest } from '../lib/api';
+
+interface BookingWizardProps {
+  vehicles: Vehicle[];
+}
+
+export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
+  const searchParams = useSearchParams();
+  const preselectedVehicle = searchParams.get('vehicle');
+
+  const [step, setStep] = useState(1);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+
+  // Form State
+  const [formData, setFormData] = useState<CreateBookingRequestDto>({
+    vehicleSlug: preselectedVehicle || vehicles[0]?.slug || 'mercedes-benz-s-class-580-e',
+    serviceType: SERVICE_TYPES.POINT_TO_POINT,
+    pickupAddress: '',
+    dropoffAddress: '',
+    pickupDateTime: '',
+    requestedDropoffDateTime: '',
+    passengers: 1,
+    largeSuitcases: 0,
+    cabinBags: 1,
+    specialBaggageNotes: '',
+    bookerName: '',
+    bookerEmail: '',
+    bookerPhone: '',
+    isPassengerBooker: true,
+    passengerName: '',
+    passengerPhone: '',
+    journeyNotes: '',
+    hourlyHours: 6,
+    termsAccepted: false,
+    arrivalAirport: 'LHR',
+    departureAirport: 'LHR',
+    terminal: '',
+    flightNumber: '',
+    airline: '',
+    flightDate: '',
+    scheduledFlightArrivalDateTime: '',
+    requestedChauffeurPickupDateTime: '',
+    meetAndGreetRequested: true,
+    signboardName: '',
+    scheduledFlightDepartureDateTime: '',
+    desiredAirportArrivalDateTime: ''
+  });
+
+  // Set default initial dates (tomorrow morning)
+  useEffect(() => {
+    setIdempotencyKey(`cc-req-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(10, 0, 0, 0);
+
+    const later = new Date(tomorrow);
+    later.setHours(later.getHours() + 2);
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toIsoLocal = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    setFormData((prev) => ({
+      ...prev,
+      pickupDateTime: toIsoLocal(tomorrow),
+      requestedDropoffDateTime: toIsoLocal(later),
+      flightDate: tomorrow.toISOString().split('T')[0]
+    }));
+  }, []);
+
+  const handleChange = (
+    field: keyof CreateBookingRequestDto,
+    value: any
+  ) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const validateStep = (s: number): boolean => {
+    const errs: string[] = [];
+
+    if (s === 1) {
+      if (!formData.pickupAddress.trim()) errs.push('Pickup address is required.');
+      if (!formData.dropoffAddress.trim()) errs.push('Drop-off address is required.');
+      if (!formData.pickupDateTime) errs.push('Pickup date and time is required.');
+      if (!formData.requestedDropoffDateTime) errs.push('Requested drop-off date and time is required.');
+
+      const pickup = new Date(formData.pickupDateTime);
+      const dropoff = new Date(formData.requestedDropoffDateTime);
+
+      if (pickup < new Date(Date.now() - 5 * 60 * 1000)) {
+        errs.push('Pickup date and time cannot be in the past.');
+      }
+      if (dropoff <= pickup) {
+        errs.push('Requested drop-off time must be strictly after pickup time.');
+      }
+
+      if (formData.serviceType === SERVICE_TYPES.HOURLY_HIRE) {
+        if ((formData.hourlyHours || 0) < HOURLY_HIRE_MINIMUM_HOURS) {
+          errs.push(`Hourly hire requires a minimum of ${HOURLY_HIRE_MINIMUM_HOURS} hours.`);
+        }
+      }
+
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !formData.arrivalAirport) {
+        errs.push('Arrival airport is required.');
+      }
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && !formData.departureAirport) {
+        errs.push('Departure airport is required.');
+      }
+    }
+
+    if (s === 2) {
+      if (!formData.vehicleSlug) errs.push('Please select a vehicle.');
+      if (formData.passengers < 1) errs.push('At least 1 passenger is required.');
+      if (formData.largeSuitcases < 0) errs.push('Large suitcase count cannot be negative.');
+      if (formData.cabinBags < 0) errs.push('Cabin bag count cannot be negative.');
+    }
+
+    if (s === 3) {
+      if (!formData.bookerName.trim()) errs.push('Booker full name is required.');
+      if (!formData.bookerEmail.trim() || !formData.bookerEmail.includes('@')) {
+        errs.push('A valid booker email address is required.');
+      }
+      if (!formData.bookerPhone.trim()) errs.push('Booker telephone number is required.');
+
+      if (!formData.isPassengerBooker) {
+        if (!formData.passengerName?.trim()) errs.push('Lead passenger name is required.');
+      }
+    }
+
+    if (s === 4) {
+      if (!formData.termsAccepted) {
+        errs.push('You must acknowledge the booking request terms and privacy notice.');
+      }
+    }
+
+    setErrors(errs);
+    return errs.length === 0;
+  };
+
+  const handleNext = () => {
+    if (validateStep(step)) {
+      setStep((prev) => Math.min(prev + 1, 4));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleBack = () => {
+    setErrors([]);
+    setStep((prev) => Math.max(prev - 1, 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateStep(4)) return;
+
+    setSubmitting(true);
+    setErrors([]);
+
+    try {
+      const result = await submitBookingRequest(formData, idempotencyKey);
+      setSubmissionResult(result);
+    } catch (err: any) {
+      setErrors([err.message || 'Submission failed. Please check your details and try again.']);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // SUCCESS RECEIPT STATE
+  if (submissionResult) {
+    const selectedVeh = vehicles.find((v) => v.slug === formData.vehicleSlug);
+    return (
+      <div
+        className="luxury-card"
+        style={{
+          maxWidth: '780px',
+          margin: '0 auto',
+          padding: '48px 32px',
+          backgroundColor: '#141A1F',
+          border: '1px solid var(--color-gold)',
+          textAlign: 'center'
+        }}
+      >
+        <div
+          style={{
+            width: '64px',
+            height: '64px',
+            margin: '0 auto 20px auto',
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            border: '1px solid #10B981',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
+          <CheckCircle size={36} color="#10B981" />
+        </div>
+
+        <h2 style={{ fontSize: '2rem', marginBottom: '12px', color: '#FFFFFF' }}>
+          Booking Request Received
+        </h2>
+
+        <div
+          style={{
+            display: 'inline-block',
+            backgroundColor: 'var(--color-gold-muted)',
+            border: '1px solid var(--color-gold-border)',
+            padding: '8px 20px',
+            fontFamily: 'monospace',
+            fontSize: '1.2rem',
+            color: 'var(--color-gold)',
+            marginBottom: '24px'
+          }}
+        >
+          Reference: {submissionResult.reference}
+        </div>
+
+        {/* RESTRICTED PENDING WORDING AS REQUIRED BY BRIEF */}
+        <div
+          style={{
+            backgroundColor: 'rgba(215, 182, 93, 0.08)',
+            border: '1px solid var(--color-gold-border)',
+            padding: '20px',
+            textAlign: 'left',
+            marginBottom: '32px'
+          }}
+        >
+          <p style={{ color: '#FFFFFF', fontWeight: 500, marginBottom: '8px' }}>
+            {submissionResult.message}
+          </p>
+          <p style={{ fontSize: '0.88rem', color: '#94A3B8', marginBottom: 0 }}>
+            Our operations team will review your journey details, vehicle allocation, and schedule.
+            A formal quote and booking confirmation will be communicated to{' '}
+            <strong style={{ color: '#FFFFFF' }}>{formData.bookerEmail}</strong>.
+          </p>
+        </div>
+
+        {/* Summary Details */}
+        <div
+          style={{
+            textAlign: 'left',
+            borderTop: '1px solid #232B32',
+            paddingTop: '24px',
+            marginBottom: '32px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '16px',
+            fontSize: '0.92rem'
+          }}
+        >
+          <div>
+            <span style={{ color: '#94A3B8' }}>Vehicle:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500 }}>{selectedVeh?.displayName}</div>
+          </div>
+          <div>
+            <span style={{ color: '#94A3B8' }}>Service Type:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500, textTransform: 'capitalize' }}>
+              {formData.serviceType.replace('-', ' ')}
+            </div>
+          </div>
+          <div>
+            <span style={{ color: '#94A3B8' }}>Pickup Date & Time:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500 }}>
+              {new Date(formData.pickupDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
+            </div>
+          </div>
+          <div>
+            <span style={{ color: '#94A3B8' }}>Pickup Location:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500 }}>{formData.pickupAddress}</div>
+          </div>
+          <div>
+            <span style={{ color: '#94A3B8' }}>Drop-off Location:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500 }}>{formData.dropoffAddress}</div>
+          </div>
+          <div>
+            <span style={{ color: '#94A3B8' }}>Booker Contact:</span>
+            <div style={{ color: '#FFFFFF', fontWeight: 500 }}>
+              {formData.bookerName} ({formData.bookerPhone})
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>
+          <Link href="/" className="btn btn-outline">
+            Return to Homepage
+          </Link>
+          <Link href="/our-fleet" className="btn btn-primary">
+            Explore Fleet
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const selectedVehicleObj = vehicles.find((v) => v.slug === formData.vehicleSlug);
+
+  return (
+    <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+      {/* Step Indicator Header */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '36px',
+          borderBottom: '1px solid #232B32',
+          paddingBottom: '20px'
+        }}
+        aria-label="Booking steps"
+      >
+        {[
+          { num: 1, title: 'Journey' },
+          { num: 2, title: 'Vehicle & Load' },
+          { num: 3, title: 'Contact' },
+          { num: 4, title: 'Review' }
+        ].map((s) => (
+          <div
+            key={s.num}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              opacity: step >= s.num ? 1 : 0.4
+            }}
+          >
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '0px',
+                backgroundColor: step >= s.num ? 'var(--color-gold)' : '#232B32',
+                color: step >= s.num ? 'var(--color-charcoal)' : '#FFFFFF',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontFamily: 'var(--font-serif)'
+              }}
+            >
+              {s.num}
+            </div>
+            <span
+              style={{
+                fontSize: '0.9rem',
+                fontFamily: 'var(--font-serif)',
+                display: 'none',
+                color: step === s.num ? 'var(--color-gold)' : '#FFFFFF'
+              }}
+              className="step-title-desktop"
+            >
+              {s.title}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <ErrorSummary errors={errors} />
+
+      <form onSubmit={handleSubmit} noValidate>
+        {/* STEP 1: JOURNEY */}
+        {step === 1 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>
+              1. Journey Details
+            </h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
+              Select your service type and travel schedule. All times are handled in London time (GMT/BST).
+            </p>
+
+            <FormField id="serviceType" label="Service Type" required>
+              <select
+                id="serviceType"
+                className="form-select"
+                value={formData.serviceType}
+                onChange={(e) => handleChange('serviceType', e.target.value as ServiceType)}
+              >
+                <option value={SERVICE_TYPES.POINT_TO_POINT}>Point-to-Point Transfer</option>
+                <option value={SERVICE_TYPES.AIRPORT_PICKUP}>Airport Pickup (Inbound Landing)</option>
+                <option value={SERVICE_TYPES.AIRPORT_DROPOFF}>Airport Drop-off (Outbound Departure)</option>
+                <option value={SERVICE_TYPES.HOURLY_HIRE}>Hourly Hire (Min 6 Hours)</option>
+              </select>
+            </FormField>
+
+            {/* Airport Pickup Details */}
+            {formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && (
+              <div
+                style={{
+                  backgroundColor: '#0E1215',
+                  border: '1px solid var(--color-gold-border)',
+                  padding: '24px',
+                  marginBottom: '24px'
+                }}
+              >
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '1.1rem', marginBottom: '16px' }}>
+                  Airport Landing & Meet-and-Greet
+                </h4>
+                <div className="grid-2">
+                  <FormField id="arrivalAirport" label="Arrival Airport" required>
+                    <select
+                      id="arrivalAirport"
+                      className="form-select"
+                      value={formData.arrivalAirport}
+                      onChange={(e) => handleChange('arrivalAirport', e.target.value)}
+                    >
+                      {SUPPORTED_AIRPORTS.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField id="terminal" label="Terminal (if known)">
+                    <input
+                      id="terminal"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Terminal 5"
+                      value={formData.terminal || ''}
+                      onChange={(e) => handleChange('terminal', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+
+                <div className="grid-2">
+                  <FormField id="flightNumber" label="Flight Number">
+                    <input
+                      id="flightNumber"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. BA123"
+                      value={formData.flightNumber || ''}
+                      onChange={(e) => handleChange('flightNumber', e.target.value)}
+                    />
+                  </FormField>
+
+                  <FormField id="airline" label="Airline (Optional)">
+                    <input
+                      id="airline"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. British Airways"
+                      value={formData.airline || ''}
+                      onChange={(e) => handleChange('airline', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+
+                <div style={{ marginTop: '12px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={formData.meetAndGreetRequested || false}
+                      onChange={(e) => handleChange('meetAndGreetRequested', e.target.checked)}
+                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
+                    />
+                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                      Request Chauffeur Inside Terminal (Meet & Greet)
+                    </span>
+                  </label>
+                </div>
+
+                {formData.meetAndGreetRequested && (
+                  <div style={{ marginTop: '16px' }}>
+                    <FormField id="signboardName" label="Signboard Name (Chauffeur Display)">
+                      <input
+                        id="signboardName"
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Mr. Smith / ACME Corp"
+                        value={formData.signboardName || ''}
+                        onChange={(e) => handleChange('signboardName', e.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Airport Drop-off Details */}
+            {formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && (
+              <div
+                style={{
+                  backgroundColor: '#0E1215',
+                  border: '1px solid var(--color-gold-border)',
+                  padding: '24px',
+                  marginBottom: '24px'
+                }}
+              >
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '1.1rem', marginBottom: '16px' }}>
+                  Departure Flight Information
+                </h4>
+                <div className="grid-2">
+                  <FormField id="departureAirport" label="Departure Airport" required>
+                    <select
+                      id="departureAirport"
+                      className="form-select"
+                      value={formData.departureAirport}
+                      onChange={(e) => handleChange('departureAirport', e.target.value)}
+                    >
+                      {SUPPORTED_AIRPORTS.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField id="flightNumber" label="Outbound Flight Number">
+                    <input
+                      id="flightNumber"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. VS10"
+                      value={formData.flightNumber || ''}
+                      onChange={(e) => handleChange('flightNumber', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+              </div>
+            )}
+
+            {/* Hourly Hire Hours */}
+            {formData.serviceType === SERVICE_TYPES.HOURLY_HIRE && (
+              <div
+                style={{
+                  backgroundColor: '#0E1215',
+                  border: '1px solid var(--color-gold-border)',
+                  padding: '20px',
+                  marginBottom: '24px'
+                }}
+              >
+                <FormField
+                  id="hourlyHours"
+                  label="Hire Duration (Minimum 6 Hours)"
+                  hint="Our published luxury chauffeuring requires a minimum 6-hour continuous booking."
+                  required
+                >
+                  <input
+                    id="hourlyHours"
+                    type="number"
+                    min={6}
+                    max={72}
+                    className="form-input"
+                    value={formData.hourlyHours || 6}
+                    onChange={(e) => handleChange('hourlyHours', parseInt(e.target.value, 10))}
+                  />
+                </FormField>
+              </div>
+            )}
+
+            {/* Addresses */}
+            <div className="grid-2">
+              <FormField
+                id="pickupAddress"
+                label="Pickup Address / Postcode"
+                hint="Manual address entry supported without third-party autocomplete requirement."
+                required
+              >
+                <input
+                  id="pickupAddress"
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. 515 Battersea Park Rd, London SW11 8BN"
+                  value={formData.pickupAddress}
+                  onChange={(e) => handleChange('pickupAddress', e.target.value)}
+                />
+              </FormField>
+
+              <FormField
+                id="dropoffAddress"
+                label="Drop-off Address / Postcode"
+                hint="Full destination address, venue or hotel."
+                required
+              >
+                <input
+                  id="dropoffAddress"
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Mayfair, London W1J or Heathrow T5"
+                  value={formData.dropoffAddress}
+                  onChange={(e) => handleChange('dropoffAddress', e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            {/* Dates */}
+            <div className="grid-2">
+              <FormField id="pickupDateTime" label="Pickup Date & Time (Europe/London)" required>
+                <input
+                  id="pickupDateTime"
+                  type="datetime-local"
+                  className="form-input"
+                  value={formData.pickupDateTime}
+                  onChange={(e) => handleChange('pickupDateTime', e.target.value)}
+                />
+              </FormField>
+
+              <FormField
+                id="requestedDropoffDateTime"
+                label="Requested Drop-off Date & Time"
+                hint="Requested drop-off time (subject to London traffic/routing, not a guaranteed exact arrival)."
+                required
+              >
+                <input
+                  id="requestedDropoffDateTime"
+                  type="datetime-local"
+                  className="form-input"
+                  value={formData.requestedDropoffDateTime}
+                  onChange={(e) => handleChange('requestedDropoffDateTime', e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '28px' }}>
+              <button type="button" onClick={handleNext} className="btn btn-primary">
+                <span>Next: Vehicle & Load</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 2: VEHICLE & LOAD */}
+        {step === 2 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>
+              2. Vehicle Selection & Capacity
+            </h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
+              Select one vehicle for this request. For multiple vehicles, please contact our office.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', marginBottom: '32px' }}>
+              {vehicles.map((v) => {
+                const isSelected = formData.vehicleSlug === v.slug;
+                return (
+                  <div
+                    key={v.slug}
+                    onClick={() => handleChange('vehicleSlug', v.slug)}
+                    style={{
+                      border: isSelected ? '2px solid var(--color-gold)' : '1px solid #232B32',
+                      backgroundColor: isSelected ? 'rgba(215, 182, 93, 0.05)' : '#0E1215',
+                      padding: '16px 20px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '16px',
+                      transition: 'border-color 0.2s'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                      <input
+                        type="radio"
+                        name="vehicleSelection"
+                        checked={isSelected}
+                        onChange={() => handleChange('vehicleSlug', v.slug)}
+                        style={{ width: '20px', height: '20px', accentColor: 'var(--color-gold)' }}
+                      />
+                      <img
+                        src={v.publicImagePath}
+                        alt={v.displayName}
+                        style={{ width: '100px', height: '50px', objectFit: 'cover' }}
+                      />
+                      <div>
+                        <h4 style={{ fontSize: '1.1rem', color: '#FFFFFF', marginBottom: '2px' }}>
+                          {v.displayName}
+                        </h4>
+                        <div style={{ fontSize: '0.82rem', color: '#94A3B8' }}>
+                          {v.publishedSeatLabel} | {v.publishedBagLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ color: 'var(--color-gold)', fontWeight: 600, fontSize: '1.2rem' }}>
+                        £{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#64748B' }}>
+                        Min {v.publishedMinHours}h
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Multi-vehicle notice */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                backgroundColor: 'rgba(215, 182, 93, 0.08)',
+                border: '1px solid var(--color-gold-border)',
+                padding: '14px 18px',
+                marginBottom: '28px'
+              }}
+            >
+              <Info size={18} color="var(--color-gold)" style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: '0.88rem', color: '#E2E8F0' }}>
+                Need more than one vehicle for a delegation or wedding party?{' '}
+                <Link href="/contact-us" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>
+                  Contact Us directly
+                </Link>{' '}
+                for bespoke multi-vehicle coordination.
+              </div>
+            </div>
+
+            {/* Passenger & Luggage Counts */}
+            <div className="grid-3">
+              <FormField id="passengers" label="Passengers (>= 1)" required>
+                <input
+                  id="passengers"
+                  type="number"
+                  min={1}
+                  max={16}
+                  className="form-input"
+                  value={formData.passengers}
+                  onChange={(e) => handleChange('passengers', parseInt(e.target.value, 10) || 1)}
+                />
+              </FormField>
+
+              <FormField id="largeSuitcases" label="Large Suitcases (>= 0)" required>
+                <input
+                  id="largeSuitcases"
+                  type="number"
+                  min={0}
+                  max={20}
+                  className="form-input"
+                  value={formData.largeSuitcases}
+                  onChange={(e) => handleChange('largeSuitcases', parseInt(e.target.value, 10) || 0)}
+                />
+              </FormField>
+
+              <FormField id="cabinBags" label="Cabin Bags (>= 0)" required>
+                <input
+                  id="cabinBags"
+                  type="number"
+                  min={0}
+                  max={20}
+                  className="form-input"
+                  value={formData.cabinBags}
+                  onChange={(e) => handleChange('cabinBags', parseInt(e.target.value, 10) || 0)}
+                />
+              </FormField>
+            </div>
+
+            <FormField
+              id="specialBaggageNotes"
+              label="Special Baggage / Golf Clubs / Child Seats (Optional)"
+              hint="Specify oversized luggage, musical instruments or child seat requirements."
+            >
+              <input
+                id="specialBaggageNotes"
+                type="text"
+                className="form-input"
+                placeholder="e.g. 2 sets of golf clubs, 1 rear-facing child seat"
+                value={formData.specialBaggageNotes || ''}
+                onChange={(e) => handleChange('specialBaggageNotes', e.target.value)}
+              />
+            </FormField>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
+              <button type="button" onClick={handleBack} className="btn btn-outline">
+                <ArrowLeft size={16} />
+                <span>Back</span>
+              </button>
+              <button type="button" onClick={handleNext} className="btn btn-primary">
+                <span>Next: Contact Details</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3: CONTACT DETAILS */}
+        {step === 3 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>
+              3. Booker & Passenger Details
+            </h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
+              Provide the details of the person making the booking and lead passenger.
+            </p>
+
+            <div className="grid-2">
+              <FormField id="bookerName" label="Full Name" required>
+                <input
+                  id="bookerName"
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Lord James Hamilton"
+                  value={formData.bookerName}
+                  onChange={(e) => handleChange('bookerName', e.target.value)}
+                />
+              </FormField>
+
+              <FormField id="bookerEmail" label="Email Address" required>
+                <input
+                  id="bookerEmail"
+                  type="email"
+                  className="form-input"
+                  placeholder="e.g. james@hamilton.co.uk"
+                  value={formData.bookerEmail}
+                  onChange={(e) => handleChange('bookerEmail', e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            <FormField id="bookerPhone" label="Contact Telephone Number" required>
+              <input
+                id="bookerPhone"
+                type="tel"
+                className="form-input"
+                placeholder="e.g. +44 7700 900077"
+                value={formData.bookerPhone}
+                onChange={(e) => handleChange('bookerPhone', e.target.value)}
+              />
+            </FormField>
+
+            <div style={{ margin: '20px 0' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={formData.isPassengerBooker}
+                  onChange={(e) => handleChange('isPassengerBooker', e.target.checked)}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
+                />
+                <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                  I am the lead passenger travelling in the vehicle
+                </span>
+              </label>
+            </div>
+
+            {!formData.isPassengerBooker && (
+              <div
+                style={{
+                  backgroundColor: '#0E1215',
+                  border: '1px solid #232B32',
+                  padding: '20px',
+                  marginBottom: '20px'
+                }}
+              >
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '1rem', marginBottom: '14px' }}>
+                  Lead Passenger Details
+                </h4>
+                <div className="grid-2">
+                  <FormField id="passengerName" label="Passenger Full Name" required>
+                    <input
+                      id="passengerName"
+                      type="text"
+                      className="form-input"
+                      value={formData.passengerName || ''}
+                      onChange={(e) => handleChange('passengerName', e.target.value)}
+                    />
+                  </FormField>
+
+                  <FormField id="passengerPhone" label="Passenger Mobile Phone">
+                    <input
+                      id="passengerPhone"
+                      type="tel"
+                      className="form-input"
+                      value={formData.passengerPhone || ''}
+                      onChange={(e) => handleChange('passengerPhone', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+              </div>
+            )}
+
+            <FormField id="journeyNotes" label="Special Requests / Notes (Optional)">
+              <textarea
+                id="journeyNotes"
+                rows={3}
+                className="form-textarea"
+                placeholder="Any special itinerary stops, refreshments preference, or instructions for the chauffeur..."
+                value={formData.journeyNotes || ''}
+                onChange={(e) => handleChange('journeyNotes', e.target.value)}
+              />
+            </FormField>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
+              <button type="button" onClick={handleBack} className="btn btn-outline">
+                <ArrowLeft size={16} />
+                <span>Back</span>
+              </button>
+              <button type="button" onClick={handleNext} className="btn btn-primary">
+                <span>Next: Review & Submit</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 4: REVIEW & SUBMIT */}
+        {step === 4 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>
+              4. Review & Submit Request
+            </h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
+              Please inspect all details before submitting. No payment is taken online; our team
+              will verify vehicle availability and confirm pricing with you.
+            </p>
+
+            <div
+              style={{
+                backgroundColor: '#0E1215',
+                border: '1px solid #232B32',
+                padding: '24px',
+                marginBottom: '28px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+                fontSize: '0.92rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
+                <span style={{ color: '#94A3B8' }}>Selected Vehicle</span>
+                <span style={{ color: '#FFFFFF', fontWeight: 600 }}>{selectedVehicleObj?.displayName}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
+                <span style={{ color: '#94A3B8' }}>Service Type</span>
+                <span style={{ color: '#FFFFFF', textTransform: 'capitalize' }}>
+                  {formData.serviceType.replace('-', ' ')}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
+                <span style={{ color: '#94A3B8' }}>Pickup</span>
+                <span style={{ color: '#FFFFFF', textAlign: 'right' }}>
+                  {formData.pickupAddress} at{' '}
+                  {new Date(formData.pickupDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
+                <span style={{ color: '#94A3B8' }}>Drop-off</span>
+                <span style={{ color: '#FFFFFF', textAlign: 'right' }}>
+                  {formData.dropoffAddress} (requested:{' '}
+                  {new Date(formData.requestedDropoffDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })})
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
+                <span style={{ color: '#94A3B8' }}>Passengers & Luggage</span>
+                <span style={{ color: '#FFFFFF' }}>
+                  {formData.passengers} Passengers, {formData.largeSuitcases} Large, {formData.cabinBags} Cabin
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#94A3B8' }}>Booker</span>
+                <span style={{ color: '#FFFFFF' }}>
+                  {formData.bookerName} ({formData.bookerEmail}, {formData.bookerPhone})
+                </span>
+              </div>
+            </div>
+
+            {/* Mandatory Commercial Terms Notice */}
+            <div
+              style={{
+                backgroundColor: 'rgba(215, 182, 93, 0.08)',
+                border: '1px solid var(--color-gold-border)',
+                padding: '20px',
+                marginBottom: '24px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                <ShieldCheck size={22} color="var(--color-gold)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <p style={{ fontSize: '0.88rem', color: '#E2E8F0', marginBottom: 0 }}>
+                  <strong>Important Notice:</strong> Submission of this form constitutes a single-vehicle
+                  booking request. Your booking is subject to vehicle availability and written confirmation by Comfort Chauffeurs.
+                  All prices are subject to VAT, car park, and airport drop-off fees where applicable.
+                </p>
+              </div>
+            </div>
+
+            {/* Terms and Conditions Checkbox */}
+            <div style={{ marginBottom: '28px' }}>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={formData.termsAccepted}
+                  onChange={(e) => handleChange('termsAccepted', e.target.checked)}
+                  style={{ width: '20px', height: '20px', marginTop: '2px', accentColor: 'var(--color-gold)' }}
+                  required
+                />
+                <span style={{ fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.5 }}>
+                  I acknowledge and accept the{' '}
+                  <Link href="/terms" target="_blank" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>
+                    Terms & Conditions
+                  </Link>{' '}
+                  and have read the{' '}
+                  <Link href="/privacy" target="_blank" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>
+                    Privacy Notice
+                  </Link>
+                  . I understand this request is subject to office availability and confirmation.
+                </span>
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <button type="button" onClick={handleBack} className="btn btn-outline" disabled={submitting}>
+                <ArrowLeft size={16} />
+                <span>Back</span>
+              </button>
+
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Submitting Request...' : 'Submit Booking Request'}
+              </button>
+            </div>
+          </div>
+        )}
+      </form>
+
+      <style jsx>{`
+        @media (min-width: 640px) {
+          :global(.step-title-desktop) {
+            display: inline !important;
+          }
+        }
+      `}</style>
+    </div>
+  );
+};

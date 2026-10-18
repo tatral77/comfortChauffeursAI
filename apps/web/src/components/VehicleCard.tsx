@@ -1,0 +1,156 @@
+import React from 'react';
+import Link from 'next/link';
+import { Users, Briefcase, Clock, ChevronRight } from 'lucide-react';
+import { Vehicle } from '@comfort-chauffeurs/contracts';
+
+interface VehicleCardProps {
+  vehicle: Vehicle;
+}
+
+export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
+  const hourlyRateFormatted = `£${(vehicle.publishedHourlyRatePence / 100).toFixed(0)}`;
+
+  return (
+    <article
+      className="luxury-card"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        height: '100%',
+        backgroundColor: '#141A1F'
+      }}
+    >
+      <div>
+        {/* Vehicle Image */}
+        <div style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#0E1215', aspectRatio: '800/402' }}>
+          <img
+            src={vehicle.publicImagePath}
+            alt={vehicle.displayName}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transition: 'transform 0.4s ease'
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              top: '12px',
+              right: '12px',
+              backgroundColor: 'rgba(14, 18, 21, 0.85)',
+              border: '1px solid var(--color-gold-border)',
+              padding: '4px 10px',
+              fontSize: '0.8rem',
+              color: 'var(--color-gold)',
+              fontFamily: 'var(--font-serif)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em'
+            }}
+          >
+            {vehicle.category}
+          </div>
+        </div>
+
+        {/* Vehicle Body */}
+        <div style={{ padding: '24px' }}>
+          {/* Rate Header */}
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '8px' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-serif)',
+                fontSize: '1.75rem',
+                fontWeight: 600,
+                color: 'var(--color-gold)'
+              }}
+            >
+              {hourlyRateFormatted}
+            </span>
+            <span style={{ fontSize: '0.88rem', color: '#94A3B8' }}>per hour</span>
+          </div>
+
+          {/* Title */}
+          <h3 style={{ fontSize: '1.25rem', marginBottom: '10px', color: '#FFFFFF' }}>
+            {vehicle.displayName}
+          </h3>
+
+          {/* Minimum Booking Notice */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontFamily: 'var(--font-serif)',
+              fontSize: '0.95rem',
+              color: 'var(--color-gold)',
+              marginBottom: '16px'
+            }}
+          >
+            <Clock size={15} />
+            <span>Min {vehicle.publishedMinHours} Hours Booking</span>
+          </div>
+
+          <p style={{ fontSize: '0.88rem', color: '#94A3B8', marginBottom: '20px', lineHeight: 1.6 }}>
+            {vehicle.shortDescription}
+          </p>
+
+          {/* Spec Badges */}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '12px',
+              borderTop: '1px solid #232B32',
+              paddingTop: '16px',
+              marginBottom: '20px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#CBD5E1' }}>
+              <Users size={16} color="var(--color-gold)" />
+              <span>{vehicle.publishedSeatLabel}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#CBD5E1' }}>
+              <Briefcase size={16} color="var(--color-gold)" />
+              <span>{vehicle.publishedBagLabel}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Card Actions */}
+      <div
+        style={{
+          padding: '0 24px 24px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px'
+        }}
+      >
+        <Link
+          href={`/book?vehicle=${vehicle.slug}`}
+          className="btn btn-primary"
+          style={{ width: '100%', textAlign: 'center' }}
+        >
+          Book Now
+        </Link>
+        <Link
+          href={`/our-fleet/${vehicle.slug}`}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '0.88rem',
+            color: '#94A3B8',
+            padding: '6px 0',
+            textAlign: 'center'
+          }}
+        >
+          <span>View Rates & Specifications</span>
+          <ChevronRight size={14} />
+        </Link>
+      </div>
+    </article>
+  );
+};

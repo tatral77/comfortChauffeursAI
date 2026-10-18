@@ -1,0 +1,793 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Linking,
+  Alert,
+  Modal,
+  TextInput,
+  ActivityIndicator
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { colors, layout, spacing, typography } from '../../../src/theme/tokens';
+import { BrandHeader } from '../../../src/components/BrandHeader';
+import { PrimaryButton } from '../../../src/components/PrimaryButton';
+import { SecondaryButton } from '../../../src/components/SecondaryButton';
+import { StatusChip } from '../../../src/components/StatusChip';
+import { useAuth } from '../../../src/auth/AuthContext';
+import {
+  ChauffeurJob,
+  QueuedOperationalEvent,
+  queueOperationalEvent
+} from '../../../src/storage/chauffeurOffline';
+import { API_BASE_URL } from '../../../src/api/client';
+
+interface ServiceEvent {
+  id: string;
+  event_type: string;
+  occurred_at: string;
+  received_at: string;
+  notes?: string;
+}
+
+export default function ChauffeurJobDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { token } = useAuth();
+  const router = useRouter();
+
+  const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isActionLoading, setIsActionLoading] = useState(false);
+
+  // No-Show Modal
+  const [noShowModalVisible, setNoShowModalVisible] = useState(false);
+  const [noShowNotes, setNoShowNotes] = useState('');
+
+  const fetchJob = useCallback(async () => {
+    if (!token || !id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${id}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json'
+        }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setJob(data);
+      } else if (res.status === 403) {
+        Alert.alert(
+          'Access Denied',
+          'You are no longer assigned to this transfer. It may have been reassigned or cancelled by operations.',
+          [{ text: 'Return to Today', onPress: () => router.replace('/(chauffeur)') }]
+        );
+      }
+    } catch {
+      // offline
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id, token, router]);
+
+  useEffect(() => {
+    fetchJob();
+  }, [fetchJob]);
+
+  const handleProgress = async (nextAction: QueuedOperationalEvent['action']) => {
+    if (!job || !token) return;
+    setIsActionLoading(true);
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/actions/${nextAction}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            occurred_at: new Date().toISOString()
+          })
+        }
+      );
+
+      if (res.ok) {
+        await fetchJob();
+      } else if (res.status === 403) {
+        Alert.alert('Reassigned', 'Transfer access has been revoked or reassigned.');
+        router.replace('/(chauffeur)');
+      } else {
+        const err = await res.json().catch(() => ({ message: 'Action failed' }));
+        Alert.alert('Notice', err.message);
+      }
+    } catch {
+      // Offline fallback
+      await queueOperationalEvent(job.id, job.booking_reference, nextAction);
+      Alert.alert(
+        'Recorded Offline',
+        `Network unavailable. '${nextAction.replace('_', ' ').toUpperCase()}' will automatically sync once connectivity returns.`
+      );
+      setJob({ ...job, service_status: nextAction });
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleConfirmNoShow = async () => {
+    if (!job || !token) return;
+    setIsActionLoading(true);
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/actions/no_show`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            notes: noShowNotes || 'Passenger did not arrive within authorized waiting window.',
+            occurred_at: new Date().toISOString()
+          })
+        }
+      );
+
+      if (res.ok) {
+        Alert.alert(
+          'No-Show Recorded',
+          'Operations dispatch has been alerted. An operational task was opened for supervisor review.'
+        );
+        await fetchJob();
+      } else {
+        const err = await res.json().catch(() => ({ message: 'Could not record no-show' }));
+        Alert.alert('Notice', err.message);
+      }
+    } catch {
+      await queueOperationalEvent(job.id, job.booking_reference, 'no_show', {
+        notes: noShowNotes
+      });
+      Alert.alert('Offline Recorded', 'No-show report queued offline.');
+      setJob({ ...job, service_status: 'no_show' });
+    } finally {
+      setIsActionLoading(false);
+      setNoShowModalVisible(false);
+      setNoShowNotes('');
+    }
+  };
+
+  const openNavigation = (provider: 'google' | 'apple' | 'waze') => {
+    if (!job) return;
+    const dest = encodeURIComponent(job.dropoff_address);
+
+    let url = '';
+    if (provider === 'google') {
+      url = `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+    } else if (provider === 'apple') {
+      url = `maps:0,0?q=${dest}`;
+    } else if (provider === 'waze') {
+      url = `https://waze.com/ul?q=${dest}`;
+    }
+
+    Linking.canOpenURL(url).then((supported) => {
+      if (supported) {
+        Linking.openURL(url);
+      } else {
+        // Fallback to web google maps
+        Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${dest}`);
+      }
+    });
+  };
+
+  const getNextAction = (status: string): { label: string; action: QueuedOperationalEvent['action'] } | null => {
+    switch (status) {
+      case 'planned':
+        return { label: 'ACKNOWLEDGE TRANSFER', action: 'acknowledged' };
+      case 'acknowledged':
+        return { label: 'EN ROUTE TO PICKUP', action: 'en_route' };
+      case 'en_route':
+        return { label: 'ARRIVED ON LOCATION', action: 'arrived' };
+      case 'arrived':
+        return { label: 'PASSENGER ONBOARD', action: 'passenger_onboard' };
+      case 'passenger_onboard':
+        return { label: 'START JOURNEY', action: 'in_progress' };
+      case 'in_progress':
+        return { label: 'COMPLETE TRANSFER', action: 'completed' };
+      default:
+        return null;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <BrandHeader title="Job Details" showRoleBadge />
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.gold} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!job) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <BrandHeader title="Job Details" showRoleBadge />
+        <View style={styles.centered}>
+          <Text style={styles.errorText}>Transfer details could not be loaded.</Text>
+          <SecondaryButton
+            title="BACK TO TODAY"
+            onPress={() => router.replace('/(chauffeur)')}
+            style={{ marginTop: spacing.md }}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const nextStep = getNextAction(job.service_status);
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <BrandHeader
+        title={`Transfer #${job.booking_reference}`}
+        subtitle={job.service_type?.replace('-', ' ').toUpperCase()}
+        showRoleBadge
+      />
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Status Bar */}
+        <View style={styles.statusRow}>
+          <Text style={styles.statusLabel}>OPERATIONAL STATUS:</Text>
+          <StatusChip status={job.service_status as any} />
+        </View>
+
+        {/* Primary Milestone Action (Stationary Ergonomics) */}
+        {nextStep ? (
+          <PrimaryButton
+            title={nextStep.label}
+            onPress={() => handleProgress(nextStep.action)}
+            disabled={isActionLoading}
+            style={styles.actionBtn}
+          />
+        ) : (
+          <View style={styles.completedNotice}>
+            <Text style={styles.completedNoticeText}>
+              {job.service_status === 'no_show'
+                ? '⚠️ MARKED NO-SHOW — DISPATCH REVIEW PENDING'
+                : '✓ TRANSFER COMPLETED'}
+            </Text>
+          </View>
+        )}
+
+        {/* External Navigation Handoff */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>EXTERNAL NAVIGATION HANDOFF</Text>
+          <Text style={styles.navSub}>Launch route in your installed vehicle navigation:</Text>
+          <View style={styles.navButtonsRow}>
+            <TouchableOpacity style={styles.navBtn} onPress={() => openNavigation('google')}>
+              <Text style={styles.navBtnText}>GOOGLE MAPS</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.navBtn} onPress={() => openNavigation('apple')}>
+              <Text style={styles.navBtnText}>APPLE MAPS</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.navBtn} onPress={() => openNavigation('waze')}>
+              <Text style={styles.navBtnText}>WAZE</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Itinerary Timeline */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>ITINERARY TIMELINE</Text>
+          <Text style={styles.pickupTime}>
+            📅 {new Date(job.pickup_at).toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Europe/London'
+            })} London Time • {new Date(job.pickup_at).toLocaleDateString('en-GB')}
+          </Text>
+
+          <View style={styles.stopItem}>
+            <Text style={styles.stopDot}>◉</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.stopLabel}>PICKUP ADDRESS</Text>
+              <Text style={styles.stopAddress}>{job.pickup_address}</Text>
+            </View>
+          </View>
+
+          <View style={styles.routeLine} />
+
+          <View style={styles.stopItem}>
+            <Text style={[styles.stopDot, { color: colors.gold }]}>◎</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.stopLabel}>DESTINATION ADDRESS</Text>
+              <Text style={styles.stopAddress}>{job.dropoff_address}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Meeting Instructions (Especially Airport Arrivals) */}
+        {job.airport_details && (
+          <View style={[styles.card, { borderColor: colors.gold }]}>
+            <Text style={styles.cardTitle}>MEETING & GREET INSTRUCTIONS</Text>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Flight Number:</Text>
+              <Text style={styles.infoValue}>{job.airport_details.flight_number || 'N/A'}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Arrival Terminal:</Text>
+              <Text style={styles.infoValue}>{job.airport_details.terminal || 'Main'}</Text>
+            </View>
+            {job.airport_details.meet_and_greet_sign && (
+              <View style={styles.signBox}>
+                <Text style={styles.signLabel}>NAME BOARD / SIGNBOARD:</Text>
+                <Text style={styles.signText}>"{job.airport_details.meet_and_greet_sign}"</Text>
+              </View>
+            )}
+            <Text style={styles.infoSub}>
+              Landing buffer: {job.airport_details.landing_buffer_minutes || 45} mins included after touchdown.
+            </Text>
+          </View>
+        )}
+
+        {/* Passenger Manifest & Contact */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>PASSENGER MANIFEST</Text>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Name:</Text>
+            <Text style={styles.infoValue}>{job.passenger_name}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Capacity:</Text>
+            <Text style={styles.infoValue}>
+              {job.passengers} Pax • {job.large_suitcases || 0} Check-in • {job.cabin_bags || 0} Cabin
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Phone:</Text>
+            <Text style={[styles.infoValue, { color: colors.gold }]}>{job.passenger_phone || 'None provided'}</Text>
+          </View>
+          {job.notes && (
+            <View style={styles.notesBox}>
+              <Text style={styles.notesLabel}>DISPATCH / PASSENGER NOTES:</Text>
+              <Text style={styles.notesText}>{job.notes}</Text>
+            </View>
+          )}
+
+          {/* Contact Actions */}
+          <View style={styles.contactActionsRow}>
+            {job.passenger_phone && (
+              <TouchableOpacity
+                style={styles.contactBtn}
+                onPress={() => Linking.openURL(`tel:${job.passenger_phone}`)}
+              >
+                <Text style={styles.contactBtnText}>📞 CALL PASSENGER</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.contactBtn}
+              onPress={() => Linking.openURL('tel:+442079460192')}
+            >
+              <Text style={styles.contactBtnText}>🚨 CALL DISPATCH</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Allocated Vehicle */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>ASSIGNED FLEET VEHICLE</Text>
+          <Text style={styles.vehicleText}>
+            {job.vehicle_registration || 'CC26 LUX'} • {job.vehicle_model || 'Mercedes-Benz S-Class'}
+          </Text>
+        </View>
+
+        {/* Exception & Secondary Actions */}
+        <View style={styles.actionsRow}>
+          <TouchableOpacity
+            style={styles.expenseBtn}
+            onPress={() => router.push('/(chauffeur)/expenses')}
+          >
+            <Text style={styles.expenseBtnText}>LOG PARKING / TOLL EXPENSE</Text>
+          </TouchableOpacity>
+
+          {job.service_status !== 'completed' && job.service_status !== 'no_show' && (
+            <TouchableOpacity
+              style={styles.noShowBtn}
+              onPress={() => setNoShowModalVisible(true)}
+            >
+              <Text style={styles.noShowBtnText}>MARK PASSENGER NO-SHOW</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Recorded Service Milestones */}
+        {job.events && job.events.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>RECORDED MILESTONES (AUDIT)</Text>
+            {job.events.map((evt) => (
+              <View key={evt.id} style={styles.eventItem}>
+                <Text style={styles.eventType}>
+                  {evt.event_type.replace('_', ' ').toUpperCase()}
+                </Text>
+                <Text style={styles.eventTime}>
+                  {new Date(evt.occurred_at).toLocaleTimeString('en-GB', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    timeZone: 'Europe/London'
+                  })}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* No-Show Review Modal */}
+      <Modal visible={noShowModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Report Passenger No-Show</Text>
+            <Text style={styles.modalDesc}>
+              A no-show report opens an operational review task. GPS records, phone call logs, and airport landing times will be reviewed by dispatch.
+            </Text>
+
+            <Text style={styles.inputLabel}>CHAUFFEURS WAITING NOTES</Text>
+            <TextInput
+              style={styles.textInput}
+              value={noShowNotes}
+              onChangeText={setNoShowNotes}
+              placeholder="e.g. Waited 45 mins at terminal. Contacted passenger 3 times with no answer."
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              numberOfLines={3}
+            />
+
+            <PrimaryButton
+              title="SUBMIT NO-SHOW REPORT"
+              onPress={handleConfirmNoShow}
+              style={{ marginTop: spacing.md, backgroundColor: colors.error }}
+            />
+            <SecondaryButton
+              title="CANCEL"
+              onPress={() => {
+                setNoShowModalVisible(false);
+                setNoShowNotes('');
+              }}
+              style={{ marginTop: spacing.sm }}
+            />
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.charcoal
+  },
+  content: {
+    padding: spacing.gutter,
+    paddingBottom: spacing.xxxl
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.xl
+  },
+  errorText: {
+    color: colors.error,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 14,
+    textAlign: 'center'
+  },
+  statusRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.charcoalCard,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    borderRadius: 6,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  statusLabel: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  actionBtn: {
+    minHeight: 52,
+    marginBottom: spacing.lg
+  },
+  completedNotice: {
+    backgroundColor: 'rgba(76, 175, 80, 0.15)',
+    borderColor: '#4CAF50',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginBottom: spacing.lg
+  },
+  completedNoticeText: {
+    color: '#81C784',
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  card: {
+    backgroundColor: colors.charcoalCard,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  cardTitle: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: spacing.sm
+  },
+  navSub: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    marginBottom: spacing.sm
+  },
+  navButtonsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm
+  },
+  navBtn: {
+    flex: 1,
+    backgroundColor: colors.charcoal,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 4
+  },
+  navBtnText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  pickupTime: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: spacing.md
+  },
+  stopItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm
+  },
+  stopDot: {
+    color: colors.textSecondary,
+    fontSize: 14
+  },
+  stopLabel: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  stopAddress: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 2
+  },
+  routeLine: {
+    width: 2,
+    height: 14,
+    backgroundColor: colors.charcoalBorder,
+    marginLeft: 6,
+    marginVertical: 4
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4
+  },
+  infoLabel: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13
+  },
+  infoValue: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  infoSub: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11,
+    marginTop: spacing.xs,
+    fontStyle: 'italic'
+  },
+  signBox: {
+    backgroundColor: 'rgba(215, 182, 93, 0.1)',
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: 4,
+    padding: spacing.sm,
+    marginVertical: spacing.sm
+  },
+  signLabel: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  signText: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 2
+  },
+  notesBox: {
+    backgroundColor: colors.charcoal,
+    borderRadius: 4,
+    padding: spacing.sm,
+    marginTop: spacing.sm
+  },
+  notesLabel: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 10,
+    fontWeight: '700'
+  },
+  notesText: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    marginTop: 2
+  },
+  contactActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md
+  },
+  contactBtn: {
+    flex: 1,
+    backgroundColor: colors.charcoal,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 4
+  },
+  contactBtnText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  vehicleText: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  actionsRow: {
+    gap: spacing.sm,
+    marginBottom: spacing.md
+  },
+  expenseBtn: {
+    backgroundColor: colors.charcoalBorder,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 4
+  },
+  expenseBtnText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  noShowBtn: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderWidth: 1,
+    borderColor: colors.error,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 4
+  },
+  noShowBtnText: {
+    color: colors.error,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  eventItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.charcoalBorder
+  },
+  eventType: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  eventTime: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    justifyContent: 'center',
+    padding: spacing.gutter
+  },
+  modalContent: {
+    backgroundColor: colors.charcoalCard,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.lg
+  },
+  modalTitle: {
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: spacing.xs
+  },
+  modalDesc: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: spacing.md
+  },
+  inputLabel: {
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: spacing.xs
+  },
+  textInput: {
+    backgroundColor: colors.charcoal,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    borderRadius: 6,
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 14,
+    padding: spacing.md,
+    textAlignVertical: 'top',
+    minHeight: 80
+  }
+});

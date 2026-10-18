@@ -1,0 +1,334 @@
+COMFORT CHAUFFEURS
+MASTER AI CODING AGENT PROMPT FOR PHASES 2 TO 6
+Prepared 15 October 2026
+
+START INSTRUCTION
+Act as the lead full-stack engineer for Comfort Chauffeurs. Extend the existing Next.js, NestJS and Supabase application through Phases 2–6 described below. Implement working UI, APIs, migrations, access control, background jobs and tests, not placeholder dashboards. Inspect the actual repository before assuming anything has already been built. The previous Phase 1 specification describes intended behaviour, not evidence of completed code.
+
+EXECUTION CONTROL
+Default execution scope: implement Phase 2, verify it and stop at its acceptance gate. The owner can instead specify “Implement Phases 2 through 6 sequentially”; in that mode complete each gate and continue automatically to the next phase. A failed gate must be resolved before dependent work proceeds. Do not ask repeatedly for routine implementation decisions within the selected scope. Do not interpret a roadmap as permission to alter live production accounts, move money, send real test notifications or replace the live domain.
+The phase-specific start commands at the end allow this file to be reused in separate coding sessions. A later phase is ready only when its prerequisites are implemented and verified. Never restart the application from scratch merely to make a phase easier.
+
+SOURCE AND PRIORITY
+Read existing AGENTS.md instructions, architecture, migrations, tests, environment examples and docs/implementation-status.md. Read Comfort_Chauffeurs_AI_Coding_Prompt.txt and Comfort_Chauffeurs_Content_and_Design.txt when provided. This file extends their Phase 1 scope restriction for the currently selected phase. Preserve their working public website and contact-email requirements. Actual repository interfaces determine migration needs. Document any conflict between implementation and requirements rather than silently creating parallel systems.
+
+BUSINESS AND DESIGN CONTINUITY
+Company: Comfort Chauffeurs. Preserve the central business contact configuration from Phase 1; do not hardcode new addresses or invent a second brand. Retain British English, initial GBP currency, Europe/London service time zone, and the gold #D7B65D / charcoal #192026 design with Taviraj headings and Mulish body type where already adopted. Portals may use denser operational layouts, but remain accessible and visually related to the public site.
+Existing fleet marketing listings are not physical vehicle inventory or verified passenger capacities. Phase 3 must distinguish bookable vehicle classes/listings from actual registration-specific vehicles. Do not infer real inventory, licences, tax rules, payment policies, cancellation charges or company credentials from demo content.
+
+NONNEGOTIABLE ENGINEERING RULES
+1. Keep Next.js App Router/TypeScript for UI and NestJS/TypeScript for application APIs and business rules. Use Supabase PostgreSQL, Supabase Auth and Supabase Storage as appropriate. Verify current official documentation and pin mutually compatible dependencies; retain working versions unless a justified change is needed.
+2. NestJS is the business API authority. Do not create competing booking/payment logic in Next route handlers. Thin server-side session/proxy adapters are acceptable. Reuse shared contracts without trusting browser-supplied status, prices, roles or ownership.
+3. One authoritative migration workflow. Prefer incremental Supabase SQL migrations if already established. Migrations must preserve Phase 1 enquiries/bookings and maintain public API compatibility or provide an intentional versioned transition. Never reset a populated database to add a feature.
+4. Keep business state transitions explicit, authorised, version checked and audited. Use database transactions for related writes. Use row locking/constraints for concurrency; frontend checks are insufficient.
+5. Every command that can be retried needs an idempotency strategy. Publish notifications through the durable transactional outbox. Worker claims need leases/locking, retry/backoff, deduplication and observable exhausted failures.
+6. Money uses integer minor units with currency, explicit rounding and immutable accepted snapshots. Customer selling price, supplier buying price, payments, refunds, invoices and payouts are separate concepts.
+7. No elevated Supabase credential, private storage key, payment secret or database connection string in browser bundles or NEXT_PUBLIC variables. Server credentials may bypass RLS; NestJS authorisation remains mandatory.
+8. Deny access by default. Enforce role, organisation, provider and record scope on every endpoint and file download, including exports and realtime subscriptions. Never rely on a hidden sidebar for security.
+9. Use real integrations in test/sandbox modes, deterministic adapters and useful error states. Missing production secrets are configuration blockers, not a reason to fake success or abandon local implementation.
+10. Test emails/SMS must go to explicit test sinks. Preserve Phase 1 full original contact messages, safe From/Reply-To and configurable office recipients. Do not summarise visitor messages.
+
+INITIAL REPOSITORY AUDIT AND DELIVERABLE
+Before authoring features, produce docs/phase-readiness.md with actual routes, entities, migrations, auth/session approach, backend modules, queue/outbox, tests and gaps. Identify Phase 1 missing prerequisites and fix those needed for the selected phase. Do not claim the rest of Phase 1 is complete if unverified. Inspect git status and preserve unrelated changes.
+Map old columns and statuses to the proposed concepts. For example, a Phase 1 booking_jobs.vehicle_id may reference a marketing listing; retain it or rename/backfill safely to requested_vehicle_listing_id. Add assigned physical resources separately. Do not silently reinterpret that ID as a registration-specific vehicle.
+Create docs/architecture.md, docs/permissions-matrix.md, docs/state-transitions.md and docs/decisions.md and keep them current.
+
+SHARED DOMAIN MODEL AND STATE RULES
+Reuse existing entities wherever possible. The target relationships are:
+Customer/organisation → Booking → VehicleJob → ordered Stops/JourneyLegs.
+VehicleJob → QuoteLines, AssignmentHistory, ResourceReservations, ServiceEvents, optional Flight associations.
+ProviderCompany → approved Chauffeur memberships, PhysicalVehicles and ProviderUsers.
+Booking → immutable QuoteVersions, ChangeRequests, CancellationRequests, Messages and customer financial records.
+VehicleJob → SupplierAgreements, CompletionReview and provider settlement allocations.
+
+Commercial booking states: draft, submitted, under_review, awaiting_acceptance, awaiting_payment, confirmed, in_service, completed, cancelled. Implement meaningful terminal outcomes for partially delivered bookings in Phase 5; avoid a single misleading completed flag.
+Quote states: draft, issued, accepted, declined, expired, superseded.
+Job service states: planned, en_route, arrived, passenger_onboard, in_progress, completed, cancelled, no_show, failed.
+Assignment states: unassigned, offer_pending, assigned, acknowledged, released. Keep these separate from service progress.
+Payment state is derived from financial records and may be unpaid, part_paid, paid, part_refunded, refunded or disputed. Do not overwrite service state because a refund occurs.
+Supplier offer states: pending, accepted, declined, expired, withdrawn.
+Application states: draft, submitted, under_review, information_required, approved, rejected; approved providers may later be suspended/inactive.
+A customer accepting a quote does not mean a vehicle has been assigned or a payment received. A service can be confirmed under the approved commercial policy with assignment still outstanding; surface this as operational risk and enforce dispatch deadlines.
+
+Shared records should include UUID IDs, stable public references, created/updated timestamps, actor and version fields where relevant. Store UTC instants and the original IANA service time zone; preserve local-time intent and distinguish requested, scheduled, estimated and actual times. Never rely on the server machine time zone.
+
+PHASE 2 — ADMIN AND CUSTOMER PORTALS
+
+Goal
+Move office handling, quotations and customer self-service into the platform while preserving public guest requests. Online card payments remain Phase 6. Approved offline payment/account terms may be represented without pretending an online charge occurred.
+
+2A Identity and authorisation
+Use Supabase Auth for registration, email verification, sign-in, sign-out and password recovery. Validate tokens/server sessions according to current official guidance, including signature, issuer/audience where applicable and expiry. Do not trust decoded claims alone. Protect cookie-based mutation requests against CSRF; use secure session handling and redirect allowlists. Apply throttling to sensitive auth flows.
+Implement profile records and server-managed role memberships. Initial admin creation must use a documented secure bootstrap/invitation procedure; never seed a public default password. A customer must not self-select staff, chauffeur or provider roles. Distinguish user accounts from passenger/contact records.
+Initial staff permissions: owner/admin, operations, finance, customer_support and content_editor. One user may hold multiple explicit memberships. Maintain capabilities rather than scattering hardcoded role-name checks. Account suspension and membership removal must block protected operations promptly, not only after a long-lived JWT expires. Require stronger authentication/step-up for privileged sensitive changes where supported and document the production configuration.
+
+2B Guest booking ownership
+Retain guest submission. Allow a verified account to claim a guest booking through a one-time expiring token delivered to the original booking contact. Do not claim bookings based only on a typed email, public reference or unverified profile email. Store token hashes, expiry and consumed state. Link ownership transactionally and audit it. Repeated verification must not transfer a booking away from another owner.
+
+2C Customer routes
+/customer/dashboard: upcoming services, pending quotes, action items and balances when available.
+/customer/bookings: paginated/searchable owned records.
+/customer/bookings/[reference]: approved itinerary, quote, messages, change/cancellation requests and history safe for the customer.
+/customer/quotes/[id]: version, expiry, itinerary, inclusions/exclusions, price breakdown and accept/decline actions.
+/customer/profile: contact/billing details and notification preferences.
+/customer/documents: authorised confirmations and later invoices/receipts.
+Allow repeat booking by copying journey details into a new draft, never old state/payment/assignments. Protect sensitive details in shared links and avoid browser/edge caches serving one customer's data to another.
+
+2D Admin routes and workflow
+/admin/dashboard, /admin/bookings, /admin/quotes, /admin/customers, /admin/enquiries, /admin/content, /admin/settings and /admin/audit.
+Provide date/status filters, pagination, detail drawers/pages, empty/error/loading states, staff booking creation and assignment-independent commercial handling. Enquiries show the complete original contact message, delivery state and authorised resend action through the outbox. Prevent duplicate acknowledgement emails.
+Admin can review a booking, record information requests, issue a quote, approve a change/cancellation and confirm under configured policy. Staff internal notes must never appear in customer responses or exports.
+
+2E Versioned quotation engine
+Quote versions contain currency, per-line base amounts, extras, discounts, configured taxes, total, inclusions, exclusions, expiry, terms version and a snapshot/reference of the exact itinerary revision. Defaults for tax/cancellation/payment policy must require owner configuration; do not invent rates.
+Draft → issue → accept/decline/expire. An issued version is immutable. Changes create a new version and supersede the prior offer; preserve history. Acceptance records actor, time, terms and itinerary revision in one transaction. Reject expired/superseded versions and stale simultaneous acceptance. Server computes totals and rejects tampered client amounts. Generated quote PDFs must reflect the accepted snapshot, not live editable fields.
+
+2F Changes and cancellation
+Customers submit requests; they cannot directly rewrite confirmed operational details. Show the existing approved itinerary until a variation is accepted. Classify changes that require requotation or operational feasibility checks. Record fees as configured proposals requiring approval rather than invented automatic deductions. Cancellation is distinct from refund; Phase 2 records commercial decisions and any manually confirmed payment evidence, not card refunds.
+
+2G CMS and communications
+Editable pages, fleet marketing content, FAQs, services, contact details and media with draft/published states and preview. Restrict rich-text rendering to safe formats; prevent script injection. Do not let a content editor change payout details, security roles or arbitrary email destinations. Add booking-linked messaging with participants and internal/customer visibility. Route notifications through existing durable workers; keep delivery outcomes separate from booking state.
+
+Suggested Phase 2 data additions
+profiles, role_memberships, customer_organisations, organisation_memberships if needed, booking_claim_tokens, quote_versions, quote_lines, quote_acceptances, itinerary_revisions, change_requests, cancellation_requests, booking_messages, audit_events, cms_pages, media_assets, business_settings. Implement basic organisation ownership boundaries now if business accounts are included; spending approvals can remain later optional scope.
+
+API groups
+/api/v1/me; /customer/bookings; /customer/quotes; /customer/change-requests; /customer/cancellation-requests; /admin/bookings; /admin/quotes; /admin/enquiries; /admin/content. Use explicit command endpoints such as issue, accept, confirm and cancel, not unrestricted status PATCH operations. Add OpenAPI contracts and per-command permissions.
+
+Phase 2 acceptance gate
+- Existing guest booking/contact flows still work with durable email.
+- Customer A cannot read, mutate, export or claim Customer B's booking by guessing IDs/references.
+- An unverified email or reused/expired token cannot claim a guest record.
+- Forged staff roles, expired tokens and revoked memberships are rejected.
+- Quote issuance/acceptance is version checked; competing requests cannot accept conflicting offers.
+- A customer change request leaves the current itinerary intact until approval.
+- Support and content staff cannot perform finance/security operations outside permission.
+- Customer pages never leak internal notes or another account's cached data.
+- CMS draft/publish works; malicious markup is rendered safely.
+Deliver seeded nonproduction test accounts without production passwords, workflow tests, permissions matrix and operator documentation. In default mode STOP here.
+
+PHASE 3 — COMPANY CHAUFFEURS AND DISPATCH
+
+Prerequisite
+Phase 2 gate passes. Goal: schedule actual company resources and run single-vehicle jobs operationally. Keep public requests distinct from real-time guarantees.
+
+3A Resource records
+Add physical_vehicles linked to marketing vehicle classes/listings, with registration, seating excluding chauffeur, bag rules, amenities, operating status, ownership, maintenance blocks and required documents. Preserve source marketing labels separately. Approved operational capacities control allocation.
+Add company chauffeur records linked to authorised users, shifts, leave, capabilities, licences, document validity and availability. Collect only necessary personal information. Required document types and jurisdiction rules are configurable, not guessed.
+
+3B Dispatch workspace
+/admin/dispatch: day/week timeline, unassigned queue, vehicle/chauffeur filters, conflict indicators and job detail. Provide accessible non-drag assignment controls as well as optional drag/drop. Show committed occupied periods and repositioning needs. Do not portray a pretty calendar as a real availability engine.
+Assignment must atomically check the vehicle and chauffeur, active status, capacities, maintenance/leave, shift coverage, mandatory document validity through service end and existing reservations. Use [start,end) occupied intervals including preparation, journey, waiting/standby, turnaround and repositioning buffers. Explicitly distinguish a provisional estimate from a committed duration.
+Use PostgreSQL constraints/locking to prevent overlaps under simultaneous requests. A concurrency-safe reservation table can represent resource type/id and occupied interval; enforce exclusivity for blocking active states. A simple “SELECT then INSERT” without locking/constraint is insufficient. Buffer/repositioning validation must also be serialised for adjacent jobs. Unknown travel time triggers review or conservative configuration, never zero by default.
+Support short resource holds with expiry and leases where used. Reassignment must reserve replacement resources and release old resources transactionally, retaining history. If replacement fails, the original valid assignment must remain. A confirmed but unassigned job triggers an escalation before the configured deadline.
+
+3C Chauffeur portal
+/chauffeur/dashboard, /chauffeur/jobs, /chauffeur/jobs/[id], /chauffeur/availability, /chauffeur/vehicle-checks and /chauffeur/profile.
+Show only own current/relevant jobs and necessary passenger contacts during an approved access window. Release/reassignment withdraws access to old passenger details. Provide acknowledgement, en_route, arrived, passenger_onboard, in_progress and completed actions with timestamp and audit. Validate transition order and actor server-side. For offline support, retain occurred_at and received_at and handle duplicate/out-of-order events; otherwise explicitly show connection-required states.
+Navigation links, terminal/meeting instructions and emergency dispatch contact must be easy to reach. Provide waiting, parking/toll evidence, incident and no-show reporting. No-show/failed/completion disputes require dispatcher review, not a driver-created automatic financial charge.
+Vehicle pre-service checklists and defect reports can block unsafe resources. Chauffeurs submit leave/unavailability for authorised handling; cannot change their own approved capacities or credentials.
+
+3D Operational notification and exception flow
+Notify assignment, change, reminder and urgent operational failures through the outbox and configured channels. Add escalation tasks with responsible staff, deadlines and resolution. Breakdown/illness workflow supports feasible replacement and updated customer instructions. Avoid requesting drivers to interact while driving.
+
+Data/API additions
+physical_vehicles, chauffeurs, shifts, leave_requests, resource_blocks, resource_reservations, assignments, assignment_history, vehicle_checks, defect_reports, service_events, incidents, operational_tasks and approved_expenses. APIs: /admin/dispatch, /admin/resources, /admin/assignments, /chauffeur/jobs and explicit /jobs/:id/actions/... commands. Public fleet endpoints must not expose registration, chauffeur identity documents or resource schedules.
+
+Phase 3 acceptance gate
+- Two simultaneous allocations cannot overlap the same chauffeur or vehicle.
+- Valid back-to-back jobs pass only when buffers and travel permit.
+- Leave, maintenance, expired mandatory documents and excess verified load prevent assignment.
+- Failed reassignment preserves the original assignment; successful reassignment withdraws former driver access.
+- Chauffeurs cannot access or progress another chauffeur's job or view customer financial/internal data.
+- Illegal transitions and duplicate events are rejected or idempotently handled.
+- Resource holds expire safely; an expired hold cannot be accepted as a confirmed allocation.
+- Defect reporting and escalation notify dispatch without fake delivery claims.
+
+PHASE 4 — EXTERNAL CHAUFFEURS AND CHAUFFEURING COMPANIES
+
+Prerequisite
+Phase 3 gate passes. Goal: approved external suppliers can apply, receive offers, deliver work and submit payable evidence. Live payouts are Phase 6.
+
+4A Application journeys
+Public entry: /work-with-us with separate independent-chauffeur and company application paths. Applicants use verified accounts, can save drafts, resume, upload required evidence and respond to information requests. Capture applicant identity/contact, service areas, experience, capabilities, relevant business registration, vehicle records and configured credentials. Do not invent licence types or employment classifications.
+Application states: draft → submitted → under_review → information_required → resubmitted/under_review → approved or rejected. Retain decision history, reviewer, time and reason. Rejection/resubmission and suspension policies must be explicit. Applicant accounts are not active providers before approval; approval is no guarantee of work.
+
+4B Secure documents and review
+Private Supabase Storage buckets with authorised short-lived downloads. Restrict file size/type, verify actual file content where feasible, scan or quarantine uploads, audit access and retain versions/expiry dates. Prevent cross-provider path access and storage object enumeration. Pending/quarantined files cannot satisfy eligibility.
+Configure mandatory document types and reminder windows. Check validity through planned service end. Expiry/suspension blocks new offers/acceptance/allocation and flags future existing assignments for dispatch resolution; do not silently abandon booked customers. Restricted staff approve credentials; applicants cannot mark their documents approved.
+
+4C External chauffeur portal
+/external-chauffeur/dashboard, /offers, /jobs, /availability, /documents, /earnings, /invoices and /profile under a clear portal namespace.
+Offers expose only information needed to decide feasibility: scope, service window, area, class/load, supplier fee, inclusions/extras and expiry. Delay exact passenger identity/contact release until acceptance/authorised assignment. Allow accept/decline with reason and availability updates. Accepted work uses the same operational progress engine as Phase 3 with provider-scoped permissions. They see agreed supplier earnings, never the customer selling price or other providers' fees.
+
+4D External company portal
+/partner-company/dashboard, /offers, /jobs, /chauffeurs, /vehicles, /documents, /team, /invoices and /settlements.
+Company coordinators manage only their own approved chauffeur/vehicle memberships. A company may have multiple authorised users with coordinator, driver and finance capabilities. After accepting work, assign approved named resources by the cutoff. Dispatch can approve/reject substitutions. Do not permit onward subcontracting by default. A membership relationship determines provider access; do not assume a user's email domain proves company membership.
+If one person works across providers, require explicit provider context and valid membership on every action. Use a global physical-resource identity strategy sufficient to avoid assigning the same known vehicle/chauffeur twice through different provider records; document limits for unverifiable off-platform availability.
+
+4E Offer concurrency and supplier agreement
+Dispatch offers a job to one or more eligible providers according to an explicit policy. Support expiring, withdrawing and declining offers. If multiple offers are pending, the first valid atomic acceptance wins; withdraw competing offers in the same transaction/outbox workflow. Lock job/offer and verify expiry, current version, compliance, capacity and reservation strategy before acceptance.
+An external company's acceptance is a supplier commitment; it is not a verified physical allocation until named approved resources are assigned. Track these separately. Require resources immediately or by a configured cutoff and flag dispatch risk while pending. A chauffeur with an identified vehicle can reserve resources at acceptance. Failed checks leave the job available and provide a clear conflict response.
+Snapshot agreed supplier fee, currency, allowances, cancellation terms and accepted itinerary revision. Scope changes require a supplier variation/reacceptance as applicable; never silently change accepted fees. Customer quote acceptance and provider agreement acceptance remain separate.
+
+4F Payable preparation
+Capture supplier invoices, completion evidence, approved expenses and disputes. Operations review completion; finance approves eligible payable amounts. Show pending_review, approved, on_hold and settled projections; mark paid only with an actual verified settlement record. Provide manual settlement recording for authorised finance with evidence and audit until Phase 6 integration.
+Bank/payout-detail changes require restricted verified processes and step-up controls; provider coordinators cannot casually alter another person's beneficiary. No raw banking credentials in logs or general profile exports.
+
+Data/API additions
+providers, provider_memberships, partner_applications, application_reviews, compliance_documents, document_reviews, provider_coverage, offers, offer_events, supplier_agreement_versions, provider_resource_links, supplier_invoices, invoice_lines, completion_reviews, payable_allocations, disputes and settlement_batches. Add application review, provider offers, acceptance and substitution command endpoints with provider isolation.
+
+Phase 4 acceptance gate
+- Applicant cannot access jobs or protected provider APIs before approval.
+- Provider A cannot read Provider B's offers, documents, invoices, signed URLs or realtime events.
+- Two providers accepting the same job concurrently produce one winning commitment.
+- Expired/withdrawn/stale offers fail; acceptance is idempotent.
+- Company acceptance is visible as awaiting named resources until allocation is verified.
+- Unapproved/suspended/expired resources fail eligibility checks; future affected jobs are flagged.
+- Substitution preserves history and requires the defined approval/revalidation.
+- Supplier view never leaks customer prices, margin or other providers' commercial terms.
+- Payable preparation works with no live money movement and no false “paid” state.
+
+PHASE 5 — COMPREHENSIVE MULTI-VEHICLE BOOKINGS
+
+Prerequisite
+Phases 2–4 gates pass. Goal: tours, functions, weddings and events can contain many vehicles, routes and dates with independent details and mixed providers, retaining one customer booking reference.
+
+5A Customer itinerary builder
+/book/event or /book/comprehensive with steps: Event details → Vehicle requirements → Detailed movements → Review and submit.
+Capture event/tour name, organiser, billing party, date range, planning passenger total, contact and special instructions. Save drafts server-side for authenticated customers; support securely recoverable guest drafts only if implemented with expiring tokens. Make limits configurable and bounded to avoid unbounded payloads.
+Each vehicle job must independently store:
+- Vehicle class/selected listing and requirement quantity expanded into editable individual jobs.
+- Passenger count/group, cabin bags, large bags and special equipment.
+- Pickup location/date/time, ordered intermediate stops, waiting/standby and drop-off location/date/time.
+- Contact person/phone, flight details for airport legs, child seats and accessibility requirements.
+- Expected duration, time zone, required capacity and continuity constraints.
+Allow add, duplicate, edit, reorder and remove; organise by day, group or stage. Duplication copies draft requirements only, never old assignments, payment status or personal access tokens. Quantity 3 creates three individually editable jobs; do not hide them behind one shared record.
+
+5B Jobs, legs and continuity
+A job is one vehicle requirement over an occupied service block; its ordered legs/stops may cover multiple movements. A morning transfer and independent evening return can be different jobs. A vehicle kept on standby occupies the full interval including standby. Where the same vehicle/chauffeur must remain, model an explicit continuity group and validate the resources across its intervals. Do not make every leg an independently assignable vehicle if continuity is required.
+Record group identifiers and per-leg loads where people join/leave. Capacity applies to the simultaneous load on each leg, not the sum of all passengers transported during the day. Planning “total guests” and movement passenger counts must not be conflated. Multiple vehicles may intentionally share pickup times.
+Multi-day journeys can cross midnight and time zones. Show chronological local time and zone; validate UTC order. Travel, rest/shift, overnight accommodation and standby assumptions need explicit configurable planning rules and office review; do not invent statutory limits.
+
+5C Review, quote and acceptance
+Default comprehensive requests to manual operational review. Provide the admin timeline, capacity/conflict checks and supplier-cost view. Quote versions include every job/leg snapshot, inclusions, event fees, optional services, taxes and discounts with a clearly traceable total. Allocate booking-level discounts/charges deterministically for cancellations, invoices and margin.
+Customer reviews one coherent itinerary and accepts a specific immutable revision. Changes generate itinerary/quote variations with diffs: added/removed jobs, timings, vehicles, passenger loads and price changes. Revalidate affected assignments and supplier agreements. Existing confirmed itinerary remains effective until the defined variation approval/commit point; notify all affected providers and passengers after commit.
+For initial booking submission/quote issuance, avoid partially saving a broken itinerary: validate and transact parent/children/version changes. For dispatch, explicit per-job allocation is allowed; show which jobs remain unassigned. If offering an all-or-nothing event assignment command, make that transaction atomic and label its behaviour separately.
+
+5D Operational handling and partial outcomes
+Admin can assign different jobs to internal chauffeurs, external chauffeurs or companies. Support per-job and aggregate progress, job-linked messages, customer/provider itinerary exports and urgent event coordination. Do not share the entire event passenger list with every chauffeur; provide only relevant jobs/legs and contacts.
+Allow cancellation of one or several jobs or legs under a defined amendment policy. Preserve remaining jobs, accepted historical versions, supplier consequences and customer financial adjustments. Completed services are not erased. Show mixed states such as partially completed/partially cancelled without a misleading global success flag. Maintain original and revised totals and reasons.
+
+Data/API additions
+event_details, booking_jobs extensions, journey_legs, ordered_stops, passenger_groups, leg_loads, continuity_groups, itinerary_revisions/items, variation_requests, charge_allocations and partial_cancellations. Reuse quotations, assignments, supplier agreements and communications; do not create a second independent event booking system.
+Retain the Phase 1 single-request endpoint restriction to one job. Introduce /api/v1/comprehensive-bookings and versioned draft/job/leg/submit commands; shared services enforce the domain. Implement optimistic version checks to prevent two editors overwriting each other's itinerary.
+
+Phase 5 acceptance gate
+Use a complete fixture: two-day event with a sedan airport pickup for 2 people/2 suitcases, a van pickup for 6 people/6 bags subject to verified capacity, an evening return and a retained vehicle on standby. Include different contacts, locations, flight details and at least two providers.
+- Every job retains independent values after save/reload and edits.
+- Duplicating/adding quantities produces editable jobs without old operational state.
+- Per-leg simultaneous load is validated; repeated passengers are not incorrectly counted as new guests.
+- Standby blocks competing jobs and continuity requirements cannot be broken silently.
+- Mixed-provider allocation and per-job privacy work.
+- A stale quote/itinerary cannot be accepted; concurrent edits return a conflict, not lost updates.
+- Partial cancellation preserves unaffected jobs and produces correct allocated adjustments.
+- A failed transaction leaves no orphan jobs/quotes/notifications.
+- Parent status accurately reflects mixed outcomes; single-vehicle Phase 1/2 flows still pass.
+
+PHASE 6 — FINANCE AND ADVANCED OPERATIONS
+
+Prerequisite
+Phases 2–5 gates pass. Goal: add production-ready financial workflows and configurable operational integrations. Payments are required implementation scope here; flight monitoring and live tracking are optional submodules enabled only when the owner chooses providers and supplies configuration. Do not buy subscriptions or enable tracking by default.
+
+6A Pricing and commercial policies
+Versioned configurable rules for fixed routes, hourly/day hire, minimums, extra mileage/time, stops, waiting, parking, airport fees, child seats, dates/times and taxes. Define precedence and rounding; never double-apply a surcharge. Retain manual quotation for unsupported/unverified routes and load combinations.
+Server calculates quotes. Historical acceptance keeps the actual rates/taxes/terms snapshot. Changes produce adjustments or new quotes, not retroactive mutation. Use effective dates and test overlap/precedence. GBP is initial; prevent cross-currency aggregation without an explicit conversion record/rate/time and owner-approved policy.
+
+6B Customer payments
+Create a replaceable payment adapter; select the provider with the owner and use test mode first. Support full payment, deposit/balance and approved account billing. Hosted/tokenised payment UI only; do not store raw card details. Explicitly model authorisation, capture, success, failure, expiry and refunds where provider capabilities require it. A browser redirect is not proof of payment.
+A payment attempt references booking, accepted quote revision, currency and server-computed amount. Idempotency protects retry. Verify webhook signatures from the raw request as required by the provider; persist unique event IDs, process asynchronously/idempotently and handle out-of-order events. Reconcile uncertain timeouts before retrying a charge. Track partial payments and outstanding balance from immutable successful transactions/adjustments.
+Payment/booking confirmation coordination must survive crashes. Once both commercial and configured payment conditions are satisfied, use a transaction/outbox to transition eligibility exactly once. Payment arriving after quote expiry/cancellation must enter reconciliation/manual review or the configured recovery policy, never silently resurrect a cancelled service.
+
+6C Invoices, refunds and disputes
+Generate versioned/immutable issued invoices with unique numbers, line items, currency, approved taxes, billing details and payment allocation. Corrections use credit/debit documents or approved adjustment processes, not rewriting issued records. Generate accessible downloadable PDFs and receipts from authoritative data.
+Refund authorisation checks role, refundable amount, prior refunds, currency and cancellation policy. Concurrent requests cannot exceed the captured refundable balance. A refund request is pending until provider evidence confirms success. Handle failed/pending refunds and disputes/chargebacks separately. No browser-controlled amount or destination. Financial audit records must be tamper resistant to ordinary application users.
+Define booking-level allocation across jobs for deposits, partial cancellations and adjustments. Show customer charges, refunds, credits and remaining balance coherently. Do not invent tax invoice obligations or tax rates; require configured business details and review.
+
+6D Supplier settlement
+Use approved completion evidence, supplier agreement version, invoice and payable allocations from Phase 4. Compute gross fee, approved expenses, adjustments, withholding/deductions only when configured, net payable and holds/disputes. Finance can create/review/export settlement batches. Prevent the same payable being paid twice across batches.
+Live supplier payouts require a chosen supported provider, verified beneficiary onboarding and specific production authorisation. Otherwise deliver a secure payout adapter plus sandbox workflow and audited manual payment recording; do not imply that a database update transferred money. Apply step-up/verification to beneficiary changes and payout release. Reconcile provider payout IDs and failures; “submitted” differs from “settled”.
+
+6E Accounting and reporting
+Provide permission-scoped CSV exports and optional accounting adapter for customers, invoices, credit notes, payments, supplier invoices and settlements. Use stable external IDs, retry/idempotency, mapping validation and a reconciliation report to prevent duplicate imports. Protect against spreadsheet formula injection in exported user content.
+Dashboards: accepted quote conversion, bookings by service/date, received revenue, invoiced amounts, receivables ageing, supplier liabilities, actual/estimated margin, vehicle utilisation, on-time service and complaints. Define each metric in docs/reporting-definitions.md. Never label invoiced revenue as cash received or theoretical supplier fees as settled payouts. Restrict margins to authorised staff.
+
+6F Optional flight monitoring
+Implement a provider adapter with manual fallback and test fixtures. Store scheduled, estimated and actual flight times separately from chauffeur pickup. Match flight number/date/airport carefully. Handle delays, diversions, cancellation and unavailable data. Suggested timing changes trigger dispatch feasibility checks, preserve contracted snapshots and require configured approval when price/resources change. Do not automatically shift later assignments into conflicts.
+
+6G Optional live tracking
+Implement only if explicitly selected. Scope location collection to active assigned services, authorised viewers and configured retention/consent. No default off-duty tracking. Reassigned or completed job access expires promptly. Use authenticated scoped realtime channels, rate-limited location writes and minimal retention. Customer tracking links are expiring/revocable and must not expose historical journeys or other chauffeurs. Show stale/offline locations honestly; do not simulate moving markers as real tracking. GPS is not sole proof of a no-show or disputed charge.
+
+6H Reliability and launch operations
+Document separate development/staging/production environments, API/web/worker deployment, database migrations, secret rotation, backup and restore, release rollback/forward repair, monitoring and incident ownership. Test restoration to an isolated environment with agreed recovery targets. Monitor outbox failures, payment reconciliation, unassigned upcoming jobs, partner expiry and failed accounting/payout sync.
+Load-test realistic concurrent booking/dispatch/payment operations; agree actual latency/throughput/availability targets before claiming SLA compliance. Enforce private caching/noindex for portals and sensitive links. Verify log redaction, private file access, session revocation and rate limits. Do not point test services at production customer records.
+
+Data/API additions
+pricing_rule_versions, payment_attempts, payment_transactions, payment_allocations, payment_webhook_events, refund_requests, refunds, disputes, invoices, invoice_lines, credit_notes, financial_adjustments, settlement_batches/items, payout_attempts/events, reconciliation_runs, accounting_sync_records, flight_observations and optional location_events. Reuse the existing outbox and audit systems. Add constrained finance command APIs, raw signed webhook endpoints, authorised reports and provider adapters. No arbitrary SQL execution endpoint.
+
+Phase 6 acceptance gate
+- Tampered amount/currency/quote ID cannot change the payable amount.
+- Repeated clicks, webhooks and network timeouts do not duplicate charges, refunds or settlement allocations.
+- Invalid signatures are rejected; out-of-order valid events reconcile correctly.
+- Partial payment, failed balance payment, cancellation before payment, late payment and partial refund show correct balances and commercial state.
+- Concurrent refunds cannot exceed captured funds available for refund.
+- Issued financial documents remain immutable; corrections retain a full trail.
+- Supplier batch duplication is blocked; payout requested/submitted/settled states remain distinct.
+- Financial exports reconcile to source records and cannot leak other accounts or execute spreadsheet formulas.
+- Flight updates do not create unapproved resource conflicts. If live tracking enabled, expired/reassigned viewers lose access and off-duty tracking is disabled.
+- Restore rehearsal, worker restart/retry and payment reconciliation after interruption pass.
+- Original public site, contact forms, single bookings, portals and comprehensive bookings pass regression checks.
+
+CROSS-PHASE SECURITY AND PERMISSIONS MATRIX
+Anonymous: approved public content and bounded request/application entry; no private lists.
+Customer: own verified bookings, quotes, invoices, messages and authorised customer organisation records only.
+Company chauffeur: own allocated work and limited operational contacts; no customer prices, margin or other jobs.
+External chauffeur: own eligible offers/accepted work, compliance and own supplier finances; no customer selling price.
+External company coordinator: own company resources/offers/jobs; financial access only with company finance permission.
+External company driver: only personally assigned work, not all company jobs or finance.
+Content editor: approved CMS capability only.
+Operations/dispatch: bookings and scheduling within granted capability; no unrestricted refunds or role changes.
+Finance: authorised billing/refunds/settlements/reports; no automatic security administration.
+Owner/admin: explicitly provisioned capabilities with auditable sensitive actions.
+Never grant a broad “authenticated can read all” RLS policy. Test access through both NestJS and direct Supabase API/storage paths. If Nest uses elevated credentials, prove API authorisation independently. Derive provider/organisation scope from verified membership, never a client-supplied company ID alone.
+
+REQUIRED TEST STRATEGY
+Unit tests: pricing/rounding, state transitions, eligibility, time-zone conversion, allocation and access policies.
+Database/integration tests: migrations/backfills, grants/RLS, private storage policies, atomic commands, exclusion/locking and simultaneous mutation races.
+API tests: role/record scope, input validation, stale revisions, duplicate requests and file links.
+E2E tests: customer quote acceptance; dispatch/chauffeur service; partner application/offer/assignment; multi-vehicle event/variation; payment/refund/settlement in sandbox.
+Test with at least two customers, two partner companies, two independent providers, internal chauffeurs and distinct staff roles. Test negative permission cases, not only happy paths. Use concurrent real DB transactions to test reservation/financial race safety; mocking the repository cannot prove this.
+Run repository build, type check and lint plus relevant tests at each gate. Record commands, environment, pass/fail and unresolved blockers. Do not declare a phase production ready merely because compilation passes.
+
+CONFIGURATION AND SECRETS
+Extend existing .env.example without real values. Document required and optional variables per phase: Supabase server/public auth settings, callback URLs, CORS, session/security settings, private/public buckets, mail/worker settings, payment keys/webhook secrets/test mode, accounting adapter, optional flight provider and optional maps/tracking configuration. Validate configuration at startup. Optional disabled integrations must not prevent unrelated features from operating; an unconfigured payment integration must clearly prevent live checkout.
+Choose documented local/test substitutes for external services. Never expose secrets in screenshots, status docs or git. Do not purchase providers, enable live financial mode or run destructive migrations without the owner's explicit instruction for that action.
+
+HANDOVER AT EACH GATE
+Update docs/implementation-status.md with actual completion, deferred optional features and next phase readiness. Provide migration/backfill notes, changed API/schema contracts, permission tests, worker configuration, test accounts/fixtures, known limitations and startup commands. Include customer/admin/chauffeur/provider usage notes as those roles are introduced. For manual production prerequisites, state exactly which setting or credential is missing and what remains unverified. Preserve rollback/repair guidance and avoid destructive “reset database” instructions for production.
+
+OWNER START COMMANDS
+Phase 2 only:
+“Read Comfort_Chauffeurs_Phases_2_to_6_Coding_Prompt.txt. Audit Phase 1, implement Phase 2 completely, run its acceptance gate and stop before Phase 3.”
+Phase 3 only:
+“Verify Phase 2 prerequisites, then implement Phase 3 and its acceptance gate. Stop before Phase 4.”
+Phase 4 only:
+“Verify Phases 2–3 prerequisites, then implement Phase 4 and its acceptance gate. Stop before Phase 5.”
+Phase 5 only:
+“Verify Phases 2–4 prerequisites, then implement Phase 5 and its acceptance gate. Stop before Phase 6.”
+Phase 6 only:
+“Verify Phases 2–5 prerequisites, then implement Phase 6 with payments and payout adapters in sandbox/test mode. Keep optional flight monitoring/live tracking disabled unless separately selected. Complete the acceptance gate and report production configuration needs.”
+All phases in one authorised development run:
+“Implement Phases 2 through 6 sequentially from this file. Verify prerequisites and each acceptance gate before continuing. Preserve all working features. Use local/sandbox external services and do not deploy to the live domain or move real money. Complete all testable work and report specific remaining production configuration.”
+
+FINAL DIRECTIVE
+Deliver working software for the selected phase scope. Preserve the public website and its complete-message contact email behaviour. Reuse the same booking/job model throughout. Be candid about evidence, remaining configuration and test failures. Do not leave successful-looking buttons backed only by mock state, create duplicate competing entities, or move to a dependent phase while a required gate is failing.

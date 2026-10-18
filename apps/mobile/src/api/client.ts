@@ -1,0 +1,350 @@
+import Constants from 'expo-constants';
+import { Platform, NativeModules } from 'react-native';
+import {
+  AuthResponseDto,
+  LoginDto,
+  RegisterDto,
+  UserProfile,
+  RegisterDeviceDto
+} from '@comfort-chauffeurs/contracts';
+import { authStorage } from '../auth/storage';
+
+function getDefaultApiUrl(): string {
+  // 1. In React Native / Expo development mode, extract Metro bundler host from scriptURL
+  // scriptURL looks like: "http://192.168.8.102:8081/index.bundle?platform=android..."
+  try {
+    const scriptURL = (NativeModules as any)?.SourceCode?.scriptURL;
+    if (typeof scriptURL === 'string') {
+      const match = scriptURL.match(/^https?:\/\/([^:/]+)/);
+      if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
+        return `http://${match[1]}:4000`;
+      }
+    }
+  } catch {}
+
+  // 2. In Expo Go, dynamically detect development machine IP from Metro bundler hostUri
+  try {
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      (Constants as any).expoGoConfig?.debuggerHost ||
+      (Constants as any).manifest?.debuggerHost ||
+      (Constants as any).manifest2?.extra?.expoClient?.hostUri ||
+      (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
+
+    if (hostUri && typeof hostUri === 'string') {
+      const hostIp = hostUri.split(':')[0];
+      if (hostIp && hostIp !== 'localhost' && hostIp !== '127.0.0.1') {
+        return `http://${hostIp}:4000`;
+      }
+    }
+  } catch {}
+
+  // 3. Fall back to environment variable
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+
+  // 4. Android emulator loopback alias (only inside emulator)
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:4000';
+  }
+  return 'http://localhost:4000';
+}
+
+export const API_BASE_URL = getDefaultApiUrl();
+
+export interface ApiError {
+  statusCode: number;
+  message: string;
+  error?: string;
+}
+
+class ApiClient {
+  private baseUrl = API_BASE_URL;
+  private isRefreshing = false;
+  private refreshSubscribers: Array<(token: string | null) => void> = [];
+
+  setBaseUrl(url: string) {
+    this.baseUrl = url;
+  }
+
+  getBaseUrl(): string {
+    if (this.baseUrl && this.baseUrl !== 'http://localhost:4000') {
+      return this.baseUrl;
+    }
+    const dynamic = getDefaultApiUrl();
+    if (dynamic) this.baseUrl = dynamic;
+    return this.baseUrl;
+  }
+
+  private onTokenRefreshed(token: string | null) {
+    this.refreshSubscribers.forEach((cb) => cb(token));
+    this.refreshSubscribers = [];
+  }
+
+  private addRefreshSubscriber(cb: (token: string | null) => void) {
+    this.refreshSubscribers.push(cb);
+  }
+
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const baseUrl = this.getBaseUrl();
+    const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    const token = await authStorage.getToken();
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...((options.headers as Record<string, string>) || {})
+    };
+
+    if (token && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    let response: Response;
+    const controller = new AbortController();
+    // 60s timeout for mobile requests allowing cloud DB transactions to complete
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+
+    try {
+      console.log(`[ApiClient] -> ${options.method || 'GET'} ${url}`);
+      response = await fetch(url, {
+        ...options,
+        headers,
+        signal: options.signal || controller.signal
+      });
+      console.log(`[ApiClient] <- ${options.method || 'GET'} ${url} status: ${response.status}`);
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      console.warn(`[ApiClient] Error on ${options.method || 'GET'} ${url}:`, err?.message || err);
+      const isTimeout =
+        controller.signal.aborted ||
+        err?.name === 'AbortError' ||
+        err?.message?.toLowerCase().includes('abort') ||
+        err?.message?.toLowerCase().includes('timeout');
+
+      throw {
+        statusCode: 0,
+        message: isTimeout
+          ? 'Network request timed out. The server is taking longer than expected. Please try again.'
+          : 'Network connection failed. Please verify your device is connected to the same Wi-Fi as the server.',
+        error: err?.message || 'NetworkError'
+      } as ApiError;
+    }
+    clearTimeout(timeoutId);
+
+    // Single-flight refresh token interceptor
+    if (response.status === 401 && token && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
+      if (!this.isRefreshing) {
+        this.isRefreshing = true;
+        try {
+          const refreshed = await this.refreshToken(token);
+          await authStorage.saveToken(refreshed.token);
+          this.onTokenRefreshed(refreshed.token);
+        } catch (refreshErr) {
+          await authStorage.clearAll();
+          this.onTokenRefreshed(null);
+          throw {
+            statusCode: 401,
+            message: 'Session expired. Please sign in again.',
+            error: 'SessionExpired'
+          } as ApiError;
+        } finally {
+          this.isRefreshing = false;
+        }
+
+        // Retry initial request with new token
+        const freshToken = await authStorage.getToken();
+        headers['Authorization'] = `Bearer ${freshToken}`;
+        return this.request<T>(path, { ...options, headers });
+      } else {
+        // Wait for active refresh operation to conclude
+        return new Promise((resolve, reject) => {
+          this.addRefreshSubscriber(async (newToken) => {
+            if (!newToken) {
+              return reject({
+                statusCode: 401,
+                message: 'Session expired. Please sign in again.',
+                error: 'SessionExpired'
+              } as ApiError);
+            }
+            try {
+              headers['Authorization'] = `Bearer ${newToken}`;
+              const retryRes = await this.request<T>(path, { ...options, headers });
+              resolve(retryRes);
+            } catch (retryErr) {
+              reject(retryErr);
+            }
+          });
+        });
+      }
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    let data: any = null;
+    if (contentType.includes('application/json')) {
+      data = await response.json();
+    } else {
+      data = await response.text();
+    }
+
+    if (!response.ok) {
+      const message =
+        data?.error?.message ||
+        data?.message ||
+        (typeof data === 'string' ? data : 'An unexpected error occurred.');
+      throw {
+        statusCode: response.status,
+        message: Array.isArray(message) ? message.join(', ') : message,
+        error: data?.error?.error || data?.error || response.statusText
+      } as ApiError;
+    }
+
+    return data as T;
+  }
+
+  // Auth Endpoints
+  async login(dto: LoginDto): Promise<AuthResponseDto> {
+    return this.request<AuthResponseDto>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(dto)
+    });
+  }
+
+  async register(dto: RegisterDto): Promise<AuthResponseDto> {
+    return this.request<AuthResponseDto>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(dto)
+    });
+  }
+
+  async refreshToken(currentToken: string): Promise<AuthResponseDto> {
+    return this.request<AuthResponseDto>('/api/v1/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ token: currentToken })
+    });
+  }
+
+  async getMe(): Promise<UserProfile> {
+    return this.request<UserProfile>('/api/v1/me');
+  }
+
+  async registerDevice(dto: RegisterDeviceDto): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/auth/devices', {
+      method: 'POST',
+      body: JSON.stringify(dto)
+    });
+  }
+
+  async unregisterDevice(deviceToken: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(`/api/v1/auth/devices/${deviceToken}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // Public Fleet
+  async getVehicles(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/vehicles');
+  }
+
+  // Customer Bookings
+  async createBookingRequest(dto: any, idempotencyKey?: string): Promise<any> {
+    const headers: Record<string, string> = {};
+    if (idempotencyKey) {
+      headers['idempotency-key'] = idempotencyKey;
+    }
+    return this.request<any>('/api/v1/booking-requests', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(dto)
+    });
+  }
+
+  async getCustomerBookings(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/customer/bookings');
+  }
+
+  async getCustomerBooking(reference: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}`);
+  }
+
+  // Customer Quotes
+  async getCustomerQuote(quoteId: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/quotes/${encodeURIComponent(quoteId)}`);
+  }
+
+  async acceptCustomerQuote(quoteId: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/quotes/${encodeURIComponent(quoteId)}/accept`, {
+      method: 'POST',
+      body: JSON.stringify({ termsAccepted: true })
+    });
+  }
+
+  async declineCustomerQuote(quoteId: string, reason?: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/quotes/${encodeURIComponent(quoteId)}/decline`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    });
+  }
+
+  // Customer Change & Cancellation Requests
+  async createChangeRequest(dto: { bookingId: string; requestType: string; details: string }): Promise<any> {
+    return this.request<any>('/api/v1/requests/change', {
+      method: 'POST',
+      body: JSON.stringify(dto)
+    });
+  }
+
+  async createCancellationRequest(dto: { bookingId: string; reason: string }): Promise<any> {
+    return this.request<any>('/api/v1/requests/cancellation', {
+      method: 'POST',
+      body: JSON.stringify(dto)
+    });
+  }
+
+  // Booking Messages (Customer / Concierge)
+  async getBookingMessages(bookingId: string): Promise<any[]> {
+    return this.request<any[]>(`/api/v1/messages/booking/${encodeURIComponent(bookingId)}`);
+  }
+
+  async sendBookingMessage(bookingId: string, message: string): Promise<any> {
+    return this.request<any>(`/api/v1/messages/booking/${encodeURIComponent(bookingId)}`, {
+      method: 'POST',
+      body: JSON.stringify({ message, visibility: 'customer' })
+    });
+  }
+
+  // Guest Booking Claim
+  async requestBookingClaim(reference: string): Promise<any> {
+    return this.request<any>('/api/v1/customer/claims/request', {
+      method: 'POST',
+      body: JSON.stringify({ publicReference: reference })
+    });
+  }
+
+  async verifyBookingClaim(reference: string, token: string): Promise<any> {
+    return this.request<any>('/api/v1/customer/claims/verify', {
+      method: 'POST',
+      body: JSON.stringify({ publicReference: reference, token })
+    });
+  }
+
+  // Notifications
+  async getNotifications(limit = 50): Promise<{ notifications: any[]; unreadCount: number }> {
+    return this.request<{ notifications: any[]; unreadCount: number }>(`/api/v1/notifications?limit=${limit}`);
+  }
+
+  async markNotificationAsRead(id: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH'
+    });
+  }
+
+  async markAllNotificationsAsRead(): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/notifications/mark-all-read', {
+      method: 'POST'
+    });
+  }
+}
+
+export const api = new ApiClient();

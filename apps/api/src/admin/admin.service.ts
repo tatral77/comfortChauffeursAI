@@ -1,0 +1,401 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException
+} from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import { UserProfile } from '@comfort-chauffeurs/contracts';
+
+@Injectable()
+export class AdminService {
+  constructor(private readonly db: DatabaseService) {}
+
+  async getDashboardMetrics() {
+    const [
+      bCountRes,
+      qCountRes,
+      crCountRes,
+      canCountRes,
+      enqCountRes,
+      recentBookingsRes
+    ] = await Promise.all([
+      this.db.query(`SELECT COUNT(*)::int as count FROM bookings`),
+      this.db.query(`SELECT COUNT(*)::int as count FROM quote_versions WHERE status IN ('issued', 'draft')`),
+      this.db.query(`SELECT COUNT(*)::int as count FROM change_requests WHERE status = 'pending'`),
+      this.db.query(`SELECT COUNT(*)::int as count FROM cancellation_requests WHERE status = 'pending'`),
+      this.db.query(`SELECT COUNT(*)::int as count FROM contact_enquiries WHERE status = 'received'`),
+      this.db.query(
+        `SELECT b.id, b.public_reference, b.booker_name, b.booker_email, b.status, b.created_at,
+                j.pickup_address, j.dropoff_address, j.pickup_at, v.display_name as vehicle_name
+         FROM bookings b
+         LEFT JOIN booking_jobs j ON j.booking_id = b.id
+         LEFT JOIN vehicles v ON v.id = j.vehicle_id
+         ORDER BY b.created_at DESC
+         LIMIT 5`
+      )
+    ]);
+
+    return {
+      totalBookings: bCountRes.rows[0].count,
+      activeQuotes: qCountRes.rows[0].count,
+      pendingChangeRequests: crCountRes.rows[0].count,
+      pendingCancellations: canCountRes.rows[0].count,
+      newEnquiries: enqCountRes.rows[0].count,
+      recentBookings: recentBookingsRes.rows.map((r) => ({
+        id: r.id,
+        publicReference: r.public_reference,
+        bookerName: r.booker_name,
+        bookerEmail: r.booker_email,
+        status: r.status,
+        pickupAddress: r.pickup_address,
+        dropoffAddress: r.dropoff_address,
+        pickupAt: r.pickup_at,
+        vehicleName: r.vehicle_name,
+        createdAt: r.created_at
+      }))
+    };
+  }
+
+  async getBookings(filters?: { status?: string; search?: string }) {
+    let query = `
+      SELECT b.id, b.public_reference, b.customer_user_id, b.booker_name, b.booker_email,
+             b.booker_phone, b.status, b.internal_notes, b.assigned_quote_version_id, b.created_at,
+             j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
+             j.pickup_at, j.requested_dropoff_at, j.passengers, j.notes as job_notes,
+             v.display_name as vehicle_name
+      FROM bookings b
+      LEFT JOIN booking_jobs j ON j.booking_id = b.id
+      LEFT JOIN vehicles v ON v.id = j.vehicle_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (filters?.status) {
+      params.push(filters.status);
+      query += ` AND b.status = $${params.length}`;
+    }
+
+    if (filters?.search) {
+      params.push(`%${filters.search}%`);
+      query += ` AND (b.public_reference ILIKE $${params.length} OR b.booker_name ILIKE $${params.length} OR b.booker_email ILIKE $${params.length})`;
+    }
+
+    query += ` ORDER BY b.created_at DESC`;
+
+    const res = await this.db.query(query, params);
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      publicReference: r.public_reference,
+      customerUserId: r.customer_user_id,
+      bookerName: r.booker_name,
+      bookerEmail: r.booker_email,
+      bookerPhone: r.booker_phone,
+      status: r.status,
+      internalNotes: r.internal_notes,
+      assignedQuoteVersionId: r.assigned_quote_version_id,
+      createdAt: r.created_at,
+      job: {
+        id: r.job_id,
+        serviceType: r.service_type,
+        pickupAddress: r.pickup_address,
+        dropoffAddress: r.dropoff_address,
+        pickupAt: r.pickup_at,
+        requestedDropoffAt: r.requested_dropoff_at,
+        passengers: r.passengers,
+        vehicleName: r.vehicle_name,
+        notes: r.job_notes
+      }
+    }));
+  }
+
+  async getBookingById(id: string) {
+    const bRes = await this.db.query(
+      `SELECT b.*, j.id as job_id, j.vehicle_id, j.service_type, j.pickup_address, j.dropoff_address,
+              j.local_timezone, j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
+              j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes, j.airport_details,
+              j.review_flags, v.display_name as vehicle_name, v.category as vehicle_category
+       FROM bookings b
+       LEFT JOIN booking_jobs j ON j.booking_id = b.id
+       LEFT JOIN vehicles v ON v.id = j.vehicle_id
+       WHERE b.id::text = $1 OR b.public_reference = $1`,
+      [id]
+    );
+
+    if (bRes.rows.length === 0) {
+      throw new NotFoundException(`Booking '${id}' was not found.`);
+    }
+
+    const b = bRes.rows[0];
+
+    const [quotesRes, changesRes, cancRes, msgsRes] = await Promise.all([
+      this.db.query(
+        `SELECT id, version_number, status, total_pence, currency, issued_at, expires_at, created_at
+         FROM quote_versions
+         WHERE booking_id = $1
+         ORDER BY version_number DESC`,
+        [b.id]
+      ),
+      this.db.query(
+        `SELECT * FROM change_requests WHERE booking_id = $1 ORDER BY created_at DESC`,
+        [b.id]
+      ),
+      this.db.query(
+        `SELECT * FROM cancellation_requests WHERE booking_id = $1 ORDER BY created_at DESC`,
+        [b.id]
+      ),
+      this.db.query(
+        `SELECT * FROM booking_messages WHERE booking_id = $1 ORDER BY created_at ASC`,
+        [b.id]
+      )
+    ]);
+
+    return {
+      id: b.id,
+      publicReference: b.public_reference,
+      bookingType: b.booking_type,
+      customerUserId: b.customer_user_id,
+      bookerName: b.booker_name,
+      bookerEmail: b.booker_email,
+      bookerPhone: b.booker_phone,
+      isPassengerBooker: b.is_passenger_booker,
+      passengerName: b.passenger_name,
+      passengerPhone: b.passenger_phone,
+      status: b.status,
+      internalNotes: b.internal_notes,
+      assignedQuoteVersionId: b.assigned_quote_version_id,
+      submittedAt: b.submitted_at,
+      createdAt: b.created_at,
+      job: {
+        id: b.job_id,
+        vehicleId: b.vehicle_id,
+        vehicleName: b.vehicle_name,
+        vehicleCategory: b.vehicle_category,
+        serviceType: b.service_type,
+        pickupAddress: b.pickup_address,
+        dropoffAddress: b.dropoff_address,
+        localTimezone: b.local_timezone,
+        pickupAt: b.pickup_at,
+        requestedDropoffAt: b.requested_dropoff_at,
+        passengers: b.passengers,
+        largeSuitcases: b.large_suitcases,
+        cabinBags: b.cabin_bags,
+        specialBaggage: b.special_baggage,
+        hourlyHours: b.hourly_hours,
+        notes: b.job_notes,
+        airportDetails: b.airport_details,
+        reviewFlags: b.review_flags
+      },
+      quotes: quotesRes.rows,
+      changeRequests: changesRes.rows,
+      cancellationRequests: cancRes.rows,
+      messages: msgsRes.rows
+    };
+  }
+
+  async updateInternalNotes(id: string, internalNotes: string, user: UserProfile) {
+    const res = await this.db.query(
+      `UPDATE bookings
+       SET internal_notes = $1, updated_at = NOW()
+       WHERE id::text = $2 OR public_reference = $2
+       RETURNING id, public_reference, internal_notes`,
+      [internalNotes, id]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundException(`Booking '${id}' was not found.`);
+    }
+
+    const b = res.rows[0];
+
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+       VALUES ($1, 'operations', 'booking', $2, 'update_internal_notes', $3)`,
+      [user.id, b.id, JSON.stringify({ publicReference: b.public_reference })]
+    );
+
+    return b;
+  }
+
+  async getEnquiries() {
+    const res = await this.db.query(
+      `SELECT id, reference, name, email, phone, subject, message, status, submitted_at, created_at
+       FROM contact_enquiries
+       ORDER BY submitted_at DESC`
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      reference: r.reference,
+      name: r.name,
+      email: r.email,
+      phone: r.phone,
+      subject: r.subject,
+      message: r.message, // Untruncated with Unicode line breaks preserved
+      status: r.status,
+      submittedAt: r.submitted_at,
+      createdAt: r.created_at
+    }));
+  }
+
+  async resendEnquiryOutbox(enquiryId: string, user: UserProfile) {
+    const enqRes = await this.db.query(
+      `SELECT * FROM contact_enquiries WHERE id::text = $1 OR reference = $1`,
+      [enquiryId]
+    );
+
+    if (enqRes.rows.length === 0) {
+      throw new NotFoundException(`Enquiry '${enquiryId}' not found.`);
+    }
+
+    const enq = enqRes.rows[0];
+    const eventKey = `${enq.reference}-resend-${Date.now()}`;
+
+    await this.db.query(
+      `INSERT INTO email_outbox (
+         event_key, associated_record_type, associated_record_id,
+         template, recipient, reply_to, subject, payload, status
+       )
+       VALUES ($1, 'contact_enquiry', $2, 'contact_acknowledgement', $3, $4, $5, $6, 'pending')`,
+      [
+        eventKey,
+        enq.id,
+        enq.email,
+        'concierge@comfortchauffeurs.com',
+        `Comfort Chauffeurs: Enquiry Resend [${enq.reference}]`,
+        JSON.stringify({
+          reference: enq.reference,
+          name: enq.name,
+          email: enq.email,
+          phone: enq.phone,
+          subject: enq.subject,
+          message: enq.message
+        })
+      ]
+    );
+
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+       VALUES ($1, 'customer_support', 'contact_enquiry', $2, 'resend_acknowledgement', $3)`,
+      [user.id, enq.id, JSON.stringify({ reference: enq.reference, eventKey })]
+    );
+
+    return { success: true, eventKey, message: 'Enquiry acknowledgement queued to email_outbox.' };
+  }
+
+  async getQuotes(filters?: { status?: string }) {
+    let query = `
+      SELECT q.id, q.booking_id, q.version_number, q.status, q.currency,
+             q.subtotal_pence, q.vat_pence, q.total_pence, q.inclusions, q.exclusions,
+             q.issued_at, q.expires_at, q.created_at, b.public_reference, b.booker_name, b.booker_email
+      FROM quote_versions q
+      JOIN bookings b ON b.id = q.booking_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (filters?.status) {
+      params.push(filters.status);
+      query += ` AND q.status = $${params.length}`;
+    }
+
+    query += ` ORDER BY q.created_at DESC`;
+
+    const res = await this.db.query(query, params);
+    return res.rows.map((r) => ({
+      id: r.id,
+      bookingId: r.booking_id,
+      publicReference: r.public_reference,
+      bookerName: r.booker_name,
+      bookerEmail: r.booker_email,
+      versionNumber: r.version_number,
+      status: r.status,
+      currency: r.currency,
+      subtotalPence: r.subtotal_pence,
+      vatPence: r.vat_pence,
+      totalPence: r.total_pence,
+      inclusions: r.inclusions,
+      exclusions: r.exclusions,
+      issuedAt: r.issued_at,
+      expiresAt: r.expires_at,
+      createdAt: r.created_at
+    }));
+  }
+
+  async getAuditLogs(limit: number = 50) {
+    const res = await this.db.query(
+      `SELECT a.*, p.full_name as actor_name, p.email as actor_email
+       FROM audit_events a
+       LEFT JOIN profiles p ON p.id = a.actor_user_id
+       ORDER BY a.created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      actorUserId: r.actor_user_id,
+      actorName: r.actor_name,
+      actorEmail: r.actor_email,
+      actorRole: r.actor_role,
+      entityType: r.entity_type,
+      entityId: r.entity_id,
+      action: r.action,
+      previousState: r.previous_state,
+      newState: r.new_state,
+      metadata: r.metadata,
+      createdAt: r.created_at
+    }));
+  }
+
+  async getCustomers() {
+    const res = await this.db.query(
+      `SELECT p.id, p.email, p.full_name, p.phone, p.status, p.created_at,
+              COUNT(b.id)::int as booking_count
+       FROM profiles p
+       JOIN role_memberships rm ON rm.user_id = p.id AND rm.role = 'customer'
+       LEFT JOIN bookings b ON b.customer_user_id = p.id
+       GROUP BY p.id, p.email, p.full_name, p.phone, p.status, p.created_at
+       ORDER BY p.created_at DESC`
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      fullName: r.full_name,
+      phone: r.phone,
+      status: r.status,
+      bookingCount: r.booking_count,
+      createdAt: r.created_at
+    }));
+  }
+
+  async getSettings() {
+    const res = await this.db.query(`SELECT key, value, updated_at FROM business_settings`);
+    const settings: Record<string, any> = {};
+    for (const row of res.rows) {
+      settings[row.key] = row.value;
+    }
+    return settings;
+  }
+
+  async updateSetting(key: string, value: any, user: UserProfile) {
+    await this.db.query(
+      `INSERT INTO business_settings (key, value, updated_by_user_id, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value,
+           updated_by_user_id = EXCLUDED.updated_by_user_id,
+           updated_at = NOW()`,
+      [key, JSON.stringify(value), user.id]
+    );
+
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+       VALUES ($1, 'admin', 'business_settings', $2, 'update', $3)`,
+      [user.id, key, JSON.stringify({ value })]
+    );
+
+    return { key, value };
+  }
+}

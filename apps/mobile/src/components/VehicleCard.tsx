@@ -1,0 +1,227 @@
+import React from 'react';
+import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
+import { colors, layout, spacing, typography, shadows } from '../theme/tokens';
+import { PrimaryButton } from './PrimaryButton';
+
+interface VehicleCardProps {
+  name: string;
+  category: string;
+  imageUrl?: any;
+  passengers: number;
+  luggage: number;
+  cabinBags?: number;
+  hourlyRate?: string;
+  onSelect?: () => void;
+  onPressDetails?: () => void;
+}
+
+export const VehicleCard: React.FC<VehicleCardProps> = ({
+  name,
+  category,
+  imageUrl,
+  passengers,
+  luggage,
+  cabinBags,
+  hourlyRate,
+  onSelect,
+  onPressDetails
+}) => {
+  return (
+    <View style={styles.card}>
+      {imageUrl ? (
+        <Image source={imageUrl} style={styles.image} resizeMode="cover" />
+      ) : (
+        <View style={styles.imagePlaceholder}>
+          <Text style={styles.imagePlaceholderText}>MERCEDES-BENZ EXECUTIVE</Text>
+        </View>
+      )}
+
+      <View style={styles.content}>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.category}>{category.toUpperCase()}</Text>
+            <Text style={styles.name}>{name}</Text>
+          </View>
+          {hourlyRate && (
+            <View style={styles.rateBadge}>
+              <Text style={styles.rateValue}>{hourlyRate}</Text>
+              <Text style={styles.rateUnit}>/ hr</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Vehicle verified capacities */}
+        <View style={styles.specsRow}>
+          <View style={styles.specItem}>
+            <Text style={styles.specIcon}>👤</Text>
+            <Text style={styles.specText}>{passengers} Passengers</Text>
+          </View>
+          <View style={styles.specItem}>
+            <Text style={styles.specIcon}>🧳</Text>
+            <Text style={styles.specText}>{luggage} Large Luggage</Text>
+          </View>
+          {cabinBags !== undefined && (
+            <View style={styles.specItem}>
+              <Text style={styles.specIcon}>💼</Text>
+              <Text style={styles.specText}>{cabinBags} Cabin</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.actionsRow}>
+          {onPressDetails && (
+            <TouchableOpacity
+              onPress={onPressDetails}
+              style={styles.detailsBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`View specifications for ${name}`}
+            >
+              <Text style={styles.detailsText}>SPECS ›</Text>
+            </TouchableOpacity>
+          )}
+
+          {onSelect && (
+            <PrimaryButton
+              title="SELECT VEHICLE"
+              onPress={onSelect}
+              style={styles.selectBtn}
+              textStyle={styles.selectBtnText}
+            />
+          )}
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: '#141A1F',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 182, 93, 0.25)',
+    overflow: 'hidden',
+    marginVertical: spacing.sm,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 3
+  },
+  image: {
+    width: '100%',
+    height: 180,
+    backgroundColor: '#192026'
+  },
+  imagePlaceholder: {
+    width: '100%',
+    height: 140,
+    backgroundColor: '#192026',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  imagePlaceholderText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 1.5
+  },
+  content: {
+    padding: spacing.md
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: spacing.sm
+  },
+  category: {
+    color: colors.gold,
+    fontSize: 10,
+    fontFamily: typography.fontFamily.sans,
+    fontWeight: '700',
+    letterSpacing: 1.2
+  },
+  name: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: 2
+  },
+  rateBadge: {
+    alignItems: 'flex-end',
+    backgroundColor: 'rgba(215, 182, 93, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(215, 182, 93, 0.3)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3
+  },
+  rateValue: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  rateUnit: {
+    color: colors.textSecondary,
+    fontSize: 10
+  },
+  specsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginVertical: spacing.xs
+  },
+  specItem: {
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  specIcon: {
+    fontSize: 12,
+    marginRight: 4
+  },
+  specText: {
+    color: '#CBD5E1',
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 12,
+    fontWeight: '500'
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: spacing.md
+  },
+  detailsBtn: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm
+  },
+  detailsText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.8
+  },
+  selectBtn: {
+    flex: 1,
+    marginLeft: spacing.md,
+    minHeight: 40,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.gold,
+    borderRadius: 6
+  },
+  selectBtnText: {
+    color: '#0E1215',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8
+  }
+});

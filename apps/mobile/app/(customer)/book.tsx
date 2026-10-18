@@ -1,0 +1,1366 @@
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  Switch,
+  Alert,
+  ActivityIndicator
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { colors, layout, spacing, typography } from '../../src/theme/tokens';
+import { BrandHeader } from '../../src/components/BrandHeader';
+import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { SecondaryButton } from '../../src/components/SecondaryButton';
+import { useAuth } from '../../src/auth/AuthContext';
+import { api } from '../../src/api/client';
+import {
+  bookingDraftStorage,
+  initialBookingDraft,
+  BookingDraftState
+} from '../../src/storage/bookingDraft';
+import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
+
+const LONDON_AIRPORTS = [
+  'Heathrow (LHR)',
+  'Gatwick (LGW)',
+  'London Stansted (STN)',
+  'Luton (LTN)',
+  'London City (LCY)',
+  'Farnborough (FAB)',
+  'Biggin Hill (BQH)'
+];
+
+export default function CustomerBookScreen() {
+  const router = useRouter();
+  const searchParams = useLocalSearchParams();
+  const { user } = useAuth();
+  const initializedRef = useRef(false);
+
+  const [step, setStep] = useState<number>(1);
+  const [draft, setDraft] = useState<BookingDraftState>(initialBookingDraft);
+  const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // 1. Fetch fleet specifications once on mount
+  useEffect(() => {
+    let mounted = true;
+    api
+      .getVehicles()
+      .then((vehList) => {
+        if (mounted && Array.isArray(vehList) && vehList.length > 0) {
+          setVehicles(SEED_VEHICLES);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // 2. Load booking draft or profile initial defaults once on mount
+  useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
+    let mounted = true;
+    const vehicleParam = typeof searchParams?.vehicle === 'string' ? searchParams.vehicle : undefined;
+    const isRepeat = !!searchParams?.repeat;
+
+    bookingDraftStorage.getDraft().then((saved) => {
+      if (!mounted) return;
+      if (saved && !isRepeat) {
+        setDraft(saved);
+      } else {
+        setDraft((prev) => ({
+          ...prev,
+          bookerName: user?.fullName || prev.bookerName,
+          bookerEmail: user?.email || prev.bookerEmail,
+          bookerPhone: user?.phone || prev.bookerPhone,
+          vehicleSlug: vehicleParam || prev.vehicleSlug
+        }));
+      }
+      setDraftLoaded(true);
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Autosave draft on edits
+  const updateDraft = (updates: Partial<BookingDraftState>) => {
+    setDraft((prev) => {
+      const next = { ...prev, ...updates };
+      bookingDraftStorage.saveDraft(next).catch(() => {});
+      return next;
+    });
+  };
+
+  const selectedVehicle =
+    vehicles.find((v) => v.slug === draft.vehicleSlug) || vehicles[0];
+
+  // Validation before proceeding
+  const validateStep = (currentStep: number): boolean => {
+    setErrorMessage(null);
+
+    if (currentStep === 1) {
+      if (!draft.serviceType) {
+        setErrorMessage('Please select a journey service type.');
+        return false;
+      }
+      return true;
+    }
+
+    if (currentStep === 2) {
+      if (!draft.pickupAddress.trim()) {
+        setErrorMessage('Pickup address is required.');
+        return false;
+      }
+      if (!draft.dropoffAddress.trim()) {
+        setErrorMessage('Drop-off destination is required.');
+        return false;
+      }
+      if (!draft.pickupDate || !draft.pickupTime) {
+        setErrorMessage('Please specify pickup date and time in London / UK time.');
+        return false;
+      }
+
+      if (draft.serviceType === 'hourly-hire') {
+        if (!draft.hourlyHours || draft.hourlyHours < 6) {
+          setErrorMessage('Hourly hire requires a minimum of 6 consecutive hours.');
+          return false;
+        }
+      }
+
+      if (draft.serviceType === 'airport-pickup') {
+        if (!draft.flightNumber.trim()) {
+          setErrorMessage('Flight number is required for airport arrivals so dispatch can track inbound flight.');
+          return false;
+        }
+      }
+
+      if (draft.serviceType === 'airport-dropoff') {
+        if (!draft.desiredAirportArrivalDateTime && !draft.dropoffAddress) {
+          setErrorMessage('Please specify your desired airport terminal arrival time.');
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    if (currentStep === 3) {
+      const verifiedCap = selectedVehicle.verifiedPassengerCapacity || 3;
+      if (draft.passengers > verifiedCap) {
+        setErrorMessage(
+          `Selected ${selectedVehicle.displayName} has an approved passenger capacity of ${verifiedCap} guests. For ${draft.passengers} passengers, please select our Mercedes V-Class.`
+        );
+        return false;
+      }
+      if (draft.largeSuitcases > 2 && selectedVehicle.category.includes('Saloon')) {
+        setErrorMessage(
+          `Executive Saloons support up to 2 large suitcases. For ${draft.largeSuitcases} suitcases, please select the Mercedes V-Class.`
+        );
+        return false;
+      }
+      return true;
+    }
+
+    if (currentStep === 4) {
+      if (!draft.bookerName.trim()) {
+        setErrorMessage('Booker contact name is required.');
+        return false;
+      }
+      if (!draft.bookerEmail.trim() || !draft.bookerEmail.includes('@')) {
+        setErrorMessage('A valid email address is required for dispatch confirmations.');
+        return false;
+      }
+      if (!draft.bookerPhone.trim()) {
+        setErrorMessage('Booker contact telephone number is required.');
+        return false;
+      }
+      if (!draft.isPassengerBooker) {
+        if (!draft.passengerName.trim() || !draft.passengerPhone.trim()) {
+          setErrorMessage('Lead passenger name and phone number are required.');
+          return false;
+        }
+      }
+      if (!draft.termsAccepted) {
+        setErrorMessage('You must review and accept the Terms & Conditions to submit.');
+        return false;
+      }
+      return true;
+    }
+
+    return true;
+  };
+
+  const handleNext = () => {
+    if (validateStep(step)) {
+      setStep((prev) => Math.min(prev + 1, 5));
+    }
+  };
+
+  const handleBack = () => {
+    setErrorMessage(null);
+    setStep((prev) => Math.max(prev - 1, 1));
+  };
+
+  const handleSubmitBooking = async () => {
+    if (!validateStep(4)) return;
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    // Generate client-side UUID idempotency key to prevent double submits
+    const idempotencyKey = `mob-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toLocalIso = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+
+    const dateParts = (draft.pickupDate || '').split('-').map(Number);
+    const timeParts = (draft.pickupTime || '10:00').split(':').map(Number);
+    const pYear = dateParts[0] || new Date().getFullYear();
+    const pMonth = (dateParts[1] || 1) - 1;
+    const pDay = dateParts[2] || new Date().getDate();
+    const pHour = timeParts[0] ?? 10;
+    const pMin = timeParts[1] ?? 0;
+
+    const pickupDateObj = new Date(pYear, pMonth, pDay, pHour, pMin, 0);
+    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 6, 6) : 2;
+    const dropoffDateObj = new Date(pickupDateObj.getTime() + durationHours * 3600000);
+
+    const pickupDateTimeISO = toLocalIso(pickupDateObj);
+    const requestedDropoffDateTimeISO = toLocalIso(dropoffDateObj);
+
+    const dto: any = {
+      vehicleSlug: draft.vehicleSlug,
+      serviceType: draft.serviceType,
+      pickupAddress: draft.pickupAddress.trim(),
+      dropoffAddress: draft.dropoffAddress.trim(),
+      pickupDateTime: pickupDateTimeISO,
+      requestedDropoffDateTime: requestedDropoffDateTimeISO,
+      passengers: draft.passengers,
+      largeSuitcases: draft.largeSuitcases,
+      cabinBags: draft.cabinBags,
+      specialBaggageNotes: draft.specialBaggageNotes.trim() || undefined,
+      bookerName: draft.bookerName.trim(),
+      bookerEmail: draft.bookerEmail.trim(),
+      bookerPhone: draft.bookerPhone.trim(),
+      isPassengerBooker: draft.isPassengerBooker,
+      passengerName: draft.isPassengerBooker ? undefined : draft.passengerName.trim(),
+      passengerPhone: draft.isPassengerBooker ? undefined : draft.passengerPhone.trim(),
+      journeyNotes: draft.journeyNotes.trim() || undefined,
+      hourlyHours: draft.serviceType === 'hourly-hire' ? draft.hourlyHours : undefined,
+      termsAccepted: draft.termsAccepted,
+      arrivalAirport:
+        draft.serviceType === 'airport-pickup' ? draft.arrivalAirport : undefined,
+      terminal:
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff'
+          ? draft.terminal
+          : undefined,
+      flightNumber:
+        draft.serviceType === 'airport-pickup' ? draft.flightNumber.trim() : undefined,
+      airline:
+        draft.serviceType === 'airport-pickup' ? draft.airline.trim() : undefined,
+      flightDate:
+        draft.serviceType === 'airport-pickup' ? draft.flightDate : undefined,
+      scheduledFlightArrivalDateTime:
+        draft.serviceType === 'airport-pickup' ? pickupDateTimeISO : undefined,
+      requestedChauffeurPickupDateTime:
+        draft.serviceType === 'airport-pickup'
+          ? draft.requestedChauffeurPickupDateTime || pickupDateTimeISO
+          : undefined,
+      meetAndGreetRequested:
+        draft.serviceType === 'airport-pickup' ? draft.meetAndGreetRequested : undefined,
+      signboardName:
+        draft.serviceType === 'airport-pickup'
+          ? draft.signboardName.trim() || draft.bookerName.trim()
+          : undefined,
+      departureAirport:
+        draft.serviceType === 'airport-dropoff' ? draft.departureAirport : undefined,
+      scheduledFlightDepartureDateTime:
+        draft.serviceType === 'airport-dropoff' ? requestedDropoffDateTimeISO : undefined,
+      desiredAirportArrivalDateTime:
+        draft.serviceType === 'airport-dropoff'
+          ? draft.desiredAirportArrivalDateTime || requestedDropoffDateTimeISO
+          : undefined
+    };
+
+    try {
+      const res = await api.createBookingRequest(dto, idempotencyKey);
+      // Clear draft on authoritative server persistence
+      await bookingDraftStorage.clearDraft();
+
+      // Navigate to booking receipt screen
+      router.replace({
+        pathname: '/(customer)/receipt',
+        params: {
+          reference: res.reference,
+          serviceType: draft.serviceType,
+          vehicle: selectedVehicle.displayName,
+          pickupAddress: draft.pickupAddress,
+          dropoffAddress: draft.dropoffAddress,
+          pickupDateTime: pickupDateTimeISO
+        }
+      });
+    } catch (err: any) {
+      setErrorMessage(
+        err.message || 'Failed to submit booking request. Your draft is safely saved.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!draftLoaded) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <BrandHeader title="Reserve Transfer" subtitle="Loading booking engine..." />
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator color={colors.gold} size="large" />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <BrandHeader
+        title="Reserve Transfer"
+        subtitle={`Step ${step} of 5: ${
+          step === 1
+            ? 'Service'
+            : step === 2
+            ? 'Itinerary & Schedule'
+            : step === 3
+            ? 'Vehicle & Load'
+            : step === 4
+            ? 'Passenger Contact'
+            : 'Review & Request'
+        }`}
+        onBack={step > 1 ? handleBack : undefined}
+      />
+
+      {/* Step Progress Indicator */}
+      <View style={styles.stepIndicatorRow}>
+        {[1, 2, 3, 4, 5].map((s) => (
+          <View
+            key={s}
+            style={[
+              styles.stepDot,
+              s === step && styles.stepDotActive,
+              s < step && styles.stepDotCompleted
+            ]}
+          />
+        ))}
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {errorMessage && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+          </View>
+        )}
+
+        {/* ---------------- STEP 1: SERVICE TYPE ---------------- */}
+        {step === 1 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Select Service Category</Text>
+            <Text style={styles.stepSubtitle}>
+              Guaranteed fixed-tier pricing, live flight tracking, or dedicated hourly hire.
+            </Text>
+
+            <TouchableOpacity
+              style={[
+                styles.serviceOption,
+                draft.serviceType === 'point-to-point' && styles.serviceOptionSelected
+              ]}
+              onPress={() => updateDraft({ serviceType: 'point-to-point' })}
+            >
+              <Text style={styles.serviceIcon}>📍</Text>
+              <View style={styles.serviceTextCol}>
+                <Text style={styles.serviceName}>Point-to-Point City Transfer</Text>
+                <Text style={styles.serviceDesc}>
+                  Direct travel between central London, airports, hotels, and UK addresses.
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.serviceOption,
+                draft.serviceType === 'airport-pickup' && styles.serviceOptionSelected
+              ]}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'airport-pickup',
+                  pickupAddress: 'London Heathrow Airport (LHR), TW6'
+                })
+              }
+            >
+              <Text style={styles.serviceIcon}>🛬</Text>
+              <View style={styles.serviceTextCol}>
+                <Text style={styles.serviceName}>Airport Arrival & Meet & Greet</Text>
+                <Text style={styles.serviceDesc}>
+                  Live flight monitoring, terminal signboard, and 60 mins complimentary waiting.
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.serviceOption,
+                draft.serviceType === 'airport-dropoff' && styles.serviceOptionSelected
+              ]}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'airport-dropoff',
+                  dropoffAddress: 'London Heathrow Airport (LHR), TW6'
+                })
+              }
+            >
+              <Text style={styles.serviceIcon}>🛫</Text>
+              <View style={styles.serviceTextCol}>
+                <Text style={styles.serviceName}>Airport Departure Transfer</Text>
+                <Text style={styles.serviceDesc}>
+                  Scheduled departure arrival ensuring sufficient airline check-in buffers.
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.serviceOption,
+                draft.serviceType === 'hourly-hire' && styles.serviceOptionSelected
+              ]}
+              onPress={() => updateDraft({ serviceType: 'hourly-hire' })}
+            >
+              <Text style={styles.serviceIcon}>⏱</Text>
+              <View style={styles.serviceTextCol}>
+                <Text style={styles.serviceName}>Hourly As-Directed Hire</Text>
+                <Text style={styles.serviceDesc}>
+                  Dedicated chauffeur & vehicle at your disposal. Minimum 6 hours required.
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <PrimaryButton title="CONTINUE TO SCHEDULE" onPress={handleNext} style={styles.nextBtn} />
+          </View>
+        )}
+
+        {/* ---------------- STEP 2: SCHEDULE & ROUTE ---------------- */}
+        {step === 2 && (
+          <View style={styles.sectionCard}>
+            <View style={styles.tzBadge}>
+              <Text style={styles.tzText}>🕒 Operational Timezone: London, UK (Europe/London GMT/BST)</Text>
+            </View>
+
+            <Text style={styles.stepTitle}>Route & Timetable</Text>
+            <Text style={styles.stepSubtitle}>
+              Please provide precise UK pickup & destination details.
+            </Text>
+
+            <Text style={styles.inputLabel}>PICKUP ADDRESS</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. The Dorchester, 53 Park Lane, London W1K 1QA"
+              placeholderTextColor={colors.textSecondary}
+              value={draft.pickupAddress}
+              onChangeText={(text) => updateDraft({ pickupAddress: text })}
+            />
+
+            <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Heathrow Terminal 5 or 100 Pall Mall, SW1Y 5NQ"
+              placeholderTextColor={colors.textSecondary}
+              value={draft.dropoffAddress}
+              onChangeText={(text) => updateDraft({ dropoffAddress: text })}
+            />
+
+            <View style={styles.formRow}>
+              <View style={styles.halfCol}>
+                <Text style={styles.inputLabel}>DATE (YYYY-MM-DD)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="2026-10-20"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.pickupDate}
+                  onChangeText={(text) => updateDraft({ pickupDate: text })}
+                />
+              </View>
+              <View style={styles.halfCol}>
+                <Text style={styles.inputLabel}>TIME (HH:MM)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="14:30"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.pickupTime}
+                  onChangeText={(text) => updateDraft({ pickupTime: text })}
+                />
+              </View>
+            </View>
+
+            {/* Hourly hire minimum notice */}
+            {draft.serviceType === 'hourly-hire' && (
+              <View style={styles.subCard}>
+                <Text style={styles.subCardTitle}>⏱ AS-DIRECTED HIRE DURATION</Text>
+                <Text style={styles.subCardDesc}>
+                  Configured minimum 6 consecutive hours for Central London executive standby.
+                </Text>
+                <View style={styles.counterRow}>
+                  <TouchableOpacity
+                    style={styles.counterBtn}
+                    onPress={() =>
+                      updateDraft({ hourlyHours: Math.max(6, (draft.hourlyHours || 6) - 1) })
+                    }
+                  >
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValue}>{draft.hourlyHours || 6} Hours</Text>
+                  <TouchableOpacity
+                    style={styles.counterBtn}
+                    onPress={() =>
+                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 6) + 1) })
+                    }
+                  >
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {/* Airport Arrival specifics */}
+            {draft.serviceType === 'airport-pickup' && (
+              <View style={styles.subCard}>
+                <Text style={styles.subCardTitle}>🛬 AIRPORT ARRIVAL & FLIGHT DETAILS</Text>
+                <Text style={styles.subCardDesc}>
+                  Our dispatch system monitors live radar to adjust your chauffeur's arrival.
+                </Text>
+
+                <Text style={styles.inputLabel}>AIRPORT</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Heathrow (LHR)"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.arrivalAirport}
+                  onChangeText={(text) => updateDraft({ arrivalAirport: text })}
+                />
+
+                <View style={styles.formRow}>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>AIRLINE</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. British Airways"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.airline}
+                      onChangeText={(text) => updateDraft({ airline: text })}
+                    />
+                  </View>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>FLIGHT NUMBER</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. BA 178"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.flightNumber}
+                      onChangeText={(text) => updateDraft({ flightNumber: text })}
+                    />
+                  </View>
+                </View>
+
+                <Text style={styles.inputLabel}>TERMINAL</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Terminal 5"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.terminal}
+                  onChangeText={(text) => updateDraft({ terminal: text })}
+                />
+
+                <Text style={styles.inputLabel}>SIGNBOARD NAME (MEET & GREET)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. MR. M. JASWAL"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.signboardName}
+                  onChangeText={(text) => updateDraft({ signboardName: text })}
+                />
+              </View>
+            )}
+
+            {/* Airport Departure specifics */}
+            {draft.serviceType === 'airport-dropoff' && (
+              <View style={styles.subCard}>
+                <Text style={styles.subCardTitle}>🛫 FLIGHT DEPARTURE TIMING</Text>
+                <Text style={styles.subCardDesc}>
+                  We recommend arriving at the airport 2-3 hours prior to long-haul departures.
+                </Text>
+
+                <Text style={styles.inputLabel}>DEPARTURE AIRPORT & TERMINAL</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Heathrow Terminal 5"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.departureAirport}
+                  onChangeText={(text) => updateDraft({ departureAirport: text })}
+                />
+
+                <Text style={styles.inputLabel}>DESIRED AIRPORT ARRIVAL TIME</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 11:30"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.desiredAirportArrivalDateTime}
+                  onChangeText={(text) => updateDraft({ desiredAirportArrivalDateTime: text })}
+                />
+              </View>
+            )}
+
+            <PrimaryButton title="CONTINUE TO VEHICLE SELECTION" onPress={handleNext} style={styles.nextBtn} />
+          </View>
+        )}
+
+        {/* ---------------- STEP 3: VEHICLE & CAPACITY ---------------- */}
+        {step === 3 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Select Fleet Model & Capacity</Text>
+            <Text style={styles.stepSubtitle}>
+              Strict verified passenger & luggage capacities are enforced for executive safety.
+            </Text>
+
+            {vehicles.map((v) => {
+              const isSelected = draft.vehicleSlug === v.slug;
+              const cap = v.verifiedPassengerCapacity || 3;
+              return (
+                <TouchableOpacity
+                  key={v.id}
+                  style={[styles.vehicleOption, isSelected && styles.vehicleOptionSelected]}
+                  onPress={() => updateDraft({ vehicleSlug: v.slug })}
+                >
+                  <View style={styles.vehHeader}>
+                    <Text style={styles.vehName}>{v.displayName}</Text>
+                    <Text style={styles.vehCategory}>{v.category}</Text>
+                  </View>
+
+                  <View style={styles.specBadgesRow}>
+                    <View style={styles.specBadge}>
+                      <Text style={styles.specBadgeText}>👥 Verified: {cap} Passengers</Text>
+                    </View>
+                    <View style={styles.specBadge}>
+                      <Text style={styles.specBadgeText}>🧳 {v.publishedBagLabel}</Text>
+                    </View>
+                    {v.operationalReviewRequired && (
+                      <View style={styles.specBadgeGold}>
+                        <Text style={styles.specBadgeGoldText}>VIP Specification</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <Text style={styles.vehDesc}>{v.shortDescription}</Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            {/* Load Counters */}
+            <View style={styles.subCard}>
+              <Text style={styles.subCardTitle}>PASSENGERS & LUGGAGE LOAD</Text>
+
+              {/* Passenger counter */}
+              <View style={styles.loadRow}>
+                <View style={styles.loadLabelGroup}>
+                  <Text style={styles.loadLabel}>Total Passengers</Text>
+                  <Text style={styles.loadSub}>Max approved: {selectedVehicle.verifiedPassengerCapacity} guests</Text>
+                </View>
+                <View style={styles.counterRowSmall}>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ passengers: Math.max(1, draft.passengers - 1) })}
+                  >
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValueSmall}>{draft.passengers}</Text>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ passengers: draft.passengers + 1 })}
+                  >
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Large Suitcases */}
+              <View style={styles.loadRow}>
+                <View style={styles.loadLabelGroup}>
+                  <Text style={styles.loadLabel}>Large Suitcases (Check-in)</Text>
+                  <Text style={styles.loadSub}>Standard 23kg-32kg luggage</Text>
+                </View>
+                <View style={styles.counterRowSmall}>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ largeSuitcases: Math.max(0, draft.largeSuitcases - 1) })}
+                  >
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValueSmall}>{draft.largeSuitcases}</Text>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ largeSuitcases: draft.largeSuitcases + 1 })}
+                  >
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Cabin Bags */}
+              <View style={styles.loadRow}>
+                <View style={styles.loadLabelGroup}>
+                  <Text style={styles.loadLabel}>Cabin / Hand Luggage</Text>
+                  <Text style={styles.loadSub}>Wheeled cabin bags or briefcases</Text>
+                </View>
+                <View style={styles.counterRowSmall}>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ cabinBags: Math.max(0, draft.cabinBags - 1) })}
+                  >
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValueSmall}>{draft.cabinBags}</Text>
+                  <TouchableOpacity
+                    style={styles.counterBtnSmall}
+                    onPress={() => updateDraft({ cabinBags: draft.cabinBags + 1 })}
+                  >
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <Text style={styles.inputLabel}>SPECIAL LUGGAGE OR PRINTS (OPTIONAL)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Golf clubs, child baby seat, folding wheelchair"
+                placeholderTextColor={colors.textSecondary}
+                value={draft.specialBaggageNotes}
+                onChangeText={(text) => updateDraft({ specialBaggageNotes: text })}
+              />
+            </View>
+
+            <PrimaryButton title="CONTINUE TO CONTACT DETAILS" onPress={handleNext} style={styles.nextBtn} />
+          </View>
+        )}
+
+        {/* ---------------- STEP 4: CONTACT & GUEST DETAILS ---------------- */}
+        {step === 4 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Booker & Passenger Information</Text>
+            <Text style={styles.stepSubtitle}>
+              Who will receive the itinerary dispatch updates and quotation?
+            </Text>
+
+            <Text style={styles.inputLabel}>BOOKER FULL NAME</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Alexander Hamilton"
+              placeholderTextColor={colors.textSecondary}
+              value={draft.bookerName}
+              onChangeText={(text) => updateDraft({ bookerName: text })}
+            />
+
+            <Text style={styles.inputLabel}>BOOKER EMAIL</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. alexander@example.com"
+              placeholderTextColor={colors.textSecondary}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={draft.bookerEmail}
+              onChangeText={(text) => updateDraft({ bookerEmail: text })}
+            />
+
+            <Text style={styles.inputLabel}>BOOKER PHONE</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="+44 7700 900077"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="phone-pad"
+              value={draft.bookerPhone}
+              onChangeText={(text) => updateDraft({ bookerPhone: text })}
+            />
+
+            {/* Booker is Passenger switch */}
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>I am traveling as lead passenger</Text>
+                <Text style={styles.switchSub}>Turn off if booking on behalf of an executive, client, or guest</Text>
+              </View>
+              <Switch
+                value={draft.isPassengerBooker}
+                onValueChange={(val) => updateDraft({ isPassengerBooker: val })}
+                trackColor={{ false: colors.charcoalSurface, true: colors.gold }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            {!draft.isPassengerBooker && (
+              <View style={styles.subCard}>
+                <Text style={styles.subCardTitle}>LEAD PASSENGER DETAILS</Text>
+                <Text style={styles.inputLabel}>PASSENGER FULL NAME</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Lord Sterling"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.passengerName}
+                  onChangeText={(text) => updateDraft({ passengerName: text })}
+                />
+                <Text style={styles.inputLabel}>PASSENGER PHONE</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="+44 7911 123456"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="phone-pad"
+                  value={draft.passengerPhone}
+                  onChangeText={(text) => updateDraft({ passengerPhone: text })}
+                />
+              </View>
+            )}
+
+            <Text style={styles.inputLabel}>SPECIAL INSTRUCTIONS / NOTES (OPTIONAL)</Text>
+            <TextInput
+              style={[styles.input, { height: 80 }]}
+              placeholder="e.g. Bottled sparkling water, quiet journey, rear seat privacy"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              value={draft.journeyNotes}
+              onChangeText={(text) => updateDraft({ journeyNotes: text })}
+            />
+
+            {/* Terms checkbox */}
+            <TouchableOpacity
+              style={styles.termsRow}
+              onPress={() => updateDraft({ termsAccepted: !draft.termsAccepted })}
+            >
+              <View style={[styles.checkbox, draft.termsAccepted && styles.checkboxActive]}>
+                {draft.termsAccepted && <Text style={styles.checkboxCheck}>✓</Text>}
+              </View>
+              <Text style={styles.termsText}>
+                I accept Comfort Chauffeurs Terms of Service, Cancellation Policy, and agree that submissions require dispatch quotation before confirmation.
+              </Text>
+            </TouchableOpacity>
+
+            <PrimaryButton title="REVIEW JOURNEY SPECIFICATION" onPress={handleNext} style={styles.nextBtn} />
+          </View>
+        )}
+
+        {/* ---------------- STEP 5: REVIEW & SUBMIT ---------------- */}
+        {step === 5 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Review & Submit Request</Text>
+            <Text style={styles.stepSubtitle}>
+              Please verify your journey details before sending to dispatch.
+            </Text>
+
+            <View style={styles.summaryCard}>
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>Service</Text>
+                <Text style={styles.sumVal}>{draft.serviceType.replace(/[-_]/g, ' ').toUpperCase()}</Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>Vehicle</Text>
+                <Text style={styles.sumVal}>{selectedVehicle.displayName}</Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>Pickup Time</Text>
+                <Text style={styles.sumVal}>
+                  {draft.pickupDate} at {draft.pickupTime} (London)
+                </Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>From</Text>
+                <Text style={styles.sumVal}>{draft.pickupAddress}</Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>To</Text>
+                <Text style={styles.sumVal}>{draft.dropoffAddress}</Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>Party</Text>
+                <Text style={styles.sumVal}>
+                  {draft.passengers} Passengers · {draft.largeSuitcases} Bags · {draft.cabinBags} Cabin
+                </Text>
+              </View>
+
+              {draft.serviceType === 'airport-pickup' && draft.flightNumber ? (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.sumKey}>Flight</Text>
+                  <Text style={styles.sumVal}>
+                    {draft.airline} {draft.flightNumber} ({draft.terminal})
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.summaryRow}>
+                <Text style={styles.sumKey}>Booker</Text>
+                <Text style={styles.sumVal}>
+                  {draft.bookerName} ({draft.bookerPhone})
+                </Text>
+              </View>
+            </View>
+
+            {/* Commercial notice */}
+            <View style={styles.commercialNotice}>
+              <Text style={styles.commercialTitle}>ℹ️ FORMAL BOOKING REQUEST</Text>
+              <Text style={styles.commercialBody}>
+                Submitting creates a registered booking reference in our operations schedule. Our team will review your itinerary and issue an itemised quotation. No card payment is captured until you accept the quotation.
+              </Text>
+            </View>
+
+            <PrimaryButton
+              title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : 'CONFIRM & SUBMIT REQUEST'}
+              onPress={handleSubmitBooking}
+              disabled={isSubmitting}
+              style={styles.submitBtn}
+            />
+
+            <SecondaryButton
+              title="EDIT DETAILS"
+              onPress={() => setStep(1)}
+              style={styles.editBtn}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.charcoal
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  stepIndicatorRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    backgroundColor: colors.charcoalSurface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.charcoalBorder
+  },
+  stepDot: {
+    width: 24,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.charcoalBorder
+  },
+  stepDotActive: {
+    backgroundColor: colors.gold,
+    width: 36
+  },
+  stepDotCompleted: {
+    backgroundColor: colors.goldMuted
+  },
+  content: {
+    padding: spacing.gutter,
+    paddingBottom: spacing.xxxl
+  },
+  errorBanner: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: colors.error,
+    borderWidth: 1,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  errorBannerText: {
+    color: '#F87171',
+    fontSize: typography.fontSize.sm,
+    fontWeight: '600'
+  },
+  sectionCard: {
+    backgroundColor: colors.charcoalCard,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.lg
+  },
+  stepTitle: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: typography.fontSize.headingCompact,
+    fontWeight: '700',
+    marginBottom: spacing.xs
+  },
+  stepSubtitle: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.sm,
+    lineHeight: 20,
+    marginBottom: spacing.lg
+  },
+  serviceOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    marginBottom: spacing.md
+  },
+  serviceOptionSelected: {
+    borderColor: colors.gold,
+    backgroundColor: 'rgba(215, 182, 93, 0.08)'
+  },
+  serviceIcon: {
+    fontSize: 26,
+    marginRight: spacing.md
+  },
+  serviceTextCol: {
+    flex: 1
+  },
+  serviceName: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: typography.fontSize.body,
+    fontWeight: '700'
+  },
+  serviceDesc: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    marginTop: 2,
+    lineHeight: 16
+  },
+  tzBadge: {
+    backgroundColor: 'rgba(215, 182, 93, 0.1)',
+    borderColor: colors.goldBorder,
+    borderWidth: 1,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.sm,
+    marginBottom: spacing.md
+  },
+  tzText: {
+    color: colors.gold,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '700',
+    textAlign: 'center'
+  },
+  inputLabel: {
+    color: colors.gold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginTop: spacing.sm,
+    marginBottom: 4
+  },
+  input: {
+    backgroundColor: colors.charcoalSurface,
+    borderColor: colors.charcoalBorder,
+    borderWidth: 1,
+    borderRadius: layout.inputBorderRadius,
+    color: colors.white,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: typography.fontSize.body,
+    marginBottom: spacing.sm
+  },
+  formRow: {
+    flexDirection: 'row',
+    gap: spacing.md
+  },
+  halfCol: {
+    flex: 1
+  },
+  subCard: {
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    marginBottom: spacing.md
+  },
+  subCardTitle: {
+    color: colors.gold,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: 4
+  },
+  subCardDesc: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    marginBottom: spacing.md
+  },
+  counterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg
+  },
+  counterBtn: {
+    width: 44,
+    height: 44,
+    backgroundColor: colors.charcoalCard,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  counterBtnText: {
+    color: colors.gold,
+    fontSize: 22,
+    fontWeight: '700'
+  },
+  counterValue: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 18,
+    fontWeight: '700'
+  },
+  vehicleOption: {
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  vehicleOptionSelected: {
+    borderColor: colors.gold,
+    backgroundColor: 'rgba(215, 182, 93, 0.08)'
+  },
+  vehHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6
+  },
+  vehName: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: typography.fontSize.body,
+    fontWeight: '700'
+  },
+  vehCategory: {
+    color: colors.gold,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '600'
+  },
+  specBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginBottom: 6
+  },
+  specBadge: {
+    backgroundColor: colors.charcoalCard,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder
+  },
+  specBadgeText: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '600'
+  },
+  specBadgeGold: {
+    backgroundColor: 'rgba(215, 182, 93, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.gold
+  },
+  specBadgeGoldText: {
+    color: colors.gold,
+    fontSize: 10,
+    fontWeight: '700'
+  },
+  vehDesc: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    lineHeight: 16
+  },
+  loadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.charcoalBorder
+  },
+  loadLabelGroup: {
+    flex: 1
+  },
+  loadLabel: {
+    color: colors.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: '700'
+  },
+  loadSub: {
+    color: colors.textSecondary,
+    fontSize: 11
+  },
+  counterRowSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  counterBtnSmall: {
+    width: 32,
+    height: 32,
+    backgroundColor: colors.charcoalCard,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  counterValueSmall: {
+    color: colors.white,
+    fontSize: typography.fontSize.body,
+    fontWeight: '700',
+    minWidth: 20,
+    textAlign: 'center'
+  },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: spacing.md,
+    backgroundColor: colors.charcoalSurface,
+    padding: spacing.md,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder
+  },
+  switchTextCol: {
+    flex: 1,
+    marginRight: spacing.md
+  },
+  switchLabel: {
+    color: colors.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: '700'
+  },
+  switchSub: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    marginTop: 2
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: spacing.md,
+    marginBottom: spacing.lg
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    backgroundColor: colors.charcoalSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm,
+    marginTop: 2
+  },
+  checkboxActive: {
+    backgroundColor: colors.gold
+  },
+  checkboxCheck: {
+    color: colors.charcoal,
+    fontWeight: '900',
+    fontSize: 14
+  },
+  termsText: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 16
+  },
+  summaryCard: {
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)'
+  },
+  sumKey: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '600'
+  },
+  sumVal: {
+    color: colors.white,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '700',
+    maxWidth: '65%',
+    textAlign: 'right'
+  },
+  commercialNotice: {
+    backgroundColor: 'rgba(215, 182, 93, 0.08)',
+    borderColor: colors.goldBorder,
+    borderWidth: 1,
+    borderRadius: layout.cardBorderRadius,
+    padding: spacing.md,
+    marginBottom: spacing.lg
+  },
+  commercialTitle: {
+    color: colors.gold,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: 4
+  },
+  commercialBody: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    lineHeight: 18
+  },
+  nextBtn: {
+    marginTop: spacing.md,
+    width: '100%'
+  },
+  submitBtn: {
+    width: '100%',
+    marginBottom: spacing.sm
+  },
+  editBtn: {
+    width: '100%'
+  }
+});

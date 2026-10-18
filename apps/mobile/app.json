@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Comfort Chauffeurs",
+    "slug": "comfort-chauffeurs",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/splash-icon.png",
+    "scheme": "comfortchauffeurs",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#192026",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#192026"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.comfortchauffeurs.app"
+    },
+    "android": {
+      "package": "com.comfortchauffeurs.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#192026",
+        "foregroundImage": "./assets/splash-icon.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#192026",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

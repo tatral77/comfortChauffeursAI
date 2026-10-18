@@ -1,0 +1,218 @@
+import React from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { colors, layout, spacing, typography } from '../../src/theme/tokens';
+import { BrandHeader } from '../../src/components/BrandHeader';
+import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { SecondaryButton } from '../../src/components/SecondaryButton';
+
+export default function BookingReceiptScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
+
+  const reference = (params.reference as string) || 'CC-2026-PENDING';
+  const serviceType = (params.serviceType as string) || 'point_to_point';
+  const vehicle = (params.vehicle as string) || 'Mercedes-Benz S-Class';
+  const pickupAddress = (params.pickupAddress as string) || 'Central London';
+  const dropoffAddress = (params.dropoffAddress as string) || 'London Airport';
+  const pickupDateTime = (params.pickupDateTime as string) || new Date().toISOString();
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <BrandHeader title="Booking Request Confirmed" subtitle="Dispatched to Operations Concierge" />
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Receipt Card */}
+        <View style={styles.card}>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>✓ REQUEST RECORDED</Text>
+          </View>
+
+          <Text style={styles.refLabel}>OFFICIAL BOOKING REFERENCE</Text>
+          <Text style={styles.refValue}>{reference}</Text>
+
+          <View style={styles.divider} />
+
+          <Text style={styles.sectionTitle}>JOURNEY ITINERARY</Text>
+
+          <View style={styles.row}>
+            <Text style={styles.rowKey}>Service</Text>
+            <Text style={styles.rowVal}>{serviceType.replace('_', ' ').toUpperCase()}</Text>
+          </View>
+
+          <View style={styles.row}>
+            <Text style={styles.rowKey}>Vehicle</Text>
+            <Text style={styles.rowVal}>{vehicle}</Text>
+          </View>
+
+          <View style={styles.row}>
+            <Text style={styles.rowKey}>Pickup Time</Text>
+            <Text style={styles.rowVal}>
+              {new Date(pickupDateTime).toLocaleString('en-GB', {
+                timeZone: 'Europe/London',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              })}{' '}
+              (London)
+            </Text>
+          </View>
+
+          <View style={styles.row}>
+            <Text style={styles.rowKey}>From</Text>
+            <Text style={styles.rowVal}>{pickupAddress}</Text>
+          </View>
+
+          <View style={styles.row}>
+            <Text style={styles.rowKey}>Destination</Text>
+            <Text style={styles.rowVal}>{dropoffAddress}</Text>
+          </View>
+        </View>
+
+        {/* What Happens Next Card */}
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>📋 WHAT HAPPENS NEXT?</Text>
+          <Text style={styles.infoStep}>
+            <Text style={styles.bold}>1. Itinerary Review:</Text> Operations validates route, vehicle availability, and schedule buffers.
+          </Text>
+          <Text style={styles.infoStep}>
+            <Text style={styles.bold}>2. Official Quotation:</Text> An itemised quote with transparent fixed pricing will be issued to your account.
+          </Text>
+          <Text style={styles.infoStep}>
+            <Text style={styles.bold}>3. Online Acceptance:</Text> You can review and accept the quotation in your Trips workspace to confirm the booking.
+          </Text>
+          <Text style={styles.infoStep}>
+            <Text style={styles.bold}>4. Chauffeur Release:</Text> Chauffeur name, phone, and vehicle registration are released prior to departure.
+          </Text>
+        </View>
+
+        <PrimaryButton
+          title="VIEW IN MY JOURNEYS"
+          onPress={() => router.replace('/(customer)/trips')}
+          style={styles.actionBtn}
+        />
+
+        <SecondaryButton
+          title="BOOK ANOTHER TRANSFER"
+          onPress={() => router.replace('/(customer)/book')}
+          style={styles.secondaryBtn}
+        />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.charcoal
+  },
+  content: {
+    padding: spacing.gutter,
+    paddingBottom: spacing.xxxl
+  },
+  card: {
+    backgroundColor: colors.charcoalCard,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.lg,
+    marginBottom: spacing.md
+  },
+  statusBadge: {
+    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    borderWidth: 1,
+    borderColor: '#22C55E',
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.md
+  },
+  statusText: {
+    color: '#22C55E',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1
+  },
+  refLabel: {
+    color: colors.gold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: 4
+  },
+  refValue: {
+    color: colors.white,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: 1
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.charcoalBorder,
+    marginVertical: spacing.md
+  },
+  sectionTitle: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: spacing.sm
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)'
+  },
+  rowKey: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '600'
+  },
+  rowVal: {
+    color: colors.white,
+    fontSize: typography.fontSize.xs,
+    fontWeight: '700',
+    maxWidth: '65%',
+    textAlign: 'right'
+  },
+  infoCard: {
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: layout.cardBorderRadius,
+    borderWidth: 1,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.md,
+    marginBottom: spacing.lg
+  },
+  infoTitle: {
+    color: colors.gold,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: spacing.sm
+  },
+  infoStep: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    lineHeight: 18,
+    marginBottom: 8
+  },
+  bold: {
+    color: colors.white,
+    fontWeight: '700'
+  },
+  actionBtn: {
+    width: '100%',
+    marginBottom: spacing.sm
+  },
+  secondaryBtn: {
+    width: '100%'
+  }
+});

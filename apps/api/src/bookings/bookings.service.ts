@@ -1,0 +1,490 @@
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+  Logger
+} from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import { VehiclesService } from '../vehicles/vehicles.service';
+import { CreateBookingDto } from './dto/create-booking.dto';
+import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
+
+@Injectable()
+export class BookingsService {
+  private readonly logger = new Logger(BookingsService.name);
+
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly vehiclesService: VehiclesService
+  ) {}
+
+  private generateReference(): string {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    return `CC-BK-${y}${m}${d}-${rand}`;
+  }
+
+  async createBooking(dto: CreateBookingDto, customerUserId?: string): Promise<BookingResponseDto> {
+    // 1. Verify terms acceptance
+    if (!dto.termsAccepted) {
+      throw new BadRequestException('You must accept the terms and privacy notice to proceed.');
+    }
+
+    // 2. Validate Vehicle
+    const vehicle = await this.vehiclesService.findBySlug(dto.vehicleSlug).catch(() => null);
+    if (!vehicle || !vehicle.active) {
+      throw new BadRequestException(`Vehicle '${dto.vehicleSlug}' is invalid or inactive.`);
+    }
+
+    // 3. Validate Date & Time
+    const pickupDate = new Date(dto.pickupDateTime);
+    let dropoffDate = new Date(dto.requestedDropoffDateTime);
+
+    if (isNaN(pickupDate.getTime())) {
+      throw new BadRequestException('Invalid pickup date and time format.');
+    }
+    if (isNaN(dropoffDate.getTime())) {
+      throw new BadRequestException('Invalid requested drop-off date and time format.');
+    }
+
+    // Check if pickup is in the past (allow 5-minute buffer for network latency)
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+    if (pickupDate < fiveMinutesAgo) {
+      throw new BadRequestException('Pickup date and time cannot be in the past.');
+    }
+
+    if (dropoffDate <= pickupDate) {
+      if (dto.serviceType === SERVICE_TYPES.HOURLY_HIRE) {
+        throw new BadRequestException('Requested drop-off time must be strictly after the pickup time.');
+      }
+      // For point-to-point and airport transfers, safely adjust drop-off to 2 hours after pickup
+      dropoffDate = new Date(pickupDate.getTime() + 2 * 60 * 60 * 1000);
+    }
+
+    // 4. Validate Hourly Hire minimum (strictly for hourly-hire service, NOT airport transfers)
+    if (dto.serviceType === SERVICE_TYPES.HOURLY_HIRE) {
+      const diffHours = (dropoffDate.getTime() - pickupDate.getTime()) / (1000 * 60 * 60);
+      const specifiedHours = dto.hourlyHours || Math.round(diffHours);
+      if (specifiedHours < HOURLY_HIRE_MINIMUM_HOURS) {
+        throw new BadRequestException(
+          `Hourly hire requires a minimum of ${HOURLY_HIRE_MINIMUM_HOURS} consecutive hours.`
+        );
+      }
+    }
+
+    // 5. Validate Airport Details if applicable
+    const reviewFlags: string[] = [];
+    if (dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP) {
+      if (!dto.arrivalAirport) {
+        throw new BadRequestException('Arrival airport is required for airport pickup requests.');
+      }
+      if (!dto.flightNumber) {
+        reviewFlags.push('MISSING_FLIGHT_NUMBER');
+      }
+    } else if (dto.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF) {
+      if (!dto.departureAirport) {
+        throw new BadRequestException('Departure airport is required for airport drop-off requests.');
+      }
+    }
+
+    // Check passenger capacity flag
+    if (vehicle.verifiedPassengerCapacity && dto.passengers > vehicle.verifiedPassengerCapacity) {
+      reviewFlags.push('PASSENGERS_EXCEED_STANDARD_CAPACITY');
+    }
+
+    const reference = this.generateReference();
+    const submittedAt = new Date().toISOString();
+
+    // Check if a registered user exists with bookerEmail to ensure proper attribution
+    if (!customerUserId && dto.bookerEmail) {
+      try {
+        const profileMatch = await this.db.query(
+          'SELECT id FROM profiles WHERE LOWER(email) = LOWER($1)',
+          [dto.bookerEmail.trim()]
+        );
+        if (profileMatch.rows.length > 0) {
+          customerUserId = profileMatch.rows[0].id;
+        }
+      } catch (e) {
+        // Fall back to provided customerUserId
+      }
+    }
+
+    // 6. Atomic Transaction
+    await this.db.transaction(async (client) => {
+      // Insert Booking
+      const bookingRes = await client.query(
+        `INSERT INTO bookings (
+          public_reference,
+          booking_type,
+          customer_user_id,
+          booker_name,
+          booker_email,
+          booker_phone,
+          is_passenger_booker,
+          passenger_name,
+          passenger_phone,
+          status,
+          terms_version,
+          privacy_version,
+          submitted_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        RETURNING id`,
+        [
+          reference,
+          'single',
+          customerUserId || null,
+          dto.bookerName,
+          dto.bookerEmail,
+          dto.bookerPhone,
+          dto.isPassengerBooker,
+          dto.passengerName || null,
+          dto.passengerPhone || null,
+          'requested',
+          '2026-v1',
+          '2026-v1',
+          submittedAt
+        ]
+      );
+
+      const bookingId = bookingRes.rows[0].id;
+
+      // Compile airport details
+      const airportDetails =
+        dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP ||
+        dto.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF
+          ? {
+              arrivalAirport: dto.arrivalAirport,
+              departureAirport: dto.departureAirport,
+              terminal: dto.terminal,
+              flightNumber: dto.flightNumber,
+              airline: dto.airline,
+              flightDate: dto.flightDate,
+              scheduledFlightArrivalDateTime: dto.scheduledFlightArrivalDateTime,
+              requestedChauffeurPickupDateTime: dto.requestedChauffeurPickupDateTime,
+              meetAndGreetRequested: dto.meetAndGreetRequested,
+              signboardName: dto.signboardName,
+              scheduledFlightDepartureDateTime: dto.scheduledFlightDepartureDateTime,
+              desiredAirportArrivalDateTime: dto.desiredAirportArrivalDateTime
+            }
+          : null;
+
+      // Insert Child Booking Job (enforce 1 child job in Phase 1)
+      await client.query(
+        `INSERT INTO booking_jobs (
+          booking_id,
+          vehicle_id,
+          service_type,
+          pickup_address,
+          dropoff_address,
+          local_timezone,
+          pickup_at,
+          requested_dropoff_at,
+          passengers,
+          large_suitcases,
+          cabin_bags,
+          special_baggage,
+          hourly_hours,
+          notes,
+          airport_details,
+          review_flags
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [
+          bookingId,
+          vehicle.id,
+          dto.serviceType,
+          dto.pickupAddress,
+          dto.dropoffAddress,
+          'Europe/London',
+          pickupDate.toISOString(),
+          dropoffDate.toISOString(),
+          dto.passengers,
+          dto.largeSuitcases,
+          dto.cabinBags,
+          dto.specialBaggageNotes || null,
+          dto.hourlyHours || null,
+          dto.journeyNotes || null,
+          airportDetails ? JSON.stringify(airportDetails) : null,
+          JSON.stringify(reviewFlags)
+        ]
+      );
+
+      // Create Email Outbox Record
+      const outboxEventKey = `booking-request-${bookingId}`;
+      const officeRecipient = process.env.BOOKING_TO_EMAIL || 'info@comfortchauffeur.com';
+
+      const emailPayload = {
+        reference,
+        type: 'booking',
+        senderName: dto.bookerName,
+        senderEmail: dto.bookerEmail,
+        senderPhone: dto.bookerPhone,
+        subject: `New Booking Request: ${reference} (${vehicle.displayName})`,
+        rawContent: `Booking Request for ${vehicle.displayName}\nService: ${dto.serviceType}\nPickup: ${dto.pickupAddress} at ${dto.pickupDateTime}\nDropoff: ${dto.dropoffAddress} at ${dto.requestedDropoffDateTime}\nPassengers: ${dto.passengers}, Luggage: ${dto.largeSuitcases} large, ${dto.cabinBags} cabin\nBooker: ${dto.bookerName} (${dto.bookerEmail}, ${dto.bookerPhone})\nNotes: ${dto.journeyNotes || 'None'}`,
+        fullData: {
+          ...dto,
+          vehicleDisplayName: vehicle.displayName,
+          reference,
+          reviewFlags
+        },
+        submittedAt
+      };
+
+      await client.query(
+        `INSERT INTO email_outbox (
+          event_key,
+          associated_record_type,
+          associated_record_id,
+          template,
+          recipient,
+          reply_to,
+          subject,
+          payload,
+          status
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          outboxEventKey,
+          'booking',
+          bookingId,
+          'booking_office_notification',
+          officeRecipient,
+          dto.bookerEmail,
+          `New Booking Request [${reference}] - ${vehicle.displayName}`,
+          JSON.stringify(emailPayload),
+          'pending'
+        ]
+      );
+
+      // Queue Customer Booking Acknowledgment Email
+      if (dto.bookerEmail) {
+        const customerOutboxEventKey = `booking-ack-${bookingId}`;
+        const customerPayload = {
+          reference,
+          type: 'booking_acknowledgment',
+          senderName: 'Comfort Chauffeurs',
+          senderEmail: process.env.EMAIL_FROM || 'info@comfortchauffeur.com',
+          subject: `Booking Request Received: ${reference} - Comfort Chauffeurs`,
+          rawContent: `Dear ${dto.bookerName},\n\nThank you for choosing Comfort Chauffeurs. We have received your booking request (${reference}) for a ${vehicle.displayName}.\n\nJourney Details:\n• Reference: ${reference}\n• Vehicle: ${vehicle.displayName}\n• Service: ${dto.serviceType}\n• Pickup: ${dto.pickupAddress} (${dto.pickupDateTime})\n• Drop-off: ${dto.dropoffAddress} (${dto.requestedDropoffDateTime})\n• Passengers: ${dto.passengers}\n• Luggage: ${dto.largeSuitcases} large suitcases, ${dto.cabinBags} cabin bags\n\nOur operations team is reviewing your schedule and will confirm chauffeur assignment shortly.\n\nWarm regards,\nComfort Chauffeurs Concierge\ninfo@comfortchauffeur.com`,
+          fullData: {
+            ...dto,
+            vehicleDisplayName: vehicle.displayName,
+            reference
+          },
+          submittedAt
+        };
+
+        await client.query(
+          `INSERT INTO email_outbox (
+            event_key,
+            associated_record_type,
+            associated_record_id,
+            template,
+            recipient,
+            reply_to,
+            subject,
+            payload,
+            status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            customerOutboxEventKey,
+            'booking',
+            bookingId,
+            'booking_customer_acknowledgment',
+            dto.bookerEmail,
+            process.env.EMAIL_FROM || 'info@comfortchauffeur.com',
+            `Booking Request Received [${reference}] - Comfort Chauffeurs`,
+            JSON.stringify(customerPayload),
+            'pending'
+          ]
+        );
+      }
+    });
+
+    this.logger.log(`Created booking request ${reference} successfully`);
+
+    return {
+      reference,
+      status: 'requested',
+      message:
+        'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
+      submittedAt
+    };
+  }
+
+  async getCustomerBookings(customerUserId: string) {
+    // 1. Resolve user profile email and auto-link any bookings matching this customer's email
+    let userEmail: string | null = null;
+    try {
+      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
+      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
+      if (userEmail) {
+        await this.db.query(
+          `UPDATE bookings
+           SET customer_user_id = $1
+           WHERE LOWER(booker_email) = $2
+             AND (customer_user_id IS NULL OR customer_user_id != $1)`,
+          [customerUserId, userEmail]
+        );
+      }
+    } catch (e) {
+      this.logger.warn(`Failed to auto-link customer bookings for ${customerUserId}: ${(e as any)?.message}`);
+    }
+
+    const res = await this.db.query(
+      `SELECT b.id, b.public_reference, b.booking_type, b.booker_name, b.booker_email,
+              b.booker_phone, b.is_passenger_booker, b.passenger_name, b.passenger_phone,
+              b.status, b.assigned_quote_version_id, b.submitted_at, b.created_at,
+              j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
+              j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
+              j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
+              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
+              v.public_image_path
+       FROM bookings b
+       LEFT JOIN booking_jobs j ON j.booking_id = b.id
+       LEFT JOIN vehicles v ON v.id = j.vehicle_id
+       WHERE b.customer_user_id = $1
+          OR ($2::text IS NOT NULL AND LOWER(b.booker_email) = $2)
+       ORDER BY b.created_at DESC`,
+      [customerUserId, userEmail]
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      publicReference: r.public_reference,
+      bookingType: r.booking_type,
+      bookerName: r.booker_name,
+      bookerEmail: r.booker_email,
+      bookerPhone: r.booker_phone,
+      isPassengerBooker: r.is_passenger_booker,
+      passengerName: r.passenger_name,
+      passengerPhone: r.passenger_phone,
+      status: r.status,
+      assignedQuoteVersionId: r.assigned_quote_version_id,
+      submittedAt: r.submitted_at,
+      createdAt: r.created_at,
+      job: {
+        id: r.job_id,
+        serviceType: r.service_type,
+        pickupAddress: r.pickup_address,
+        dropoffAddress: r.dropoff_address,
+        pickupAt: r.pickup_at,
+        requestedDropoffAt: r.requested_dropoff_at,
+        passengers: r.passengers,
+        largeSuitcases: r.large_suitcases,
+        cabinBags: r.cabin_bags,
+        specialBaggage: r.special_baggage,
+        hourlyHours: r.hourly_hours,
+        notes: r.job_notes,
+        airportDetails: r.airport_details,
+        vehicleName: r.vehicle_name,
+        vehicleCategory: r.vehicle_category,
+        vehicleImagePath: r.public_image_path
+      }
+    }));
+  }
+
+  async getCustomerBookingByReference(reference: string, customerUserId: string) {
+    const res = await this.db.query(
+      `SELECT b.id, b.public_reference, b.booking_type, b.customer_user_id,
+              b.booker_name, b.booker_email, b.booker_phone, b.is_passenger_booker,
+              b.passenger_name, b.passenger_phone, b.status, b.assigned_quote_version_id,
+              b.submitted_at, b.created_at,
+              j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
+              j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
+              j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
+              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
+              v.public_image_path
+       FROM bookings b
+       LEFT JOIN booking_jobs j ON j.booking_id = b.id
+       LEFT JOIN vehicles v ON v.id = j.vehicle_id
+       WHERE b.public_reference = $1 OR b.id::text = $1`,
+      [reference]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundException(`Booking '${reference}' was not found.`);
+    }
+
+    const b = res.rows[0];
+
+    // Check ownership by customer_user_id or matching profile email
+    let userEmail: string | null = null;
+    try {
+      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
+      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
+    } catch {}
+
+    const isOwner =
+      b.customer_user_id === customerUserId ||
+      (userEmail && b.booker_email?.toLowerCase() === userEmail);
+
+    if (!isOwner) {
+      throw new ForbiddenException('You do not have access to view this booking.');
+    }
+
+    // Auto-link to customerUserId if unlinked
+    if (b.customer_user_id !== customerUserId) {
+      await this.db.query('UPDATE bookings SET customer_user_id = $1 WHERE id = $2', [customerUserId, b.id]).catch(() => {});
+    }
+
+    // Fetch quotes and requests
+    const [quotesRes, changesRes, cancRes] = await Promise.all([
+      this.db.query(
+        `SELECT id, version_number, status, total_pence, currency, issued_at, expires_at, created_at
+         FROM quote_versions
+         WHERE booking_id = $1 AND status != 'draft'
+         ORDER BY version_number DESC`,
+        [b.id]
+      ),
+      this.db.query(
+        `SELECT * FROM change_requests WHERE booking_id = $1 ORDER BY created_at DESC`,
+        [b.id]
+      ),
+      this.db.query(
+        `SELECT * FROM cancellation_requests WHERE booking_id = $1 ORDER BY created_at DESC`,
+        [b.id]
+      )
+    ]);
+
+    return {
+      id: b.id,
+      publicReference: b.public_reference,
+      bookingType: b.booking_type,
+      bookerName: b.booker_name,
+      bookerEmail: b.booker_email,
+      bookerPhone: b.booker_phone,
+      isPassengerBooker: b.is_passenger_booker,
+      passengerName: b.passenger_name,
+      passengerPhone: b.passenger_phone,
+      status: b.status,
+      assignedQuoteVersionId: b.assigned_quote_version_id,
+      submittedAt: b.submitted_at,
+      createdAt: b.created_at,
+      job: {
+        id: b.job_id,
+        serviceType: b.service_type,
+        pickupAddress: b.pickup_address,
+        dropoffAddress: b.dropoff_address,
+        pickupAt: b.pickup_at,
+        requestedDropoffAt: b.requested_dropoff_at,
+        passengers: b.passengers,
+        largeSuitcases: b.large_suitcases,
+        cabinBags: b.cabin_bags,
+        specialBaggage: b.special_baggage,
+        hourlyHours: b.hourly_hours,
+        notes: b.job_notes,
+        airportDetails: b.airport_details,
+        vehicleName: b.vehicle_name,
+        vehicleCategory: b.vehicle_category,
+        vehicleImagePath: b.public_image_path
+      },
+      quotes: quotesRes.rows,
+      changeRequests: changesRes.rows,
+      cancellationRequests: cancRes.rows
+    };
+  }
+}

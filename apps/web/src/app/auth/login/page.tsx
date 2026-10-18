@@ -1,0 +1,213 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Shield, Lock, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { loginUser } from '@/lib/auth';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+
+    try {
+      const res = await loginUser(email, password);
+      const isChauffeur = res.user.roles.includes('company_chauffeur');
+      const isStaff = res.user.roles.some((r) =>
+        ['admin', 'operations', 'finance', 'customer_support', 'content_editor'].includes(r)
+      );
+
+      if (isChauffeur) {
+        router.push('/chauffeur/dashboard');
+      } else if (isStaff) {
+        router.push('/admin/dashboard');
+      } else {
+        router.push('/customer/dashboard');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fillDemo = (demoEmail: string) => {
+    setEmail(demoEmail);
+    setPassword('ComfortChauffeur2026!');
+  };
+
+  return (
+    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '460px',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-gold-border)',
+          padding: '40px 32px',
+          boxShadow: '0 20px 40px rgba(0,0,0,0.6)'
+        }}
+      >
+        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+          <div
+            style={{
+              width: '56px',
+              height: '56px',
+              margin: '0 auto 16px',
+              border: '1px solid var(--color-gold)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--color-gold)'
+            }}
+          >
+            <Shield size={28} />
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', color: '#FFFFFF', marginBottom: '8px' }}>
+            Client & Staff Portal
+          </h1>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
+            Access verified itineraries, bespoke quotes, and private messages.
+          </p>
+        </div>
+
+        {error && (
+          <div
+            style={{
+              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid var(--color-error)',
+              padding: '12px 16px',
+              marginBottom: '24px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              color: '#FCA5A5',
+              fontSize: '0.88rem'
+            }}
+          >
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
+              Email Address
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                style={{
+                  width: '100%',
+                  padding: '12px 14px 12px 40px',
+                  backgroundColor: 'rgba(255,255,255,0.03)',
+                  border: '1px solid var(--color-border)',
+                  color: '#FFFFFF',
+                  fontSize: '0.95rem'
+                }}
+              />
+              <Mail
+                size={18}
+                color="var(--color-gold)"
+                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
+              />
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '24px' }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
+              Password
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                style={{
+                  width: '100%',
+                  padding: '12px 14px 12px 40px',
+                  backgroundColor: 'rgba(255,255,255,0.03)',
+                  border: '1px solid var(--color-border)',
+                  color: '#FFFFFF',
+                  fontSize: '0.95rem'
+                }}
+              />
+              <Lock
+                size={18}
+                color="var(--color-gold)"
+                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn btn-primary"
+            style={{ width: '100%', padding: '14px', justifyContent: 'center', fontSize: '0.95rem', cursor: loading ? 'not-allowed' : 'pointer' }}
+          >
+            {loading ? 'Authenticating...' : 'Sign In Securely'}
+            <ArrowRight size={18} />
+          </button>
+        </form>
+
+        <div style={{ marginTop: '24px', textAlign: 'center', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
+          Don't have an account yet?{' '}
+          <Link href="/auth/register" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>
+            Register as Customer
+          </Link>
+        </div>
+
+        {/* Quick Demo Logins Helper */}
+        <div style={{ marginTop: '32px', paddingTop: '20px', borderTop: '1px dashed var(--color-border)', fontSize: '0.8rem' }}>
+          <div style={{ color: 'var(--color-gold)', fontWeight: 600, marginBottom: '8px' }}>Quick Demo Access:</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => fillDemo('chauffeur1@comfortchauffeur.com')}
+              style={{ background: 'rgba(215, 182, 93, 0.2)', border: '1px solid var(--color-gold)', color: '#D7B65D', padding: '4px 8px', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 700 }}
+            >
+              Chauffeur (CH-01)
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('customer1@example.com')}
+              style={{ background: 'rgba(215, 182, 93, 0.1)', border: '1px solid var(--color-gold)', color: '#FFF', padding: '4px 8px', fontSize: '0.75rem', cursor: 'pointer' }}
+            >
+              Customer 1
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('admin@comfortchauffeur.com')}
+              style={{ background: 'rgba(215, 182, 93, 0.1)', border: '1px solid var(--color-gold)', color: '#FFF', padding: '4px 8px', fontSize: '0.75rem', cursor: 'pointer' }}
+            >
+              Admin
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('operations@comfortchauffeur.com')}
+              style={{ background: 'rgba(215, 182, 93, 0.1)', border: '1px solid var(--color-gold)', color: '#FFF', padding: '4px 8px', fontSize: '0.75rem', cursor: 'pointer' }}
+            >
+              Operations
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

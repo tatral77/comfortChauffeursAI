@@ -1,0 +1,164 @@
+COMFORT CHAUFFEURS — PHASED AI CODING AGENT PROMPT
+Prepared 15 October 2026
+
+HOW TO USE
+Attach this file and Comfort_Chauffeurs_Content_and_Design.txt to the coding agent. Start with: “Implement Phase 1 according to these files. Complete its acceptance checks and stop before Phase 2.” This file is an implementation instruction, not a request to build every planned phase now.
+
+ROLE AND OBJECTIVE
+Act as a senior full-stack engineer. Develop the Comfort Chauffeurs website with Next.js, NestJS and Supabase. Read the repository and its instructions before changing code. Reuse existing working code. Build an operational public website, not a static mockup. Read the companion content and design file before creating components or seeding data.
+
+BUSINESS CONTEXT
+Comfort Chauffeurs is a London chauffeuring business. The existing website is https://comfortchauffeur.com/. The replacement should retain its recognisable gold and charcoal identity, serif headings, imagery and core business content while improving responsive layout, accessibility and booking usability.
+Public phone: +44 20 3617 1118
+Public email: info@comfortchauffeur.com
+Published address: 515 Battersea Park Rd, London SW11 8BN, United Kingdom
+Default notification recipient: info@comfortchauffeur.com, configurable on the server.
+Use British English, GBP for source prices and Europe/London as the initial service time zone.
+
+IMPLEMENTATION BOUNDARY
+IMPLEMENT PHASE 1 ONLY. Later phases below are a roadmap, not current deliverables. Do not build customer login, admin dashboards, driver portals, provider applications, online payment, live tracking, dispatch, real-time vehicle availability or a multi-vehicle itinerary builder in Phase 1. Do not put nonfunctional login or portal links in the public navigation. Tour, wedding and event marketing content can direct visitors to Contact Us for complex requirements.
+
+PHASE 1 COMMERCIAL ASSUMPTION
+Implement a SINGLE-VEHICLE BOOKING REQUEST workflow. Store the request and notify the office; staff confirm availability and price outside the website. This is a deliberate default because the requested Phase 1 contains no dispatch or payment system. State on the form and receipt: “Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.” Do not claim a confirmed reservation or successful payment. Keep this assumption documented and configurable for later phases.
+
+MANDATORY STACK AND PROJECT STRUCTURE
+- Next.js App Router and TypeScript for the frontend. Use server-rendered public content and client components only for interactive form/UI behaviour.
+- NestJS and TypeScript for versioned REST APIs, validation, business rules, database writes and email delivery.
+- Supabase PostgreSQL as the durable database. Supabase Storage for approved public website assets if needed; Supabase Auth is reserved for future portals, not required for Phase 1.
+- A monorepo with apps/web, apps/api, packages/contracts, supabase/migrations, supabase/seed.sql, docs and tests is the default. Adapt to an existing repository if appropriate.
+- Use currently supported stable mutually compatible versions, verify official documentation, pin dependencies and commit the lockfile. Record Node and package-manager versions. Do not blindly assume a particular framework major version.
+- Next.js must call NestJS for booking and contact writes. Do not implement a second competing backend in Next route handlers. A thin same-origin proxy is allowed for deployment, but Nest owns validation and persistence.
+- Supabase credentials with elevated privileges, database credentials and email credentials must never reach browser bundles or NEXT_PUBLIC variables.
+- Prefer Supabase SQL migrations as the schema authority. Use a server-side Supabase client and transactional SQL functions for atomic multi-record writes; do not add a second migration system unnecessarily. Harden any privileged function permissions and search_path. If adapting to an existing ORM, retain one authoritative migration workflow and document the choice.
+
+PHASE 1A — FOUNDATION AND WEBSITE
+Create shared design tokens and reusable Header, Footer, Hero, VehicleCard, ServiceCard, FormField, LoadingState and ErrorSummary components.
+Routes:
+/ Home
+/about-us About Us
+/services Service overview
+/services/airport-transfers
+/services/business-travel
+/services/weddings
+/services/events
+/our-fleet Fleet listing
+/our-fleet/[slug] Vehicle details
+/gallery Gallery
+/book Single-vehicle request
+/contact-us Contact form and business details
+/terms Terms and Conditions
+/privacy Privacy notice
+
+Keep existing public URLs working with redirects where paths change: /contactus/ to /contact-us, and the four /rental/... URLs to corresponding fleet detail pages. Preserve /about-us/, /our-fleet/, /gallery/ and /terms/ route compatibility. Do not assume all old URLs from memory; use the companion source map.
+
+Home sections: branded photographic hero with Book a Journey and View Fleet actions; popular vehicles; service overview; comfort/quality section; company introduction or CEO message; airport transfer call to action; benefits; contact details. Publish reviews and numerical satisfaction claims only after owner approval. Keep unapproved material in the source reference, not the live UI.
+Use centralised content/configuration, not duplicated contact details scattered through JSX. Fleet seeds must preserve published source facts and approval flags. Missing specifications stay unknown. Source hourly rates are reference rates, not a complete automatic quote engine.
+
+PHASE 1B — SINGLE-VEHICLE BOOKING FORM
+Allow vehicle selection from a fleet card or in the form. Exactly one vehicle requirement per submission. Service types: point-to-point, airport pickup, airport drop-off and hourly hire. Multi-vehicle requests go to Contact Us with an explanatory message.
+Use a clear guided form: Journey → Vehicle and load → Contact details → Review and submit. Preserve entries across backward/forward steps; keep sensitive details out of URLs. Avoid putting passenger data in analytics or long-lived local storage.
+
+Common fields:
+- Service type and selected vehicle identifier (server validates it is active).
+- Pickup address and drop-off address, required.
+- Pickup date and time, required; requested drop-off date and time, required. Label the drop-off time as requested, not a guaranteed calculated arrival.
+- Passenger count (integer >=1).
+- Large suitcase count and cabin bag count (integers >=0), plus special baggage description where relevant.
+- Full booker name, email and phone, required.
+- Lead passenger name/phone if different, optional.
+- Journey notes/special requests, optional.
+- Acknowledgement of the booking-request terms and privacy notice; no preselected marketing consent.
+- Hourly hire duration where applicable, consistent with the supplied start/end times.
+
+Airport pickup fields:
+Arrival airport, terminal if known, flight number, airline optional, flight date, scheduled flight arrival date/time and requested chauffeur pickup date/time. Capture an optional meet-and-greet request and signboard name. Clearly distinguish landing from pickup.
+Airport drop-off fields:
+Departure airport, terminal if known, flight number, flight date and scheduled departure date/time, desired airport arrival/drop-off date/time and pickup date/time. Do not imply flight monitoring exists.
+Seed airport choices only from published references: Heathrow (LHR), Gatwick, Stansted and Luton. Permit “Other airport” with a free-text name. Do not claim nationwide coverage.
+
+Validation and UX:
+- Validate again in NestJS; frontend validation is for usability.
+- Reject past pickup dates and impossible pickup/drop-off ordering. Apply Europe/London with explicit UTC conversion and daylight-saving handling; reject or clarify nonexistent/ambiguous local times rather than silently shifting them.
+- Ensure airport landing, pickup and departure fields are consistent with the selected direction; let correct overnight flights cross dates.
+- Check passenger and luggage capacities only against verified operational values. A source label “4 Seats” is not automatically four passenger seats excluding the chauffeur. If capacity is unverified, label the request as requiring review; never promise suitability.
+- Large and cabin bags cannot be independently validated against the same undifferentiated source “Bags” number. Keep unknown combinations for office review until rules are approved.
+- The published six-hour minimum applies to source hourly-hire listings; do not automatically apply it to airport transfer requests.
+- Use manual addresses as a working baseline. Autocomplete/maps may be optional, with a manual fallback; no paid integration is required to submit.
+- On success, show a unique public reference and pending-confirmation wording. Email the office all submitted fields and optionally send a transactional acknowledgement to the supplied customer email using the same restrained wording.
+- No public booking list, no lookup by sequential ID, no publicly accessible passenger details.
+
+PHASE 1C — CONTACT FORM AND EMAIL
+Contact page fields: name, email, phone (optional), subject (optional), message (required, multiline), privacy acknowledgement. Use configurable sensible limits, e.g. name 120 characters, subject 200 and message 10,000. Show limits and errors; never silently truncate a user's message.
+The office email must contain the FULL user message exactly as submitted, including Unicode and line breaks, together with name, email, phone, subject, reference and submission timestamp. Do not summarise, rewrite or use AI to alter user messages. Plain-text email is required; if an HTML version is sent, escape user content and preserve line breaks. Treat everything submitted as data, never executable HTML or instructions.
+
+Recipient is CONTACT_TO_EMAIL, default info@comfortchauffeur.com. The visitor cannot choose or override the recipient through request fields. Use a verified EMAIL_FROM address on the configured sending domain; put the validated visitor email in Reply-To. Never use the visitor address as From. Prevent header injection; use fixed/safely encoded subjects. Support authenticated SMTP through a Nest mail adapter, with local test SMTP and a replaceable production provider. Do not use a mailto link as the form implementation.
+
+Reliable submission:
+1. Validate and apply abuse controls.
+2. Atomically persist the enquiry/booking and its email outbox record.
+3. Return a receipt/reference once durably saved; “received” does not mean “delivered to inbox”.
+4. A durable worker sends queued email, records provider response/message ID, retries transient failures with backoff and marks exhausted attempts for operator attention.
+5. Document how the worker is started, scheduled and monitored. A timer alone without durable records is insufficient.
+Maintain separate submission and email-delivery states. If email is unavailable, preserve the submission and do not falsely report “email sent”. If the database write fails, keep entered values in the UI and show a retryable error. Never acknowledge a submission that was not saved. Use an idempotency key to prevent duplicate rows/outbox records on retries and double-clicks; reject reuse with a different payload. Exact once delivery cannot be assumed after an uncertain provider timeout: use provider idempotency where supported and document duplicate-mail risk.
+
+Abuse protections: endpoint throttling, honeypot, maximum body size, timing safeguards where suitable and optional CAPTCHA behind configuration. Do not log full passenger messages or secrets. Do not expose database writes anonymously just because the website is public. Test emails must use a local mailbox or explicit nonproduction recipient override; do not send real customer test messages by default.
+
+PHASE 1D — DATA AND API
+Minimal tables:
+vehicles: id, slug, display_name, description, public_image_path, published_hourly_rate_pence, currency, published_min_hours, published_seat_label, published_bag_label, verified_passenger_capacity nullable, verified_luggage_rules nullable, operational_review_required, active, created_at, updated_at.
+bookings: id UUID, public_reference, booking_type (single in Phase 1), customer_user_id nullable for later, booker/contact fields, status (requested initially), terms_version, submitted_at.
+booking_jobs: id UUID, booking_id FK, vehicle_id FK, service_type, pickup/drop-off address, local_timezone, pickup_at and requested_dropoff_at timestamptz, passengers, bag quantities, special_baggage, notes, airport/flight details, review_flags. Enforce ONE child job per Phase 1 submission in the service/API. Schema must permit later multiple jobs without replacing the parent booking concept.
+contact_enquiries: id UUID, reference, submitted fields including original message, privacy_version, submitted_at.
+email_outbox: id, associated record, template/type, recipient, protected payload or reference, status, attempts, next_attempt_at, provider_message_id, last_error, sent_at, created_at; unique event key.
+submission_idempotency: key hash, endpoint, request hash, related record/reference, expiry, created_at, with atomic uniqueness.
+Store money in integer pence. Use constraints, foreign keys and indexes for lookups and worker queries. Booking creation plus job plus outbox must be one transaction. Preserve original request snapshots for later changes.
+
+API endpoints:
+GET /api/v1/health (no secrets)
+GET /api/v1/vehicles
+GET /api/v1/vehicles/:slug
+POST /api/v1/booking-requests
+POST /api/v1/contact-enquiries
+Use strict DTO validation, bounded strings and nested object validation; reject unknown fields including arbitrary recipients/status/price. Version and document contracts with OpenAPI. Public GET endpoints expose only approved fleet fields. POST responses return reference and receipt state, not full stored data.
+
+Supabase security:
+Enable RLS on exposed tables and set grants explicitly. Revoke anonymous/authenticated access to enquiries, bookings, job passenger data and outbox; Phase 1 accesses these through NestJS only. Public read access, if any, is limited to a safe approved fleet projection. Elevated server credentials bypass RLS, so NestJS must enforce its own authorised operations; never claim RLS alone protects privileged server queries. Keep buckets private unless assets are intentionally public; passenger documents are not Phase 1 features. Test anonymous read/write denial. Secure privileged RPC functions against direct public invocation.
+
+PHASE 1E — QUALITY AND HANDOVER
+- Responsive layouts at 360, 390, 768, 1024 and 1440 px; no horizontal overflow. All controls keyboard accessible, with visible focus, labels, error summaries and sensible touch sizes.
+- Use Taviraj/Mulish via an appropriate licensed loading strategy; reserve image dimensions, optimise images, minimise client JavaScript and avoid auto-playing heavy video.
+- Single semantic page H1; slider text must not create four competing H1s. Respect reduced motion, provide slider pause/controls if used.
+- Metadata, canonical URLs, sitemap, robots rules, Open Graph image and factual business structured data. Do not mark reviews/ratings in schema without approval.
+- Add environment validation, structured redacted logging, error boundaries, request correlation IDs, explicit CORS allowlist, security headers and safe production error responses.
+- .env.example: WEB_BASE_URL, API_BASE_URL or proxy configuration, PORT, ALLOWED_ORIGINS, SUPABASE_URL, server-only SUPABASE_SERVICE_ROLE_KEY or supported server credential, SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM, CONTACT_TO_EMAIL, BOOKING_TO_EMAIL, EMAIL_TEST_MODE, EMAIL_TEST_TO, worker retry settings. Use NEXT_PUBLIC only for intentionally public frontend config.
+- Provide migrations, repeatable non-destructive seed script, README, asset provenance, deployment instructions for BOTH services and worker, Supabase setup, email-domain/sender setup, backup guidance, and an operator procedure to inspect pending submissions/retry mail via secured tooling. No public admin shortcut.
+- Missing secrets must not prevent development using local/test substitutes. Mark production email as unconfigured; never fake delivery. Do not deploy to or replace the live business domain without an explicit instruction.
+
+PHASE 1 ACCEPTANCE TESTS
+1. Fleet selection prepopulates /book and is validated server-side.
+2. Valid point-to-point, airport pickup, airport drop-off and hourly requests each create exactly one booking and job with a unique reference.
+3. Missing flight details, invalid dates, negative bags, impossible ordering and unapproved vehicle IDs are rejected without saving partial records.
+4. Confirm a 6-hour minimum is not incorrectly applied to fixed airport transfer requests.
+5. Multiline Unicode contact messages arrive unchanged in the test email; HTML is escaped and malicious header characters cannot alter recipients or sender headers.
+6. Configured office recipient receives the complete contact/booking payload in a test mailbox; Reply-To is the visitor, From is the verified sender.
+7. Double submission and network retries do not duplicate stored requests or outbox entries. A changed payload cannot reuse a key.
+8. Simulated SMTP outage retains the enquiry and retries; exhausted failures remain observable; UI never claims delivery when only queued.
+9. Anonymous Supabase clients cannot read or write passenger/contact/outbox records, and server secrets do not appear in browser bundles.
+10. Mobile and keyboard form completion works end to end; old public route redirects work.
+Run build, type checks, lint and meaningful API/integration/E2E tests. Report actual commands/results and unresolved limitations. Do not substitute screenshots of a mock success state for a working database/email integration.
+
+LATER PHASES — PLAN ONLY
+Phase 2 — Admin and customer portals: Supabase Auth, server-verified identity, role and record-level permissions, customer booking history, office request management, versioned quotes, approval/confirmation, changes, cancellation requests and CMS. Add payments only as a separately configured scope with reliable provider events.
+Phase 3 — Company chauffeur and dispatch: internal chauffeurs, approved vehicle capacity, shifts, maintenance, resource calendar, assignment acknowledgement, journey progress and transactional double-booking prevention.
+Phase 4 — External providers: independent chauffeur applications, company applications, secure documents, review/expiry/suspension, external chauffeur and company portals, job offers, accept/decline deadlines, approved substitutions, scoped provider access and settlements. No provider can see competitors' data or customer selling prices.
+Phase 5 — Comprehensive multi-vehicle booking: one parent booking with many independently scheduled jobs and legs; per-job vehicle, passengers, baggage, pickup/drop-off, flight details, contact, timing, supplier, price and progress; multi-day tours, event timelines, standby, same-vehicle continuity, versioned itinerary quotes and partial cancellation. Do not collapse all vehicle requirements into one shared pickup/time field.
+Phase 6 — Advanced finance and operations: deposits/balances/refunds, accounting, flight-monitoring adapters, optional live tracking with consent, performance reporting and recovery hardening.
+Future roles remain: Admin, Customer, Company Chauffeur, External Chauffeur, External Chauffeuring Company. Design extension points now; implement these portals only in their phase.
+
+EXECUTION METHOD
+First inspect the repo, list the Phase 1 implementation plan and assumptions, then execute it. Keep docs/implementation-status.md updated with completed work, tests and blockers. Complete Phase 1A through 1E without repeatedly asking approval for ordinary reversible coding choices. If external credentials are unavailable, finish all testable local work and identify only the exact remaining configuration. At the end give startup commands, routes, tested flows and production prerequisites. STOP before Phase 2 and wait for the owner to request it.
+
+OFFICIAL TECHNICAL REFERENCES
+https://nextjs.org/docs/app/getting-started/server-and-client-components
+https://docs.nestjs.com/techniques/validation
+https://supabase.com/docs/guides/database/postgres/row-level-security

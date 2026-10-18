@@ -1,0 +1,382 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException
+} from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import {
+  JobActionDto,
+  VehicleCheckDto,
+  DefectReportDto,
+  ExpenseDto,
+  CreateLeaveRequestDto
+} from './dto/chauffeur-action.dto';
+
+const VALID_TRANSITIONS: Record<string, string[]> = {
+  planned: ['acknowledged', 'no_show'],
+  acknowledged: ['en_route', 'no_show'],
+  en_route: ['arrived', 'no_show'],
+  arrived: ['passenger_onboard', 'no_show'],
+  passenger_onboard: ['in_progress', 'completed', 'no_show'],
+  in_progress: ['completed', 'no_show'],
+  completed: [],
+  no_show: [],
+  cancelled: [],
+  failed: []
+};
+
+@Injectable()
+export class ChauffeursService {
+  constructor(private readonly db: DatabaseService) {}
+
+  private async getChauffeurByUserId(userId: string) {
+    const res = await this.db.query(
+      `SELECT * FROM chauffeurs WHERE user_id = $1;`,
+      [userId]
+    );
+    if (res.rows.length === 0) {
+      throw new ForbiddenException('User is not registered as an active company chauffeur.');
+    }
+    return res.rows[0];
+  }
+
+  async getMyJobs(userId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const res = await this.db.query(
+      `SELECT 
+        bj.id,
+        b.public_reference as booking_reference,
+        bj.service_type,
+        bj.pickup_address,
+        bj.dropoff_address,
+        bj.pickup_at,
+        bj.requested_dropoff_at,
+        bj.passengers,
+        bj.large_suitcases,
+        bj.cabin_bags,
+        bj.service_status,
+        bj.assigned_status,
+        COALESCE(b.passenger_name, b.booker_name) as passenger_name,
+        COALESCE(b.passenger_phone, b.booker_phone) as passenger_phone,
+        bj.airport_details,
+        bj.notes,
+        pv.id as vehicle_id,
+        pv.registration_plate as vehicle_registration,
+        pv.make || ' ' || pv.model as vehicle_model
+       FROM booking_jobs bj
+       JOIN bookings b ON b.id = bj.booking_id
+       LEFT JOIN physical_vehicles pv ON pv.id = bj.assigned_vehicle_id
+       JOIN assignments a ON a.job_id = bj.id AND a.chauffeur_id = $1 AND a.status IN ('assigned', 'acknowledged')
+       WHERE bj.assigned_chauffeur_id = $1
+       ORDER BY bj.pickup_at ASC;`,
+      [chauffeur.id]
+    );
+
+    return res.rows;
+  }
+
+  async getJobById(userId: string, jobId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const res = await this.db.query(
+      `SELECT 
+        bj.id,
+        b.public_reference as booking_reference,
+        bj.service_type,
+        bj.pickup_address,
+        bj.dropoff_address,
+        bj.pickup_at,
+        bj.requested_dropoff_at,
+        bj.passengers,
+        bj.large_suitcases,
+        bj.cabin_bags,
+        bj.service_status,
+        bj.assigned_status,
+        COALESCE(b.passenger_name, b.booker_name) as passenger_name,
+        COALESCE(b.passenger_phone, b.booker_phone) as passenger_phone,
+        bj.airport_details,
+        bj.notes,
+        pv.id as vehicle_id,
+        pv.registration_plate as vehicle_registration,
+        pv.make || ' ' || pv.model as vehicle_model
+       FROM booking_jobs bj
+       JOIN bookings b ON b.id = bj.booking_id
+       LEFT JOIN physical_vehicles pv ON pv.id = bj.assigned_vehicle_id
+       JOIN assignments a ON a.job_id = bj.id AND a.chauffeur_id = $1 AND a.status IN ('assigned', 'acknowledged')
+       WHERE bj.id = $2 AND bj.assigned_chauffeur_id = $1;`,
+      [chauffeur.id, jobId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new ForbiddenException('Access denied: Job is not currently assigned to you.');
+    }
+
+    // Fetch milestones / service events for this job
+    const eventsRes = await this.db.query(
+      `SELECT * FROM service_events WHERE job_id = $1 ORDER BY occurred_at ASC;`,
+      [jobId]
+    );
+
+    return {
+      ...res.rows[0],
+      events: eventsRes.rows
+    };
+  }
+
+  async progressJob(userId: string, jobId: string, action: string, dto: JobActionDto) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    // Verify job belongs to this chauffeur
+    const jobRes = await this.db.query(
+      `SELECT bj.*, b.public_reference
+       FROM booking_jobs bj
+       JOIN bookings b ON b.id = bj.booking_id
+       JOIN assignments a ON a.job_id = bj.id AND a.chauffeur_id = $1 AND a.status IN ('assigned', 'acknowledged')
+       WHERE bj.id = $2 AND bj.assigned_chauffeur_id = $1;`,
+      [chauffeur.id, jobId]
+    );
+
+    if (jobRes.rows.length === 0) {
+      throw new ForbiddenException('Access denied: Job is not currently assigned to you.');
+    }
+
+    const job = jobRes.rows[0];
+    const currentStatus = job.service_status;
+
+    // Idempotent duplicate check: If same action already applied, return gracefully
+    if (currentStatus === action) {
+      return {
+        id: job.id,
+        service_status: currentStatus,
+        message: `Job is already in '${currentStatus}' status (idempotent).`
+      };
+    }
+
+    // Validate transition order
+    const allowed = VALID_TRANSITIONS[currentStatus] || [];
+    if (!allowed.includes(action)) {
+      throw new BadRequestException(
+        `Illegal transition: Cannot transition job from '${currentStatus}' to '${action}'. Allowed next states: ${allowed.join(', ') || 'none'}.`
+      );
+    }
+
+    const occurredAt = dto.occurred_at ? new Date(dto.occurred_at) : new Date();
+
+    // Record service event
+    await this.db.query(
+      `INSERT INTO service_events (
+        job_id, chauffeur_id, event_type, occurred_at, received_at,
+        location_lat, location_lng, notes
+      ) VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7);`,
+      [
+        jobId,
+        chauffeur.id,
+        action,
+        occurredAt.toISOString(),
+        dto.location_lat || null,
+        dto.location_lng || null,
+        dto.notes || null
+      ]
+    );
+
+    // Update job status
+    await this.db.query(
+      `UPDATE booking_jobs SET service_status = $1 WHERE id = $2;`,
+      [action, jobId]
+    );
+
+    // If acknowledged, update assignment status
+    if (action === 'acknowledged') {
+      await this.db.query(
+        `UPDATE assignments SET status = 'acknowledged', acknowledged_at = NOW() WHERE job_id = $1 AND status = 'assigned';`,
+        [jobId]
+      );
+    }
+
+    // If completed, release reservations and update parent booking if applicable
+    if (action === 'completed') {
+      await this.db.query(
+        `UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1;`,
+        [jobId]
+      );
+      // Audit log
+      await this.db.query(
+        `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+         VALUES ($1, 'company_chauffeur', 'booking_job', $2, 'job.completed', $3);`,
+        [chauffeur.user_id, jobId, JSON.stringify({ booking_reference: job.public_reference })]
+      );
+    }
+
+    // If no_show, trigger dispatcher escalation review
+    if (action === 'no_show') {
+      await this.db.query(
+        `INSERT INTO operational_tasks (
+          task_type, reference_id, title, description, status
+        ) VALUES (
+          'no_show_review', $1,
+          $2,
+          $3,
+          'open'
+        );`,
+        [
+          jobId,
+          `No-Show Review: ${job.public_reference}`,
+          `Chauffeur ${chauffeur.callsign} marked passenger as no-show. Reason/notes: ${dto.notes || 'None provided'}. Dispatcher review required before any financial consequence.`
+        ]
+      );
+    }
+
+    return {
+      id: jobId,
+      service_status: action,
+      previous_status: currentStatus,
+      occurred_at: occurredAt.toISOString()
+    };
+  }
+
+  async submitVehicleCheck(userId: string, dto: VehicleCheckDto) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+    const passed =
+      dto.exterior_clean &&
+      dto.interior_clean &&
+      dto.fuel_battery_ok &&
+      dto.tires_condition_ok &&
+      dto.fluids_ok &&
+      dto.amenities_stocked &&
+      dto.first_aid_kit_present;
+
+    const res = await this.db.query(
+      `INSERT INTO vehicle_checks (
+        vehicle_id, chauffeur_id, exterior_clean, interior_clean,
+        fuel_battery_ok, tires_condition_ok, fluids_ok, amenities_stocked,
+        first_aid_kit_present, odometer_reading, passed, notes
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING *;`,
+      [
+        dto.vehicle_id,
+        chauffeur.id,
+        dto.exterior_clean,
+        dto.interior_clean,
+        dto.fuel_battery_ok,
+        dto.tires_condition_ok,
+        dto.fluids_ok,
+        dto.amenities_stocked,
+        dto.first_aid_kit_present,
+        dto.odometer_reading || null,
+        passed,
+        dto.notes || null
+      ]
+    );
+
+    if (!passed) {
+      // Trigger dispatch alert
+      await this.db.query(
+        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
+         VALUES ('defect_reported', $1, 'Failed Pre-Service Vehicle Check', $2, 'open');`,
+        [dto.vehicle_id, `Vehicle failed pre-service check by ${chauffeur.callsign}. Notes: ${dto.notes || 'None'}`]
+      );
+    }
+
+    return res.rows[0];
+  }
+
+  async submitDefectReport(userId: string, dto: DefectReportDto) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const res = await this.db.query(
+      `INSERT INTO defect_reports (
+        vehicle_id, chauffeur_id, severity, description, status
+      ) VALUES ($1, $2, $3, $4, 'reported')
+      RETURNING *;`,
+      [dto.vehicle_id, chauffeur.id, dto.severity, dto.description]
+    );
+
+    // If critical defect, immediately place vehicle in maintenance and trigger escalation task
+    if (dto.severity === 'critical') {
+      await this.db.query(
+        `UPDATE physical_vehicles SET operating_status = 'maintenance', updated_at = NOW() WHERE id = $1;`,
+        [dto.vehicle_id]
+      );
+
+      await this.db.query(
+        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
+         VALUES (
+           'defect_reported', $1,
+           'CRITICAL Vehicle Defect Reported - Vehicle Placed in Maintenance',
+           $2,
+           'open'
+         );`,
+        [
+          dto.vehicle_id,
+          `Critical defect reported by ${chauffeur.callsign}: "${dto.description}". Vehicle automatically blocked from new assignments.`
+        ]
+      );
+    }
+
+    return res.rows[0];
+  }
+
+  async submitExpense(userId: string, dto: ExpenseDto) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const res = await this.db.query(
+      `INSERT INTO approved_expenses (
+        job_id, chauffeur_id, category, amount_pence, receipt_reference, status
+      ) VALUES ($1, $2, $3, $4, $5, 'submitted')
+      RETURNING *;`,
+      [dto.job_id, chauffeur.id, dto.category, dto.amount_pence, dto.receipt_reference || null]
+    );
+
+    return res.rows[0];
+  }
+
+  async getMyAvailability(userId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const shiftsRes = await this.db.query(
+      `SELECT * FROM shifts WHERE chauffeur_id = $1 ORDER BY day_of_week ASC;`,
+      [chauffeur.id]
+    );
+
+    const leaveRes = await this.db.query(
+      `SELECT * FROM leave_requests WHERE chauffeur_id = $1 ORDER BY start_date DESC;`,
+      [chauffeur.id]
+    );
+
+    return {
+      shifts: shiftsRes.rows,
+      leave_requests: leaveRes.rows
+    };
+  }
+
+  async requestLeave(userId: string, dto: CreateLeaveRequestDto) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+
+    const res = await this.db.query(
+      `INSERT INTO leave_requests (
+        chauffeur_id, start_date, end_date, reason, status
+      ) VALUES ($1, $2, $3, $4, 'pending')
+      RETURNING *;`,
+      [chauffeur.id, dto.start_date, dto.end_date, dto.reason]
+    );
+
+    return res.rows[0];
+  }
+
+  async getProfile(userId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+    return chauffeur;
+  }
+
+  async getVehicles() {
+    const res = await this.db.query(
+      `SELECT id, registration_plate, make, model, operating_status
+       FROM physical_vehicles
+       ORDER BY registration_plate ASC;`
+    );
+    return res.rows;
+  }
+}
+

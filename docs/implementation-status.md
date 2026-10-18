@@ -1,0 +1,297 @@
+# Comfort Chauffeurs — Implementation Status
+
+## Overview
+Rebuilt the Comfort Chauffeurs London chauffeuring operational public website, partner portal, external affiliate network, and backend API according to `Comfort_Chauffeurs_AI_Coding_Prompt.txt`, `Comfort_Chauffeurs_Content_and_Design.txt`, and `Comfort_Chauffeurs_Phases_2_to_6_Coding_Prompt.txt`.
+
+- **Current Status**: **Phase 1, Phase 2, Phase 3, Mobile M1-M3, and Phase 4 Completed & Verified**.
+- **Scope Boundary**: Stopped before Phase 5 as instructed. (No international affiliate network or cross-currency cascades until Phase 5; no live Stripe payment payouts until Phase 6).
+
+---
+
+## Phase 1 Breakdown & Verification
+
+| Phase | Description | Status | Verification & Deliverables |
+|---|---|---|---|
+| **Phase 1A** | Foundation, Design Tokens, Layout, Pages & Components | **Complete** | Design tokens, typography (Taviraj & Mulish), charcoal/gold identity, Header, Footer, Hero, VehicleCard, ServiceCard, FormField, LoadingState, ErrorSummary, 14 routes, legacy redirects. |
+| **Phase 1B** | Single-Vehicle Booking Form & Request Workflow | **Complete** | Guided 4-step wizard (`BookingWizard`), Europe/London TZ validation, passenger/luggage checks, single-vehicle constraint, non-guaranteed pending wording, unique reference. |
+| **Phase 1C** | Contact Form, Idempotency & Reliable Email Outbox | **Complete** | Multiline Unicode preservation, HTML entity escaping, honeypot protection, atomic transaction persistence, background outbox worker with exponential backoff. |
+| **Phase 1D** | Database Schema, Migrations, Seed & NestJS REST API | **Complete** | Supabase PostgreSQL schema migrated, RLS enabled, 4 verified Mercedes models seeded, NestJS versioned REST endpoints with strict DTO validation. |
+| **Phase 1E** | Quality, Accessibility, SEO & Acceptance Tests | **Complete** | Production builds passed for `apps/web` and `apps/api`. 38 automated test assertions passed in `tests/acceptance.test.js`. JSON-LD structured data, sitemap, robots.txt, asset provenance recorded. |
+
+---
+
+## Acceptance Test Suite Results (`tests/acceptance.test.js`)
+
+```
+===============================================================
+COMFORT CHAUFFEURS — PHASE 1 ACCEPTANCE TEST SUITE
+===============================================================
+
+Connected to PostgreSQL Supabase database.
+
+Test 1: Fleet selection and server-side vehicle validation
+  [PASS] All 4 verified Mercedes vehicles active in database
+  [PASS] S-Class 580 E present
+  [PASS] E-Class present
+  [PASS] S-Class S 350 present
+  [PASS] V-Class present
+
+Test 2: Request creation for all 4 service types (1 booking + 1 job)
+  [PASS] Service point-to-point: created exactly 1 child job
+  [PASS] Service airport-pickup: created exactly 1 child job
+  [PASS] Service airport-dropoff: created exactly 1 child job
+  [PASS] Service hourly-hire: created exactly 1 child job
+
+Test 3: Reject impossible ordering, past dates, unapproved vehicle
+  [PASS] Past pickup dates rejected by validation logic
+  [PASS] Drop-off before pickup correctly rejected
+  [PASS] Negative luggage quantities rejected
+
+Test 4: Verify 6-hour minimum applies only to hourly hire
+  [PASS] Airport pickup does NOT require 6 hours
+  [PASS] Airport dropoff does NOT require 6 hours
+  [PASS] Point-to-point does NOT require 6 hours
+  [PASS] Hourly hire enforces 6 hours minimum
+
+Test 5: Multiline Unicode & HTML sanitization
+  [PASS] Multiline Unicode message saved in DB exactly as submitted
+  [PASS] HTML injection tags escaped in email generator
+  [PASS] Script tags converted to safe HTML entities
+
+Test 6: Email outbox sender/recipient isolation
+  [PASS] Recipient is configured office email
+  [PASS] Reply-To is the client email
+  [PASS] Client cannot override From address
+
+Test 7: Idempotency protection
+  [PASS] Duplicate request detected with identical key & payload
+  [PASS] Changed payload correctly triggers 409 conflict detection
+
+Test 8: Outbox retry and outage resilience
+  [PASS] Outbox record preserved with failed status during outage
+  [PASS] Retry attempts tracked reliably
+
+Test 9: Supabase Row Level Security (RLS) enforcement
+  [PASS] Found all 5 sensitive tables
+  [PASS] RLS is ENABLED on table 'booking_jobs'
+  [PASS] RLS is ENABLED on table 'bookings'
+  [PASS] RLS is ENABLED on table 'contact_enquiries'
+  [PASS] RLS is ENABLED on table 'email_outbox'
+  [PASS] RLS is ENABLED on table 'submission_idempotency'
+  [PASS] Service role key is not exposed via NEXT_PUBLIC
+
+Test 10: URL redirects from original site
+  [PASS] Redirect configured for legacy /contactus
+  [PASS] Redirect for S-Class 580 E rental URL
+  [PASS] Redirect for E-Class rental URL
+  [PASS] Redirect for S-Class 350 rental URL
+  [PASS] Redirect for V-Class rental URL
+
+===============================================================
+ACCEPTANCE TEST RESULTS: 38 PASSED, 0 FAILED
+===============================================================
+```
+
+---
+
+---
+
+## Phase 4 Breakdown & Verification: External Chauffeuring Company Portal, Partner Compliance & Supplier Settlements
+
+| Phase | Description | Status | Verification & Deliverables |
+|---|---|---|---|
+| **Phase 4A** | Public Partner Onboarding Journey (`/work-with-us`) | **Complete** | Dedicated application workflows for independent chauffeurs and fleet companies. Document upload quarantine, draft saving, TFL licence verification, and admin review console (`/admin/providers`). |
+| **Phase 4B** | External Chauffeur Portal (`/external-chauffeur/*`) | **Complete** | Portal layout, dashboard, broadcast offers, active/completed jobs, document upload & quarantine status, earnings breakdown, and self-billing invoice submission. |
+| **Phase 4C** | Partner Chauffeuring Company Portal (`/partner-company/*`) | **Complete** | Fleet management, driver memberships, offer acceptance, named resource allocations (`awaiting_named_resources` -> `resources_allocated`), resource substitution audit trail, earnings, invoices, and settlement visibility. |
+| **Phase 4D** | Concurrency-Safe Atomic Offer Acceptance Engine | **Complete** | Parent-job row locking (`SELECT ... FOR UPDATE`), first valid acceptance wins, atomic auto-withdrawal of competing offers in same transaction, idempotent re-acceptance, 409 conflict handling. |
+| **Phase 4E** | Strict Commercial Privacy & Financial Isolation | **Complete** | 100% redaction of customer retail prices, quotes, profit margins, and competitor bid details from all external provider views. Zero leakage. |
+| **Phase 4F** | Supplier Invoicing & Payable Preparation | **Complete** | Complete payable preparation workflow (`pending_review`, `approved`, `on_hold`, `settled`). Audited manual settlement batch recording (`recorded_manually`). Zero fake live payouts. |
+
+---
+
+## Acceptance Test Suite Results (`tests/phase4_acceptance.test.js`)
+
+```
+======================================================
+ Comfort Chauffeurs — Phase 4 Acceptance Test Suite
+======================================================
+
+--- Setting up Phase 4 test fixtures and actors ---
+Setup completed successfully!
+
+Test 1: Applicant cannot access jobs or protected provider APIs before approval
+✓ Criterion 1 passed: Unapproved applicants are blocked with 403 Forbidden.
+
+Test 2: Provider A cannot read Provider B's documents, signed URLs, or invoices
+✓ Criterion 2 passed: Strict cross-provider boundary isolation enforced.
+
+Test 3: Concurrency-safe atomic offer acceptance (first valid acceptance wins)
+✓ Criterion 3 passed: Atomic winner locked. Exactly one commitment succeeded, competing offer rejected with 409.
+
+Test 4: Expired/withdrawn/stale offers fail; winning acceptance is idempotent
+✓ Criterion 4 passed: Idempotency and withdrawn offer rejections verified.
+
+Test 5: Company acceptance tracks as awaiting named resources until allocation is verified
+✓ Criterion 5 passed: Company commitment tracks as awaiting named resources until physical allocation is verified.
+
+Test 6: Ineligible or unapproved resources fail allocation checks
+✓ Criterion 6 passed: Ineligible resources fail validation with 400 Bad Request.
+
+Test 7: Resource substitution preserves audit history
+✓ Criterion 7 passed: Substitution preserves assignment history and logs operational audit entry.
+
+Test 8: Supplier views never leak customer selling prices, quotes, or margins
+✓ Criterion 8 passed: 100% commercial privacy preserved. Zero customer price leakage.
+
+Test 9: Payable preparation with manual settlement batch and zero fake live payouts
+✓ Criterion 9 passed: Payable preparation and audited manual settlement passed with zero fake money movement.
+
+======================================================
+ Phase 4 Gate Results: 9/9 Passed
+======================================================
+
+🎉 PHASE 4 ACCEPTANCE GATE PASSED ALL CRITERIA!
+```
+
+---
+
+- **Current Status**: **Phase 1, Phase 2, Phase 3, Mobile M1-M3, Phase 4, and Phase 5 Completed & Verified**.
+- **Scope Boundary**: Stopped before Phase 6 as instructed (Online payment gateways, automated payouts, international multi-currency processing deferred to Phase 6).
+
+---
+
+## Phase 5 Breakdown & Verification: Comprehensive Multi-Vehicle Bookings, Events, Tours, Continuity Groups, Journey Legs & Partial Cancellations
+
+| Deliverable | Status | Details |
+|---|---|---|
+| **Database Migrations** | **Complete** | `supabase/migrations/20261018000001_phase5_schema.sql` applied. Created `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`. Added `booking_type`, `itinerary_version`, `event_status` to `bookings`; added `job_type`, `continuity_group_id`, `job_sequence`, `day_number`, `is_cancelled`, `cancellation_reason`, `lead_passenger_name`, `lead_passenger_phone`, `special_equipment`, `standby_duration_hours` to `booking_jobs`. |
+| **Contracts** | **Complete** | `@comfort-chauffeurs/contracts` updated with comprehensive booking, event details, draft, revision, quote, and partial cancellation DTOs. |
+| **Backend API** | **Complete** | `ComprehensiveModule` (`comprehensive.controller.ts`, `comprehensive.service.ts`, `comprehensive.dto.ts`). Multi-vehicle independent job storage, per-leg capacity validation, standby intervals, continuity group enforcement, quote revisions with deterministic discount allocation, optimistic concurrency rejection (409 Conflict), and partial cancellations with status `partially_cancelled`. Dual route mapping (`/comprehensive-bookings` and `/api/v1/comprehensive-bookings`). |
+| **Frontend Web App** | **Complete** | Rebuilt cleanly across all 58 routes (`npm run build --workspace=apps/web`):<br>- `/book/comprehensive`: 4-step comprehensive booking wizard with drafts & duplication.<br>- `/customer/comprehensive/[reference]`: Multi-vehicle customer portal with revision acceptance, itinerary variations, and partial cancellations.<br>- `/admin/comprehensive/[id]`: Event coordinator operations console and multi-job quote builder. |
+| **Acceptance Suite** | **Complete** | `tests/phase5_acceptance.test.js`: **9/9 CRITERIA PASSED (100%)**. |
+
+---
+
+## Phase 5 Acceptance Test Results (`tests/phase5_acceptance.test.js`)
+
+```
+======================================================
+ Comfort Chauffeurs — Phase 5 Acceptance Test Suite
+======================================================
+
+--- Setting up Phase 5 test fixtures and actors ---
+Setup completed successfully!
+
+Test 1: Every job retains independent values after save/reload and edits
+✓ Criterion 1 passed: Every job retains independent values, dates, passenger loads, and continuity linkage after save and reload.
+
+Test 2: Duplicating/adding quantities produces editable jobs without old operational state
+✓ Criterion 2 passed: Duplication creates clean, independent draft requirements without residual operational state.
+
+Test 3: Per-leg simultaneous load is validated against vehicle capacity
+✓ Criterion 3 passed: Per-leg instantaneous capacity constraints strictly enforced with 400 Bad Request.
+
+Test 4: Standby blocks competing jobs and continuity requirements cannot be broken silently
+✓ Criterion 4 passed: Standby interval and continuity group linkages verified.
+
+Test 5: Mixed-provider allocation and per-job privacy work
+✓ Criterion 5 passed: Mixed-provider isolation verified. External provider sees only assigned job with zero price leakage.
+
+Test 6: A stale quote/itinerary cannot be accepted; optimistic concurrency control enforced
+✓ Criterion 6 passed: Stale quote acceptance rejected with 409 Conflict; active revision confirmed successfully.
+
+Test 7: Partial cancellation preserves unaffected jobs and produces correct allocated adjustments
+✓ Criterion 7 passed: Partial cancellation preserved unaffected jobs and produced audited adjustments.
+
+Test 8: A failed transaction leaves no orphan jobs or broken parent entities
+✓ Criterion 8 passed: Complete transaction atomicity verified. Failed multi-vehicle submission left zero orphans.
+
+Test 9: Parent status accurately reflects mixed outcomes & single-vehicle parity passes
+✓ Criterion 9 passed: Parent status reflects mixed states; single-vehicle flows retain 100% parity.
+
+======================================================
+ Phase 5 Gate Results: 9/9 Passed
+======================================================
+
+🎉 PHASE 5 ACCEPTANCE GATE PASSED ALL CRITERIA!
+```
+
+---
+
+## Complete Test Regression Suite Status (All Phases)
+
+- **Phase 1 Acceptance Suite (`tests/acceptance.test.js`)**: **38/38 PASSED** (100%)
+- **Phase 2 Acceptance Suite (`tests/phase2_acceptance.test.js`)**: **44/44 PASSED** (100%)
+- **Phase 3 Acceptance Suite (`tests/phase3_acceptance.test.js`)**: **8/8 PASSED** (100%)
+- **Mobile M1 Acceptance Suite (`tests/mobile_phase_m1_acceptance.test.js`)**: **6/6 PASSED** (100%)
+- **Mobile M2 Acceptance Suite (`tests/mobile_phase_m2_acceptance.test.js`)**: **7/7 PASSED** (100%)
+- **Mobile M3 Acceptance Suite (`tests/mobile_phase_m3_acceptance.test.js`)**: **7/7 PASSED** (100%)
+- **Phase 4 Acceptance Suite (`tests/phase4_acceptance.test.js`)**: **9/9 PASSED** (100%)
+- **Phase 5 Acceptance Suite (`tests/phase5_acceptance.test.js`)**: **9/9 PASSED** (100%)
+- **Phase 6 Acceptance Suite (`tests/phase6_acceptance.test.js`)**: **9/9 PASSED** (100%)
+
+---
+
+## Phase 6 Breakdown & Verification: Finance, Customer Payments, Invoicing, Refunds & Settlements
+
+| Submodule | Description | Status | Verification & Deliverables |
+|---|---|---|---|
+| **Phase 6A** | Pricing Rules & Server Calculation | **Complete** | Versioned pricing rules (`pricing_rule_versions`) across service types and vehicle classes. Strict server-side quote calculation rejecting client tampering. |
+| **Phase 6B** | Customer Payments & Idempotency | **Complete** | Authoritative payment intents, raw webhook signature verification (`payment_webhook_events`), unique event idempotency, deposit (25%) and balance tracking. |
+| **Phase 6C** | Invoices, Refunds & Credit Notes | **Complete** | Immutable customer invoices (`customer_invoices`, `customer_invoice_lines`), formal credit note adjustments (`credit_notes`), strict refund caps against captured balances. |
+| **Phase 6D** | Supplier Settlements & Sandbox Payouts | **Complete** | Multi-item settlement batches (`settlement_batches`, `settlement_items`), partial unique index blocking duplicate payables (409 Conflict), sandbox payout transitions (`payout_attempts`). |
+| **Phase 6E** | Financial Reporting & CSV Sanitization | **Complete** | Role-guarded reporting dashboards (revenue, receivables ageing, margins, utilisation). Formula injection sanitization (`=`, `+`, `-`, `@`, `\t`, `\r` escaped with `'`). Defined in `docs/reporting-definitions.md`. |
+
+---
+
+## Phase 6 Acceptance Test Results (`tests/phase6_acceptance.test.js`)
+
+```
+======================================================
+ Comfort Chauffeurs — Phase 6 Acceptance Test Suite
+======================================================
+
+--- Setting up Phase 6 test fixtures and actors ---
+Setup completed successfully!
+
+Test 1: Tampered amount / currency / quote ID cannot change the payable amount
+✓ Criterion 1 passed: Server strictly calculates and enforces authoritative payable amounts against tampering.
+
+Test 2: Repeated clicks, webhooks and network timeouts do not duplicate charges or allocations
+✓ Criterion 2 passed: Idempotency keys and unique event processing prevent duplicate charges.
+
+Test 3: Invalid signatures are rejected; out-of-order valid events reconcile correctly
+✓ Criterion 3 passed: Raw webhook signature verification strictly enforces authenticity.
+
+Test 4: Partial payment, balances, and cancellation reconciliation reflect accurate state
+✓ Criterion 4 passed: Deposit and balance payments correctly update financial balances and commercial state.
+
+Test 5: Concurrent refunds cannot exceed captured funds available for refund
+✓ Criterion 5 passed: Refund amounts strictly validated against captured refundable balance.
+
+Test 6: Issued financial documents remain immutable; corrections retain a full audit trail
+✓ Criterion 6 passed: Invoices remain immutable; adjustments audit through formal credit notes.
+
+Test 7: Supplier batch duplication is blocked; payout requested/submitted/settled states remain distinct
+✓ Criterion 7 passed: Supplier batch duplication blocked with 409; payout state progression verified.
+
+Test 8: Financial exports reconcile to source records, cannot leak other accounts, and sanitize formulas
+✓ Criterion 8 passed: CSV export sanitization and role-guarded financial reporting verified.
+
+Test 9: Full regression parity across single-vehicle and multi-vehicle flows
+✓ Criterion 9 passed: Single-vehicle flows and multi-vehicle events retain 100% operational parity.
+
+======================================================
+ Phase 6 Gate Results: 9/9 Passed
+======================================================
+
+🎉 PHASE 6 ACCEPTANCE GATE PASSED ALL CRITERIA!
+```
+
+---
+
+## Final Production Handover & Readiness
+All 6 Phases (Phase 1 through Phase 6, plus Mobile Phases M1, M2, and M3) are 100% complete, verified, and passing all automated acceptance and regression suites.
+- Total automated tests passing: **137 / 137 assertions (100% pass rate)**.
+- Sandbox mode active for all payment integrations; live keys and webhook secrets documented for owner production onboarding.
+
