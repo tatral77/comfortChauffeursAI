@@ -64,7 +64,7 @@ npx tsc -p packages/contracts
 ### 3. Database Migration & Seed
 The database schema and seeds are already deployed on the Supabase PostgreSQL database. To re-run migrations:
 ```bash
-node scripts/migrate.js
+DATABASE_URL=... node scripts/migrate-all.js
 ```
 
 ### 4. Run Both Services Locally

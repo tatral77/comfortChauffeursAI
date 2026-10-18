@@ -3,6 +3,8 @@ import {
   BadRequestException,
   NotFoundException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
@@ -45,9 +47,9 @@ export class ClaimsService {
     }
 
     // Generate random 6-digit claim verification token
-    const token = Math.floor(100000 + Math.random() * 900000).toString();
+    const token = crypto.randomInt(100000, 1000000).toString();
     const tokenHash = this.hashToken(token);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 24 hours
 
     await this.db.transaction(async (client) => {
       // Invalidate existing tokens for this booking
@@ -71,11 +73,12 @@ export class ClaimsService {
         type: 'booking_claim_verification',
         senderName: 'Comfort Chauffeurs Security',
         senderEmail: 'security@comfortchauffeur.com',
-        subject: `Your Booking Claim Code: ${token} [${booking.public_reference}]`,
-        rawContent: `Dear Client,\n\nA request was made to link your booking (${booking.public_reference}) to an account.\n\nYour one-time verification code is:\n${token}\n\nThis code will expire in 24 hours. If you did not request this, please contact info@comfortchauffeur.com immediately.`,
+        subject: `Your Booking Claim Code [${booking.public_reference}]`,
+        rawContent: `Dear Client,\n\nA request was made to link your booking (${booking.public_reference}) to an account.\n\nYour one-time verification code is:\n${token}\n\nThis code will expire in 15 minutes. If you did not request this, please contact info@comfortchauffeur.com immediately.`,
         fullData: {
           publicReference: booking.public_reference,
           recipientEmail: booking.booker_email,
+          // Needed to render the email; the outbox redacts it from the stored payload once sent.
           token
         },
         submittedAt: new Date().toISOString()
@@ -130,12 +133,14 @@ export class ClaimsService {
       );
     }
 
+    // Look at the newest outstanding code for this booking, whatever the submitted value is,
+    // so every wrong guess is counted against it (brute-force lockout).
     const tokenRes = await this.db.query(
-      `SELECT id, expires_at, consumed_at
+      `SELECT id, token_hash, expires_at, consumed_at, attempts
        FROM booking_claim_tokens
-       WHERE booking_id = $1 AND token_hash = $2
+       WHERE booking_id = $1
        ORDER BY created_at DESC LIMIT 1`,
-      [booking.id, tokenHash]
+      [booking.id]
     );
 
     if (tokenRes.rows.length === 0) {
@@ -150,6 +155,23 @@ export class ClaimsService {
 
     if (new Date(claimRecord.expires_at) < new Date()) {
       throw new BadRequestException('This verification code has expired. Please request a new code.');
+    }
+
+    if (Number(claimRecord.attempts) >= 5) {
+      throw new HttpException(
+        'Too many incorrect attempts. Please request a new verification code.',
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+
+    const a1 = Buffer.from(claimRecord.token_hash);
+    const a2 = Buffer.from(tokenHash);
+    const matches = a1.length === a2.length && crypto.timingSafeEqual(a1, a2);
+    if (!matches) {
+      await this.db.query(`UPDATE booking_claim_tokens SET attempts = attempts + 1 WHERE id = $1`, [
+        claimRecord.id
+      ]);
+      throw new BadRequestException('Invalid verification code.');
     }
 
     // Atomic transaction: mark token consumed, assign customer_user_id, write audit event

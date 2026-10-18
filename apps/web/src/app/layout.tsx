@@ -1,7 +1,22 @@
 import type { Metadata } from 'next';
+import '@fontsource/taviraj/latin-300.css';
+import '@fontsource/taviraj/latin-300-italic.css';
+import '@fontsource/taviraj/latin-400.css';
+import '@fontsource/taviraj/latin-400-italic.css';
+import '@fontsource/taviraj/latin-500.css';
+import '@fontsource/taviraj/latin-600.css';
+import '@fontsource/mulish/latin-300.css';
+import '@fontsource/mulish/latin-400.css';
+import '@fontsource/mulish/latin-400-italic.css';
+import '@fontsource/mulish/latin-500.css';
+import '@fontsource/mulish/latin-600.css';
+import '@fontsource/mulish/latin-700.css';
 import './globals.css';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import { AuthKeepAlive } from '../components/AuthKeepAlive';
+import { WhatsAppButton } from '../components/WhatsAppButton';
+import { MobileCtaBar } from '../components/MobileCtaBar';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 export const metadata: Metadata = {
@@ -85,12 +100,6 @@ export default function RootLayout({
   return (
     <html lang="en-GB">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Mulish:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Taviraj:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&display=swap"
-          rel="stylesheet"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -100,11 +109,14 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
+        <AuthKeepAlive />
         <Header />
         <main id="main-content" style={{ flexGrow: 1 }}>
           {children}
         </main>
         <Footer />
+        <WhatsAppButton />
+        <MobileCtaBar />
       </body>
     </html>
   );

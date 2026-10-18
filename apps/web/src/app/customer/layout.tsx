@@ -53,7 +53,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         }}
       >
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 12px', minWidth: 0 }}>
             <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-gold)', border: '1px solid var(--color-gold)', padding: '2px 8px' }}>
               Client Portal
             </span>
@@ -62,8 +62,8 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-            <nav style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px 20px', maxWidth: '100%' }}>
+            <nav aria-label="Client portal" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {links.map((link) => {
                 const Icon = link.icon;
                 const active = pathname === link.href || pathname?.startsWith(link.href + '/');
@@ -115,7 +115,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         </div>
       </div>
 
-      <div className="container" style={{ padding: '32px 16px' }}>
+      <div className="container" style={{ padding: '32px 16px', minWidth: 0 }}>
         {children}
       </div>
     </div>

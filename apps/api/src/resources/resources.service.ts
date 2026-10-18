@@ -148,7 +148,7 @@ export class ResourcesService {
       throw new ConflictException(`Chauffeur with callsign ${dto.callsign} already exists.`);
     }
 
-    let profileRes = await this.db.query(`SELECT id FROM profiles WHERE email = $1;`, [dto.email]);
+    const profileRes = await this.db.query(`SELECT id FROM profiles WHERE email = $1;`, [dto.email]);
     let profileId: string;
     if (profileRes.rows.length === 0) {
       // Create profile with default password

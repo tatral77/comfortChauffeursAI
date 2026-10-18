@@ -4,7 +4,14 @@ import {
   IsOptional,
   IsNumber,
   IsBoolean,
-  IsArray
+  IsArray,
+  IsIn,
+  IsInt,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min
 } from 'class-validator';
 
 export class ApplyPartnerDto {
@@ -116,46 +123,50 @@ export class ReviewApplicationDto {
   rejectionReason?: string;
 }
 
-export class UploadDocumentDto {
-  @IsString()
-  @IsNotEmpty()
-  documentType!:
-    | 'tfl_operator_licence'
-    | 'phv_driver_licence'
-    | 'dvla_licence'
-    | 'hire_and_reward_insurance'
-    | 'mot_certificate'
-    | 'v5c_logbook'
-    | 'public_liability_insurance'
-    | 'dbs_certificate';
+export const DOCUMENT_TYPES = [
+  'tfl_operator_licence',
+  'phv_driver_licence',
+  'dvla_licence',
+  'hire_and_reward_insurance',
+  'mot_certificate',
+  'v5c_logbook',
+  'public_liability_insurance',
+  'dbs_certificate'
+] as const;
+
+/** Step 1 of a secure upload: metadata only. The file itself is sent to the returned upload path. */
+export class InitiateDocumentUploadDto {
+  @IsIn(DOCUMENT_TYPES as unknown as string[])
+  documentType!: (typeof DOCUMENT_TYPES)[number];
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   documentName!: string;
 
-  @IsString()
-  @IsNotEmpty()
-  fileUrl!: string;
+  @IsIn(['application/pdf', 'image/jpeg', 'image/png'])
+  mimeType!: 'application/pdf' | 'image/jpeg' | 'image/png';
+
+  @IsInt()
+  @Min(8)
+  @Max(10 * 1024 * 1024)
+  sizeBytes!: number;
 
   @IsOptional()
-  @IsNumber()
-  fileSizeBytes?: number;
-
-  @IsOptional()
-  @IsString()
-  mimeType?: string;
-
-  @IsOptional()
-  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'expiryDate must be YYYY-MM-DD' })
   expiryDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   chauffeurId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   vehicleId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  applicationId?: string;
 }
 
 export class ReviewDocumentDto {

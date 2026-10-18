@@ -19,7 +19,20 @@ export interface PayoutResult {
 
 @Injectable()
 export class SandboxPaymentAdapter {
-  private readonly webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_test_secret_key_comfort_chauffeurs';
+  private static readonly TOLERANCE_SECONDS = 300;
+
+  constructor() {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'SandboxPaymentAdapter must not run in production. Configure a real payment provider adapter.'
+      );
+    }
+  }
+
+  /** No default: an unset secret means every webhook is rejected. */
+  private get webhookSecret(): string | undefined {
+    return process.env.STRIPE_WEBHOOK_SECRET || undefined;
+  }
 
   createPaymentIntent(amountPence: number, currency: string, metadata: Record<string, any> = {}): PaymentIntentResult {
     const randomSuffix = crypto.randomBytes(12).toString('hex');
@@ -33,36 +46,35 @@ export class SandboxPaymentAdapter {
     };
   }
 
+  /** Stripe-style header `t=<unix>,v1=<hex hmac-sha256 of "t.rawBody">`. */
   verifyWebhookSignature(rawPayload: string | Buffer, signatureHeader: string): boolean {
-    if (!signatureHeader) {
+    const secret = this.webhookSecret;
+    if (!secret || !signatureHeader) {
       return false;
-    }
-    // In local sandbox / testing mode, accept deterministic test signature or verify HMAC
-    if (signatureHeader === 'test_valid_signature' || signatureHeader === 'mock_signed_stripe_sig') {
-      return true;
     }
 
     try {
-      // Standard Stripe format: t=timestamp,v1=signature
       const parts = signatureHeader.split(',');
-      const timestampPart = parts.find((p) => p.startsWith('t='));
-      const sigPart = parts.find((p) => p.startsWith('v1='));
-
-      if (!timestampPart || !sigPart) {
+      const timestamp = parts.find((p) => p.startsWith('t='))?.split('=')[1];
+      const expectedSig = parts.find((p) => p.startsWith('v1='))?.split('=')[1];
+      if (!timestamp || !expectedSig) {
         return false;
       }
 
-      const timestamp = timestampPart.split('=')[1];
-      const expectedSig = sigPart.split('=')[1];
-      const payloadString = typeof rawPayload === 'string' ? rawPayload : rawPayload.toString('utf8');
-      const signedPayload = `${timestamp}.${payloadString}`;
+      const age = Math.abs(Date.now() / 1000 - Number(timestamp));
+      if (!Number.isFinite(age) || age > SandboxPaymentAdapter.TOLERANCE_SECONDS) {
+        return false;
+      }
 
+      const payloadString = typeof rawPayload === 'string' ? rawPayload : rawPayload.toString('utf8');
       const computedSig = crypto
-        .createHmac('sha256', this.webhookSecret)
-        .update(signedPayload)
+        .createHmac('sha256', secret)
+        .update(`${timestamp}.${payloadString}`)
         .digest('hex');
 
-      return crypto.timingSafeEqual(Buffer.from(computedSig), Buffer.from(expectedSig));
+      const a = Buffer.from(computedSig);
+      const b = Buffer.from(expectedSig);
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
     } catch {
       return false;
     }

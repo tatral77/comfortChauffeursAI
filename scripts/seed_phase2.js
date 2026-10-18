@@ -1,9 +1,12 @@
+function requireDatabaseUrl() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (use a NON-production database).');
+  return process.env.DATABASE_URL;
+}
 const { Client } = require('pg');
 const crypto = require('crypto');
 
 const poolerCs =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres';
+  requireDatabaseUrl();
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -59,7 +62,7 @@ const TEST_USERS = [
 async function seedPhase2() {
   const client = new Client({
     connectionString: poolerCs,
-    ssl: { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
   });
 
   await client.connect();

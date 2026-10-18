@@ -10,8 +10,6 @@ import { DatabaseService } from '../database/database.service';
 import {
   ApplyPartnerDto,
   ReviewApplicationDto,
-  UploadDocumentDto,
-  ReviewDocumentDto,
   CreateOfferDto,
   DeclineOfferDto,
   AllocateResourcesDto,
@@ -213,6 +211,12 @@ export class ProvidersService {
           [app.user_id, appRole]
         );
 
+        // 3b. Documents uploaded while applying now belong to the new provider
+        await client.query(
+          `UPDATE compliance_documents SET provider_id = $1, updated_at = NOW() WHERE application_id = $2;`,
+          [createdProviderId, applicationId]
+        );
+
         // 4. Update Partner Application with Provider ID
         await client.query(
           `UPDATE partner_applications
@@ -281,122 +285,7 @@ export class ProvidersService {
     };
   }
 
-  // 4. COMPLIANCE DOCUMENTS WORKFLOW (Upload -> Quarantine -> Review -> Verified short-lived access)
-
-  async uploadDocument(userId: string, dto: UploadDocumentDto) {
-    const { providerId } = await this.getProviderForUser(userId);
-
-    const res = await this.db.query(
-      `INSERT INTO compliance_documents (
-         provider_id, chauffeur_id, vehicle_id, document_type, document_name,
-         file_url, file_size_bytes, mime_type, status, expiry_date, uploaded_by
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'quarantined', $9, $10)
-       RETURNING *;`,
-      [
-        providerId,
-        dto.chauffeurId || null,
-        dto.vehicleId || null,
-        dto.documentType,
-        dto.documentName,
-        dto.fileUrl,
-        dto.fileSizeBytes || 1024,
-        dto.mimeType || 'application/pdf',
-        dto.expiryDate || null,
-        userId
-      ]
-    );
-
-    return res.rows[0];
-  }
-
-  async getMyDocuments(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
-
-    const res = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE provider_id = $1 ORDER BY created_at DESC;`,
-      [providerId]
-    );
-    return res.rows;
-  }
-
-  async getDocumentDownloadUrl(userId: string, documentId: string, userRoles: string[]) {
-    const docRes = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE id = $1;`,
-      [documentId]
-    );
-    if (docRes.rows.length === 0) {
-      throw new NotFoundException('Compliance document not found');
-    }
-
-    const doc = docRes.rows[0];
-
-    // Admin/Ops bypass
-    const isStaff = userRoles.includes('admin') || userRoles.includes('operations');
-    if (!isStaff) {
-      const { providerId } = await this.getProviderForUser(userId);
-      if (doc.provider_id !== providerId) {
-        throw new ForbiddenException('Provider boundary isolation: Cannot access documents belonging to another provider.');
-      }
-    }
-
-    // Return short-lived signed access payload
-    const expiryTimestamp = Date.now() + 15 * 60 * 1000; // 15 mins
-    return {
-      documentId: doc.id,
-      documentName: doc.document_name,
-      status: doc.status,
-      downloadUrl: `${doc.file_url}?expires=${expiryTimestamp}&token=signed_${doc.id.slice(0, 8)}`,
-      expiresAt: new Date(expiryTimestamp).toISOString()
-    };
-  }
-
-  async getAllDocuments(statusFilter?: string) {
-    let query = `
-      SELECT d.*, p.business_name, p.type as provider_type, u.email as uploader_email
-      FROM compliance_documents d
-      LEFT JOIN providers p ON d.provider_id = p.id
-      LEFT JOIN profiles u ON d.uploaded_by = u.id
-    `;
-    const params: any[] = [];
-    if (statusFilter) {
-      query += ` WHERE d.status = $1`;
-      params.push(statusFilter);
-    }
-    query += ` ORDER BY d.created_at DESC;`;
-
-    const res = await this.db.query(query, params);
-    return res.rows;
-  }
-
-  async reviewDocument(reviewerId: string, documentId: string, dto: ReviewDocumentDto) {
-    const docRes = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE id = $1;`,
-      [documentId]
-    );
-    if (docRes.rows.length === 0) {
-      throw new NotFoundException('Document not found');
-    }
-
-    const doc = docRes.rows[0];
-    const newStatus = dto.action === 'approved' ? 'approved' : 'rejected';
-
-    const res = await this.db.query(
-      `UPDATE compliance_documents
-       SET status = $1, verified_by = $2, verified_at = NOW(), rejection_reason = $3, updated_at = NOW()
-       WHERE id = $4
-       RETURNING *;`,
-      [newStatus, reviewerId, dto.action === 'rejected' ? dto.notes || 'Document rejected during compliance audit' : null, documentId]
-    );
-
-    await this.db.query(
-      `INSERT INTO document_reviews (document_id, reviewer_id, action, notes)
-       VALUES ($1, $2, $3, $4);`,
-      [documentId, reviewerId, dto.action, dto.notes || `Document marked ${newStatus}`]
-    );
-
-    return res.rows[0];
-  }
+  // 4. COMPLIANCE DOCUMENTS: see DocumentsService (secure storage, scanning, signed downloads)
 
   // 5. OFFERS & CONCURRENCY-SAFE ATOMIC ACCEPTANCE
 

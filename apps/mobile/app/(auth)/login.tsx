@@ -242,7 +242,8 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          {/* Quick Demo Test Personas */}
+          {/* Quick Demo Test Personas (development builds only: they expose seeded credentials) */}
+          {__DEV__ && (
           <View style={styles.presetSection}>
             <View style={styles.presetSectionHeader}>
               <View style={styles.presetGoldDot} />
@@ -281,6 +282,7 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
           </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

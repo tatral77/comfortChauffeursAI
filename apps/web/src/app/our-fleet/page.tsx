@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { VehicleCard } from '../../components/VehicleCard';
 import { getVehicles } from '../../lib/api';
+import { FleetCompare } from '../../components/FleetCompare';
 import { Calendar, Info } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -30,7 +31,7 @@ export default async function OurFleetPage() {
           </span>
           <h1 style={{ marginBottom: '16px' }}>Our Luxury Fleet</h1>
           <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1.1rem' }}>
-            Impeccably prepared, fully insured, and equipped with luxury amenities for personal, corporate, and event travel across London.
+            Impeccably prepared, insured, and equipped with luxury amenities for personal, corporate, and event travel across London.
           </p>
         </div>
       </section>
@@ -43,9 +44,12 @@ export default async function OurFleetPage() {
             ))}
           </div>
 
+          <FleetCompare vehicles={vehicles} />
+
           {/* Pricing Policy Disclaimer */}
           <div
             style={{
+              marginTop: '48px',
               backgroundColor: '#141A1F',
               border: '1px solid #232B32',
               padding: '28px',

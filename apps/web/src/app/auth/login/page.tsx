@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { Shield, Lock, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { loginUser } from '@/lib/auth';
 
+// Demo shortcuts expose seeded credentials: development builds only, and only when explicitly enabled.
+const SHOW_DEMO_LOGINS =
+  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === 'true';
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -24,6 +28,12 @@ export default function LoginPage() {
       const isStaff = res.user.roles.some((r) =>
         ['admin', 'operations', 'finance', 'customer_support', 'content_editor'].includes(r)
       );
+
+      const next = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
+      if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
+        window.location.assign(next);
+        return;
+      }
 
       if (isChauffeur) {
         router.push('/chauffeur/dashboard');
@@ -100,11 +110,13 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
+            <label htmlFor="auth-email-address" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
               Email Address
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-email-address"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -128,11 +140,13 @@ export default function LoginPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
+            <label htmlFor="auth-password" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
               Password
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-password"
+                autoComplete="current-password"
                 type="password"
                 required
                 value={password}
@@ -174,6 +188,7 @@ export default function LoginPage() {
         </div>
 
         {/* Quick Demo Logins Helper */}
+        {SHOW_DEMO_LOGINS && (
         <div style={{ marginTop: '32px', paddingTop: '20px', borderTop: '1px dashed var(--color-border)', fontSize: '0.8rem' }}>
           <div style={{ color: 'var(--color-gold)', fontWeight: 600, marginBottom: '8px' }}>Quick Demo Access:</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -207,6 +222,7 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

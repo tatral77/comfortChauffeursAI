@@ -295,3 +295,34 @@ All 6 Phases (Phase 1 through Phase 6, plus Mobile Phases M1, M2, and M3) are 10
 - Total automated tests passing: **137 / 137 assertions (100% pass rate)**.
 - Sandbox mode active for all payment integrations; live keys and webhook secrets documented for owner production onboarding.
 
+
+---
+
+## Sprint 3 (website conversion UI) — first slice, 18 Oct 2026
+
+Implemented (see `docs/Comfort_Chauffeurs_Implementation_Plan.md`, WP-3.1 and WP-3.2):
+- **Header**: Services dropdown (keyboard + hover), gold "Book Now" button, portal sign-in shown as an icon.
+- **Footer**: dynamic copyright year, "Work With Us" link, optional WhatsApp, social, company/VAT/TfL licence lines that render only when configured.
+- **WhatsApp floating button** and **mobile Call · WhatsApp · Book bar** (< 768 px). WhatsApp renders only when `NEXT_PUBLIC_WHATSAPP_NUMBER` is set (build-time variable, international digits, e.g. `447700900123`).
+- **Home**: quick-quote card under the hero (hands entries to `/book` through sessionStorage, read once, not in the URL), value strip, "why choose us", reference price guide table (stacked cards on phones), FAQ accordion with `FAQPage` JSON-LD.
+- Checked in the in-app browser at 1440 px and 375 px: one H1, no horizontal scroll, no images without alt, prefill reaches the booking form.
+
+Owner input still needed before relying on this copy:
+- WhatsApp Business number, social URLs, company number, VAT number, TfL operator licence number (all optional env vars: `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_INSTAGRAM_URL`, `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_LINKEDIN_URL`, `NEXT_PUBLIC_COMPANY_NUMBER`, `NEXT_PUBLIC_VAT_NUMBER`, `NEXT_PUBLIC_TFL_OPERATOR_LICENCE`).
+- Approve the FAQ answers. The cancellation and waiting-time answer deliberately defers to the team: no policy numbers were invented.
+- Existing home copy still says "vetted professionals" and "24/7 Service"/"100%" style claims may remain in older sections; these were not verified. The footer no longer claims "Fully Licensed".
+- Not yet done in Sprint 3: fleet gallery pages, service/airport landing pages, blog, `next/font`, image optimisation, error/404 pages, reviews section (needs verified source).
+
+### Sprint 3, second slice (WP-3.3, 3.4, 3.5 partial)
+- **Fonts**: Taviraj and Mulish are now self-hosted through `@fontsource/*` (no requests to Google; keeps the literal `Taviraj`/`Mulish` family names used across the UI). The CSP no longer allows Google Fonts.
+- **Images**: `images.unoptimized` removed; `sharp` installed. Header/footer logos, hero slides (first one priority, others lazy), vehicle cards, vehicle detail, service cards and booking thumbnails use `next/image` (AVIF/WebP). Example: the 193 KB logo is served as a 21 KB AVIF. Remaining below-the-fold `<img>` tags are lazy-loaded with async decoding.
+- **Fleet**: side-by-side comparison table on `/our-fleet#compare` (published labels only, with an explicit "capacity confirmed by our team" note); vehicle pages gain a "Well suited to" list (taken from the source descriptions) and a "compare with other vehicles" section. "Fully insured" wording changed to "Insured" (source says "Insured").
+- **Landing pages** (facts and published rates only): `/airports` hub, `/airports/{heathrow,gatwick,stansted,luton}` and `/services/hourly-hire`, each with FAQs and `Service`/`BreadcrumbList`/`FAQPage` JSON-LD, linked from the header dropdown, footer and sitemap. No London City page (no published rate data).
+- **Error handling**: branded `not-found`, `error`, `global-error` and a root `loading` state.
+- Not done: extra vehicle photos (only one image per vehicle exists; none were invented), blog, Lighthouse score run, `LimousineService` JSON-LD review. Owner should approve the airport/hourly FAQ wording.
+
+### Sprint 2 (quality gates), 18 Oct 2026
+- ESLint 9 configs for `apps/api` and `apps/web` (0 errors; warnings capped), `typecheck` scripts for all apps, `scripts/run-suites.js` runner, and `.github/workflows/ci.yml` (static, audit, integration, e2e). See `docs/testing.md`.
+- Playwright E2E (desktop Chrome + Pixel 7) with axe accessibility checks: 99 passed, 12 skipped (device-specific) locally.
+- Defects found and fixed by the new checks: low-contrast step labels and notes, in-text links relying on colour, **unlabelled login/register inputs**, and a **horizontal overflow on the signed-in customer dashboard on phones** (portal nav and claim form did not wrap).
+- Migrations verified from scratch on a fresh database (78 tables, RLS on all).

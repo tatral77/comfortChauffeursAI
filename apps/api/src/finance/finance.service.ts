@@ -116,7 +116,7 @@ export class FinanceService {
     const roles: string[] = user?.roles || [];
     const isStaff = roles.some((r) => ['admin', 'operations', 'finance'].includes(r));
 
-    if (!isStaff && booking.customer_user_id && booking.customer_user_id !== user?.id) {
+    if (!isStaff && booking.customer_user_id !== user?.id) {
       throw new ForbiddenException('Access denied to this booking payment.');
     }
 
@@ -242,7 +242,47 @@ export class FinanceService {
     if (!isValidSig) {
       throw new BadRequestException('Invalid webhook signature');
     }
+    return this.processPaymentEvent(payload);
+  }
 
+  /**
+   * SANDBOX ONLY: stands in for the provider's server-to-server webhook so the demo checkout can
+   * complete without a real PSP. The browser never supplies amounts or signatures; the event is
+   * built from our own payment_attempts row and only the booking owner (or staff) may trigger it.
+   */
+  async confirmSandboxPayment(user: any, externalReference: string) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException('Not found');
+    }
+    const res = await this.db.query(
+      `SELECT pa.external_reference, pa.amount_pence, b.customer_user_id
+       FROM payment_attempts pa JOIN bookings b ON b.id = pa.booking_id
+       WHERE pa.external_reference = $1;`,
+      [externalReference]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundException('Payment attempt not found');
+    }
+    const row = res.rows[0];
+    const isStaff = (user?.roles || []).some((r: string) => ['admin', 'finance'].includes(r));
+    if (!isStaff && row.customer_user_id !== user?.id) {
+      throw new ForbiddenException('Access denied to this payment.');
+    }
+    return this.processPaymentEvent({
+      id: `evt_sandbox_${externalReference}`,
+      type: 'payment_intent.succeeded',
+      data: {
+        object: {
+          id: row.external_reference,
+          amount: Number(row.amount_pence),
+          currency: 'gbp',
+          status: 'succeeded'
+        }
+      }
+    });
+  }
+
+  private async processPaymentEvent(payload: any) {
     const eventId = payload.id || `evt_sim_${Date.now()}`;
     const eventType = payload.type || 'payment_intent.succeeded';
 
@@ -571,15 +611,16 @@ export class FinanceService {
   }
 
   // 5. REFUNDS (Concurrency Safe & Strict Limit Checks)
+  // Customers can only create a PENDING request. Money moves only when finance/admin
+  // staff request or approve it, and the refund row is written from the adapter result.
   async requestRefund(user: any, dto: RequestRefundDto) {
     return this.db.transaction(async (client) => {
-      // 1. Lock payment transaction row FOR UPDATE
       const txRes = await client.query(
         `SELECT pt.*, b.total_paid_pence, b.total_refunded_pence, b.customer_user_id
          FROM payment_transactions pt
          JOIN bookings b ON b.id = pt.booking_id
-         WHERE pt.id = $1 FOR UPDATE;`,
-        [dto.transactionId]
+         WHERE pt.id = $1 AND pt.booking_id = $2 FOR UPDATE OF pt;`,
+        [dto.transactionId, dto.bookingId]
       );
 
       if (txRes.rows.length === 0) {
@@ -587,77 +628,127 @@ export class FinanceService {
       }
 
       const tx = txRes.rows[0];
-
-      // Access control: customer can only request for own booking
       const roles: string[] = user?.roles || [];
       const isStaff = roles.some((r) => ['admin', 'finance'].includes(r));
       if (!isStaff && tx.customer_user_id !== user.id) {
         throw new ForbiddenException('Access denied to refund this transaction.');
       }
 
-      // 2. Query prior refunds for this transaction
-      const priorRefundsRes = await client.query(
-        `SELECT COALESCE(SUM(amount_pence), 0) as total_prior
-         FROM refunds
-         WHERE transaction_id = $1 AND status = 'succeeded';`,
-        [tx.id]
-      );
-
-      const totalPriorRefunded = Number(priorRefundsRes.rows[0].total_prior);
-      const refundableBalance = Number(tx.amount_pence) - totalPriorRefunded;
-
+      const refundableBalance = await this.getRefundableBalance(client, tx);
       if (dto.amountPence > refundableBalance) {
         throw new BadRequestException(
           `Refund amount (£${(dto.amountPence / 100).toFixed(2)}) exceeds captured refundable balance (£${(refundableBalance / 100).toFixed(2)}).`
         );
       }
 
-      // 3. Execute refund via payment adapter
-      const refundResult = this.paymentAdapter.executeRefund(
-        tx.transaction_reference,
-        dto.amountPence,
-        dto.reason
-      );
-
-      // 4. Record refund request and execution
       const reqRes = await client.query(
-        `INSERT INTO refund_requests (booking_id, transaction_id, amount_pence, reason, status, requested_by, reviewed_by)
-         VALUES ($1, $2, $3, $4, 'processed', $5, $6)
+        `INSERT INTO refund_requests (booking_id, transaction_id, amount_pence, reason, status, requested_by)
+         VALUES ($1, $2, $3, $4, 'pending', $5)
          RETURNING *;`,
-        [tx.booking_id, tx.id, dto.amountPence, dto.reason, user.id, isStaff ? user.id : null]
+        [tx.booking_id, tx.id, dto.amountPence, dto.reason, user.id]
       );
 
-      const refRes = await client.query(
-        `INSERT INTO refunds (
-           refund_request_id, transaction_id, booking_id, external_refund_id,
-           amount_pence, currency, status, processed_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'GBP', 'succeeded', NOW())
-         RETURNING *;`,
-        [reqRes.rows[0].id, tx.id, tx.booking_id, refundResult.externalRefundId, dto.amountPence]
-      );
+      if (!isStaff) {
+        return {
+          refundRequestId: reqRes.rows[0].id,
+          amountPence: dto.amountPence,
+          status: 'pending',
+          message: 'Your refund request has been received and is subject to review by Comfort Chauffeurs.'
+        };
+      }
 
-      // 5. Update parent booking totals
-      const updatedTotalRefunded = Number(tx.total_refunded_pence || 0) + dto.amountPence;
+      return this.executeRefundRequest(client, tx, reqRes.rows[0], user);
+    });
+  }
+
+  async approveRefund(user: any, refundRequestId: string) {
+    return this.db.transaction(async (client) => {
+      const reqRes = await client.query(
+        `SELECT * FROM refund_requests WHERE id = $1 FOR UPDATE;`,
+        [refundRequestId]
+      );
+      if (reqRes.rows.length === 0) {
+        throw new NotFoundException('Refund request not found');
+      }
+      const request = reqRes.rows[0];
+      if (request.status !== 'pending') {
+        throw new ConflictException(`Refund request is already ${request.status}.`);
+      }
+
+      const txRes = await client.query(
+        `SELECT pt.*, b.total_paid_pence, b.total_refunded_pence, b.customer_user_id
+         FROM payment_transactions pt
+         JOIN bookings b ON b.id = pt.booking_id
+         WHERE pt.id = $1 FOR UPDATE OF pt;`,
+        [request.transaction_id]
+      );
+      const tx = txRes.rows[0];
+
+      // Re-check the cap excluding this request itself (it is still 'pending').
+      const refundable = await this.getRefundableBalance(client, tx, request.id);
+      if (request.amount_pence > refundable) {
+        throw new BadRequestException('Refund amount now exceeds the refundable balance.');
+      }
+
+      return this.executeRefundRequest(client, tx, request, user);
+    });
+  }
+
+  /** Captured amount minus succeeded refunds minus other still-pending requests. */
+  private async getRefundableBalance(client: any, tx: any, excludeRequestId?: string): Promise<number> {
+    const refunded = await client.query(
+      `SELECT COALESCE(SUM(amount_pence), 0) AS total FROM refunds
+       WHERE transaction_id = $1 AND status = 'succeeded';`,
+      [tx.id]
+    );
+    const pending = await client.query(
+      `SELECT COALESCE(SUM(amount_pence), 0) AS total FROM refund_requests
+       WHERE transaction_id = $1 AND status = 'pending' AND ($2::uuid IS NULL OR id <> $2::uuid);`,
+      [tx.id, excludeRequestId || null]
+    );
+    return Number(tx.amount_pence) - Number(refunded.rows[0].total) - Number(pending.rows[0].total);
+  }
+
+  private async executeRefundRequest(client: any, tx: any, request: any, reviewer: any) {
+    const amountPence = Number(request.amount_pence);
+    const refundResult = this.paymentAdapter.executeRefund(tx.transaction_reference, amountPence, request.reason);
+
+    const refStatus = refundResult.status;
+    await client.query(
+      `UPDATE refund_requests SET status = $1, reviewed_by = $2 WHERE id = $3;`,
+      [refStatus === 'succeeded' ? 'processed' : refStatus === 'pending' ? 'approved' : 'failed', reviewer.id, request.id]
+    );
+
+    const refRes = await client.query(
+      `INSERT INTO refunds (
+         refund_request_id, transaction_id, booking_id, external_refund_id,
+         amount_pence, currency, status, processed_at
+       )
+       VALUES ($1, $2, $3, $4, $5, 'GBP', $6, NOW())
+       RETURNING *;`,
+      [request.id, tx.id, tx.booking_id, refundResult.externalRefundId, amountPence, refStatus]
+    );
+
+    let paymentStatus: string | undefined;
+    if (refStatus === 'succeeded') {
+      const updatedTotalRefunded = Number(tx.total_refunded_pence || 0) + amountPence;
       const totalPaid = Number(tx.total_paid_pence || 0);
-      const paymentStatus = updatedTotalRefunded >= totalPaid ? 'refunded' : 'part_refunded';
-
+      paymentStatus = updatedTotalRefunded >= totalPaid ? 'refunded' : 'part_refunded';
       await client.query(
         `UPDATE bookings
          SET total_refunded_pence = $1, payment_status = $2, updated_at = NOW()
          WHERE id = $3;`,
         [updatedTotalRefunded, paymentStatus, tx.booking_id]
       );
+    }
 
-      return {
-        refundId: refRes.rows[0].id,
-        externalRefundId: refundResult.externalRefundId,
-        amountPence: dto.amountPence,
-        refundableRemainingPence: refundableBalance - dto.amountPence,
-        status: 'succeeded',
-        bookingPaymentStatus: paymentStatus
-      };
-    });
+    return {
+      refundId: refRes.rows[0].id,
+      externalRefundId: refundResult.externalRefundId,
+      amountPence,
+      status: refStatus,
+      bookingPaymentStatus: paymentStatus
+    };
   }
 
   // 6. SUPPLIER SETTLEMENT BATCHES & AUDITED PAYOUTS (No Duplicate Allocations)

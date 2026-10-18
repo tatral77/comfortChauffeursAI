@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getStoredUser } from '../../lib/auth';
-import { applyPartner, getMyApplications, submitPartnerApplication, uploadComplianceDocument } from '../../lib/api';
+import { applyPartner, getMyApplications, submitPartnerApplication, uploadComplianceDocument, DOCUMENT_ACCEPT } from '../../lib/api';
 
 export default function WorkWithUsPage() {
   const [user, setUser] = useState<any>(null);
@@ -35,7 +35,7 @@ export default function WorkWithUsPage() {
   // Document Upload State
   const [docType, setDocType] = useState('phv_driver_licence');
   const [docName, setDocName] = useState('');
-  const [docUrl, setDocUrl] = useState('');
+  const [docFile, setDocFile] = useState<File | null>(null);
   const [docExpiry, setDocExpiry] = useState('');
 
   useEffect(() => {
@@ -120,16 +120,16 @@ export default function WorkWithUsPage() {
     setMessage(null);
 
     try {
+      if (!docFile) throw new Error('Choose a PDF, JPEG or PNG file (max 10 MB).');
       await uploadComplianceDocument({
         documentType: docType,
         documentName: docName || `${docType}_document.pdf`,
-        fileUrl: docUrl || 'https://storage.comfortchauffeurs.com/quarantine/mock_doc.pdf',
-        fileSizeBytes: 204800,
+        file: docFile as File,
         expiryDate: docExpiry || undefined
       });
       setMessage('Document uploaded successfully to quarantine bucket for compliance audit.');
       setDocName('');
-      setDocUrl('');
+      setDocFile(null);
       setDocExpiry('');
     } catch (err: any) {
       setError(err.message || 'Failed to upload compliance document');
@@ -470,12 +470,11 @@ export default function WorkWithUsPage() {
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', color: '#9CA3AF', marginBottom: '6px' }}>Document File URL / Vault Path *</label>
               <input
-                type="text"
-                value={docUrl}
-                onChange={(e) => setDocUrl(e.target.value)}
-                placeholder="https://storage.comfortchauffeurs.com/..."
-                style={{ width: '100%', padding: '10px', background: '#0F1318', border: '1px solid #374151', borderRadius: '4px', color: '#FFF' }}
-              />
+              type="file"
+              accept={DOCUMENT_ACCEPT}
+              onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+              style={{ width: '100%', padding: '8px 12px', background: '#0F1318', border: '1px solid #374151', borderRadius: '4px', color: '#FFF' }}
+            />
             </div>
 
             <div>

@@ -1,3 +1,7 @@
+function requireDatabaseUrl() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (use a NON-production database).');
+  return process.env.DATABASE_URL;
+}
 /**
  * Comfort Chauffeurs — Phase 1 Acceptance Test Suite
  * Validating Acceptance Criteria 1 through 10
@@ -9,8 +13,7 @@ const path = require('path');
 
 // Test Configuration
 const poolerCs =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres';
+  requireDatabaseUrl();
 
 async function runAcceptanceTests() {
   console.log('===============================================================');
@@ -32,7 +35,7 @@ async function runAcceptanceTests() {
 
   const client = new Client({
     connectionString: poolerCs,
-    ssl: { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
   });
 
   await client.connect();

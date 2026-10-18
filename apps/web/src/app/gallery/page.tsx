@@ -154,7 +154,7 @@ export default function GalleryPage() {
                 style={{ backgroundColor: '#141A1F', overflow: 'hidden' }}
               >
                 <div style={{ position: 'relative', aspectRatio: '755/500', overflow: 'hidden' }}>
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={item.image}
                     alt={item.alt}
                     style={{

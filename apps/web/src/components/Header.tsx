@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Phone, Menu, X, Calendar } from 'lucide-react';
+import { Phone, Menu, X, Calendar, User, ChevronDown } from 'lucide-react';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 const NAV_LINKS = [
@@ -14,6 +15,30 @@ const NAV_LINKS = [
   { href: '/gallery', label: 'Gallery' },
   { href: '/contact-us', label: 'Contact Us' }
 ];
+
+const SERVICE_LINKS = [
+  { href: '/services/airport-transfers', label: 'Airport Transfers' },
+  { href: '/services/hourly-hire', label: 'Hourly Hire' },
+  { href: '/services/business-travel', label: 'Business Travel' },
+  { href: '/services/weddings', label: 'Weddings' },
+  { href: '/services/events', label: 'Events' },
+  { href: '/services', label: 'All Services' }
+];
+
+const navLinkStyle = (isActive: boolean): React.CSSProperties => ({
+  fontFamily: 'var(--font-serif)',
+  fontSize: '0.94rem',
+  letterSpacing: '0.025em',
+  whiteSpace: 'nowrap',
+  color: isActive ? 'var(--color-gold)' : '#FFFFFF',
+  borderBottom: isActive ? '2px solid var(--color-gold)' : '2px solid transparent',
+  padding: '6px 2px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '4px',
+  flexShrink: 0,
+  transition: 'color 0.2s, border-color 0.2s'
+});
 
 export const Header: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -33,9 +58,12 @@ export const Header: React.FC = () => {
       <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 'var(--header-height)' }}>
         {/* Brand Logo */}
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }} aria-label="Comfort Chauffeurs Home">
-          <img
+          <Image
             src="/images/logo.png"
             alt="Comfort Chauffeurs"
+            width={201}
+            height={46}
+            priority
             className="header-logo-img"
             style={{ height: '46px', width: 'auto', objectFit: 'contain' }}
           />
@@ -54,6 +82,23 @@ export const Header: React.FC = () => {
         >
           {NAV_LINKS.map((link) => {
             const isActive = pathname === link.href || (link.href !== '/' && pathname?.startsWith(link.href));
+            if (link.href === '/services') {
+              return (
+                <div className="nav-dropdown" key={link.href}>
+                  <Link href={link.href} style={navLinkStyle(isActive)} aria-haspopup="true">
+                    {link.label}
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </Link>
+                  <ul className="nav-dropdown-menu" aria-label="Services">
+                    {SERVICE_LINKS.map((sl) => (
+                      <li key={sl.href}>
+                        <Link href={sl.href}>{sl.label}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            }
             return (
               <Link
                 key={link.href}
@@ -115,18 +160,20 @@ export const Header: React.FC = () => {
           <Link
             href="/auth/login"
             className="client-portal-link"
+            aria-label="Sign in to the client portal"
+            title="Client portal sign in"
             style={{
-              fontSize: '0.82rem',
+              width: '40px',
+              height: '40px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               color: 'var(--color-gold)',
               border: '1px solid var(--color-gold-border)',
-              padding: '7px 12px',
-              fontFamily: 'var(--font-serif)',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
               flexShrink: 0
             }}
           >
-            Client Portal
+            <User size={18} aria-hidden="true" />
           </Link>
 
           <Link

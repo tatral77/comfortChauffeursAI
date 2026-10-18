@@ -98,9 +98,8 @@ export default function AdminFinancePage() {
   }
 
   function handleExport(entity: string) {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_auth_token') || sessionStorage.getItem('cc_auth_token') : '';
-    window.open(`${apiBase}/api/v1/finance/export?entity=${entity}&format=csv`, '_blank');
+    // Same-origin gateway: the HttpOnly session cookie authorises the download.
+    window.open(`/api/proxy/api/v1/finance/export?entity=${encodeURIComponent(entity)}&format=csv`, '_blank');
   }
 
   return (

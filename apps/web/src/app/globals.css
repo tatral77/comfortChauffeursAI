@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Mulish:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Taviraj:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&display=swap');
 
 :root {
   --color-gold: #D7B65D;
@@ -327,4 +326,420 @@ img {
 
 .skip-link:focus {
   top: 10px;
+}
+
+/* ===== Sprint 3: conversion components ===== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* Quick quote card (overlaps the hero bottom on desktop) */
+.quote-wrap {
+  position: relative;
+  z-index: 5;
+  margin-top: -72px;
+  padding-bottom: 8px;
+}
+.quote-card {
+  background: var(--color-dark-card);
+  border: 1px solid var(--color-gold-border);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+  padding: 24px 28px 18px;
+}
+.quote-title {
+  font-size: 1.4rem;
+  margin-bottom: 14px;
+}
+.quote-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+.quote-tab {
+  background: transparent;
+  color: #cbd5e1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 10px 14px;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+}
+.quote-tab.is-active {
+  color: var(--color-gold);
+  border-bottom-color: var(--color-gold);
+}
+.quote-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+.quote-field label {
+  display: block;
+  font-size: 0.8rem;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+.quote-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  background: #0f1418;
+  color: #fff;
+  border: 1px solid #334155;
+}
+.quote-submit {
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.quote-note {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: #8e9ba6;
+}
+
+/* Value strip */
+.value-strip {
+  background: var(--color-dark-surface);
+  border-bottom: 1px solid var(--color-border);
+  padding: 22px 0;
+}
+.value-strip-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.value-strip-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #e5e7eb;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+}
+.value-strip-list svg {
+  color: var(--color-gold);
+  flex-shrink: 0;
+}
+
+/* Why choose us */
+.why-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px;
+}
+.why-card {
+  background: var(--color-dark-card);
+  border: 1px solid var(--color-border);
+  padding: 28px 24px;
+}
+.why-card h3 {
+  font-size: 1.2rem;
+  margin: 14px 0 8px;
+  color: #fff;
+}
+.why-card p {
+  color: #94a3b8;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+/* Rates table: becomes stacked cards on phones */
+.rates-table-wrap {
+  border: 1px solid var(--color-border);
+  background: var(--color-dark-card);
+}
+.rates-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.rates-table th,
+.rates-table td {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--color-border);
+  color: #e5e7eb;
+  font-size: 0.98rem;
+}
+.rates-table thead th {
+  color: var(--color-gold);
+  font-family: var(--font-serif);
+  font-weight: 500;
+  background: #11171c;
+}
+.rates-table tbody th {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  color: #fff;
+}
+.rates-book {
+  padding: 8px 18px;
+  font-size: 0.88rem;
+  min-height: 40px;
+}
+.rates-note {
+  margin-top: 16px;
+  font-size: 0.85rem;
+  color: #8e9ba6;
+}
+
+/* FAQ */
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.faq-item {
+  background: var(--color-dark-card);
+  border: 1px solid var(--color-border);
+}
+.faq-item summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 18px 52px 18px 20px;
+  min-height: 56px;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  color: #fff;
+  position: relative;
+}
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+.faq-item summary::after {
+  content: '+';
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-gold);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.faq-item[open] summary::after {
+  content: '\2212';
+}
+.faq-item p {
+  padding: 0 20px 20px;
+  color: #94a3b8;
+  line-height: 1.7;
+}
+
+/* Floating WhatsApp + mobile CTA bar */
+.whatsapp-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 22px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #1f9d55;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 90;
+}
+.whatsapp-fab:hover {
+  background: #1a8a4a;
+}
+.mobile-cta-bar {
+  display: none;
+}
+
+/* Services dropdown in the desktop header */
+.nav-dropdown {
+  position: relative;
+}
+.nav-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: -16px;
+  min-width: 250px;
+  background: rgba(14, 18, 21, 0.98);
+  border: 1px solid var(--color-gold-border);
+  border-top: 2px solid var(--color-gold);
+  padding: 8px 0;
+  list-style: none;
+  box-shadow: 0 20px 30px rgba(0, 0, 0, 0.7);
+  z-index: 120;
+}
+.nav-dropdown:hover .nav-dropdown-menu,
+.nav-dropdown:focus-within .nav-dropdown-menu,
+.nav-dropdown[data-open='true'] .nav-dropdown-menu {
+  display: block;
+}
+.nav-dropdown-menu a {
+  display: block;
+  padding: 11px 20px;
+  color: #fff;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.nav-dropdown-menu a:hover {
+  background: var(--color-gold-muted);
+  color: var(--color-gold);
+}
+
+@media (max-width: 900px) {
+  .quote-wrap {
+    margin-top: 0;
+    padding-top: 24px;
+    background: var(--color-dark);
+  }
+  .value-strip-list {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 768px) {
+  .rates-table thead {
+    position: absolute;
+    left: -9999px;
+  }
+  .rates-table,
+  .rates-table tbody,
+  .rates-table tr,
+  .rates-table th,
+  .rates-table td {
+    display: block;
+    width: 100%;
+  }
+  .rates-table tr {
+    border-bottom: 1px solid var(--color-border);
+    padding: 8px 0;
+  }
+  .rates-table th,
+  .rates-table td {
+    border: 0;
+    padding: 6px 16px;
+  }
+  .rates-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: #8e9ba6;
+  }
+  .rates-book {
+    width: 100%;
+    text-align: center;
+    margin: 8px 0;
+  }
+  .mobile-cta-bar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    background: rgba(14, 18, 21, 0.98);
+    border-top: 1px solid var(--color-gold-border);
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .mobile-cta-item {
+    flex: 1;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #fff;
+    border: 1px solid var(--color-gold-border);
+    font-size: 0.92rem;
+  }
+  .mobile-cta-primary {
+    background: var(--color-gold);
+    color: var(--color-charcoal);
+    border-color: var(--color-gold);
+    font-weight: 700;
+  }
+  body {
+    padding-bottom: 72px;
+  }
+  .whatsapp-fab {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .luxury-card,
+  .luxury-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Fleet comparison table */
+.compare-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-dark-card);
+}
+.compare-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.compare-table th,
+.compare-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
+  color: #e5e7eb;
+  font-size: 0.94rem;
+  vertical-align: top;
+}
+.compare-table thead th {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  color: var(--color-gold);
+  background: #11171c;
+}
+.compare-table tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--color-dark-card);
+  color: #94a3b8;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Links inside running text must not rely on colour alone (WCAG 1.4.1) */
+.rates-note a,
+.faq-item p a,
+.quote-note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

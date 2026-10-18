@@ -21,6 +21,7 @@ export class EmailOutboxService implements OnModuleInit {
   private transporter: nodemailer.Transporter | null = null;
   private workerRunning = false;
   private simulateOutage = false;
+  private readonly workerId = `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 
   constructor(private readonly db: DatabaseService) {}
 
@@ -91,13 +92,22 @@ export class EmailOutboxService implements OnModuleInit {
     let processedCount = 0;
 
     try {
+      // Lease rows with SKIP LOCKED so several API/worker instances never send the same mail.
       const pendingRes = await this.db.query(
-        `SELECT * FROM email_outbox
-         WHERE status IN ('pending', 'failed')
-           AND next_attempt_at <= NOW()
-           AND attempts < max_attempts
-         ORDER BY created_at ASC
-         LIMIT 10`
+        `UPDATE email_outbox
+         SET locked_by = $1, locked_until = NOW() + INTERVAL '2 minutes'
+         WHERE id IN (
+           SELECT id FROM email_outbox
+           WHERE status IN ('pending', 'failed')
+             AND next_attempt_at <= NOW()
+             AND attempts < max_attempts
+             AND (locked_until IS NULL OR locked_until < NOW())
+           ORDER BY created_at ASC
+           LIMIT 10
+           FOR UPDATE SKIP LOCKED
+         )
+         RETURNING *`,
+        [this.workerId]
       );
 
       for (const item of pendingRes.rows) {
@@ -168,9 +178,14 @@ export class EmailOutboxService implements OnModuleInit {
              provider_message_id = $1,
              sent_at = NOW(),
              last_error = NULL,
+             locked_by = NULL,
+             locked_until = NULL,
+             payload = CASE WHEN $3::boolean AND template IN ('claim_verification', 'email_verification', 'password_reset')
+                            THEN jsonb_build_object('type', payload->>'type', 'redacted', true)
+                            ELSE payload END,
              updated_at = NOW()
          WHERE id = $2`,
-        [messageId, item.id]
+        [messageId, item.id, process.env.EMAIL_TEST_MODE !== 'true']
       );
 
       this.logger.log(`Outbox email ${item.id} successfully sent (Message-ID: ${messageId})`);
@@ -200,6 +215,8 @@ export class EmailOutboxService implements OnModuleInit {
              attempts = $2,
              next_attempt_at = $3,
              last_error = $4,
+             locked_by = NULL,
+             locked_until = NULL,
              updated_at = NOW()
          WHERE id = $5`,
         [newStatus, nextAttempts, nextAttemptAt, err.message, item.id]

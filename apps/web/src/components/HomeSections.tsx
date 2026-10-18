@@ -1,0 +1,195 @@
+import React from 'react';
+import Link from 'next/link';
+import { UserCheck, Car, Clock, Wrench, ClipboardList, BadgePoundSterling, Plane, Headset, ArrowRight } from 'lucide-react';
+import { Vehicle } from '@comfort-chauffeurs/contracts';
+import { money } from '../lib/siteConfig';
+
+/**
+ * Home page sections. All copy is limited to facts in the owner's source site and approved
+ * content notes. Do NOT add awards, ratings, journey counts or licence claims here until the
+ * owner has supplied evidence.
+ */
+
+const VALUES = [
+  { icon: UserCheck, label: 'Professional chauffeurs' },
+  { icon: Car, label: 'Luxury vehicles' },
+  { icon: Clock, label: 'Punctual service' },
+  { icon: Wrench, label: 'Well-maintained vehicles' }
+];
+
+export const ValueStrip: React.FC = () => (
+  <section className="value-strip" aria-label="What you can expect">
+    <ul className="container value-strip-list">
+      {VALUES.map(({ icon: Icon, label }) => (
+        <li key={label}>
+          <Icon size={20} aria-hidden="true" />
+          <span>{label}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+);
+
+const WHY = [
+  {
+    icon: ClipboardList,
+    title: 'Everything in one request',
+    text: 'Tell us your addresses, passengers, luggage and flight details once. Our team reviews it and confirms availability with you.'
+  },
+  {
+    icon: BadgePoundSterling,
+    title: 'Published reference rates',
+    text: 'Hourly, day and airport rates are shown for every vehicle. Rates are subject to VAT, parking and drop-off charges.'
+  },
+  {
+    icon: Plane,
+    title: 'Airport transfers',
+    text: 'Heathrow, Gatwick, Stansted and Luton pickups and drop-offs, with your landing time and pickup time kept separate.'
+  },
+  {
+    icon: Headset,
+    title: 'A team you can speak to',
+    text: 'Available Monday to Sunday for advance bookings. For several vehicles or a detailed itinerary, contact us directly.'
+  }
+];
+
+export const WhyChooseUs: React.FC = () => (
+  <section className="section section-charcoal" aria-labelledby="why-title">
+    <div className="container">
+      <div style={{ textAlign: 'center', marginBottom: '48px' }}>
+        <span className="badge-gold" style={{ marginBottom: '12px' }}>Why Comfort Chauffeurs</span>
+        <h2 id="why-title" style={{ marginBottom: '12px' }}>Travel in comfort, arrive on time</h2>
+      </div>
+      <div className="why-grid">
+        {WHY.map(({ icon: Icon, title, text }) => (
+          <div key={title} className="why-card">
+            <Icon size={28} aria-hidden="true" color="var(--color-gold)" />
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+);
+
+export const PriceGuide: React.FC<{ vehicles: Vehicle[] }> = ({ vehicles }) => (
+  <section className="section section-dark" aria-labelledby="rates-title" id="rates">
+    <div className="container">
+      <div style={{ textAlign: 'center', marginBottom: '40px' }}>
+        <span className="badge-gold" style={{ marginBottom: '12px' }}>Reference rates</span>
+        <h2 id="rates-title" style={{ marginBottom: '12px' }}>Central London price guide</h2>
+        <p style={{ maxWidth: '680px', margin: '0 auto', color: '#94A3B8' }}>
+          Published reference rates per vehicle. Your confirmed price is provided by our team when we
+          confirm your booking.
+        </p>
+      </div>
+
+      <div className="rates-table-wrap">
+        <table className="rates-table">
+          <caption className="sr-only">Reference hourly, day and Heathrow to Mayfair rates by vehicle</caption>
+          <thead>
+            <tr>
+              <th scope="col">Vehicle</th>
+              <th scope="col">Hourly (min. {vehicles[0]?.publishedMinHours ?? 6} hrs)</th>
+              <th scope="col">10-hour day</th>
+              <th scope="col">Heathrow to Mayfair</th>
+              <th scope="col"><span className="sr-only">Book</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {vehicles.map((v) => (
+              <tr key={v.slug}>
+                <th scope="row" data-label="Vehicle">{v.displayName}</th>
+                <td data-label="Hourly">{money(v.publishedHourlyRatePence)}</td>
+                <td data-label="10-hour day">{money(v.priceSchedule.tenHourDayPence)}</td>
+                <td data-label="Heathrow to Mayfair">{money(v.priceSchedule.airportTransfersToMayfair.lhrPence)} + car park</td>
+                <td>
+                  <Link href={`/book?vehicle=${v.slug}`} className="btn btn-primary rates-book">
+                    Book<span className="sr-only"> {v.displayName}</span>
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="rates-note">
+        All prices are subject to VAT, car park and drop-off charges. The hourly minimum applies to hourly hire,
+        not to fixed airport transfers.{' '}
+        <Link href="/our-fleet" style={{ color: 'var(--color-gold)' }}>
+          Full price schedules <ArrowRight size={14} style={{ verticalAlign: 'middle' }} aria-hidden="true" />
+        </Link>
+      </p>
+    </div>
+  </section>
+);
+
+/** FAQ content is exported so the page can also emit FAQPage structured data from the same source. */
+export const FAQS: Array<{ q: string; a: string }> = [
+  {
+    q: 'How do I book a chauffeur?',
+    a: 'Choose a vehicle, enter your journey details and send your request. Your request has been received once you see your reference. Your booking is subject to availability and confirmation by Comfort Chauffeurs.'
+  },
+  {
+    q: 'Is my booking confirmed straight away?',
+    a: 'No. Online requests are reviewed by our team, who confirm availability and price with you. Until then it is a request, not a confirmed reservation.'
+  },
+  {
+    q: 'Which airports do you serve?',
+    a: 'We take requests for Heathrow (LHR), Gatwick, Stansted and Luton, and you can name another airport in your request.'
+  },
+  {
+    q: 'What does the hourly minimum mean?',
+    a: 'Hourly hire is listed with a minimum of 6 hours. The minimum applies to hourly hire, not to fixed airport transfer requests.'
+  },
+  {
+    q: 'What is included in the prices shown?',
+    a: 'The prices shown are reference rates. They are subject to VAT, car park and drop-off charges, and our team will confirm the price for your journey.'
+  },
+  {
+    q: 'Can I book more than one vehicle, or a wedding or event?',
+    a: 'Yes. For several vehicles, different pickup points or a detailed itinerary, please use the Contact Us page or call us so we can plan it properly.'
+  },
+  {
+    q: 'When can I book?',
+    a: 'We are available Monday to Sunday for advance bookings. Call +44 20 3617 1118 or email info@comfortchauffeur.com.'
+  },
+  {
+    q: 'What are your cancellation and waiting-time terms?',
+    a: 'These are confirmed with your booking. Please ask our team when you request your journey.'
+  }
+];
+
+export const FaqSection: React.FC = () => (
+  <section className="section section-charcoal" aria-labelledby="faq-title" id="faq">
+    <div className="container" style={{ maxWidth: '860px' }}>
+      <div style={{ textAlign: 'center', marginBottom: '40px' }}>
+        <span className="badge-gold" style={{ marginBottom: '12px' }}>Good to know</span>
+        <h2 id="faq-title">Frequently asked questions</h2>
+      </div>
+      <div className="faq-list">
+        {FAQS.map((f) => (
+          <details key={f.q} className="faq-item">
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: FAQS.map((f) => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a }
+          }))
+        }).replace(/</g, '\\u003c')
+      }}
+    />
+  </section>
+);

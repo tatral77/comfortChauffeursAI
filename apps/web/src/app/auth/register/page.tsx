@@ -86,11 +86,13 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-full-name" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Full Name *
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-full-name"
+                autoComplete="name"
                 type="text"
                 required
                 value={fullName}
@@ -114,11 +116,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-email-address" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Email Address *
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-email-address"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -142,11 +146,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-contact-phone-optional" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Contact Phone (optional)
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-contact-phone-optional"
+                autoComplete="tel"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -169,11 +175,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-password-min-8-characters" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Password (min. 8 characters) *
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-password-min-8-characters"
+                autoComplete="new-password"
                 type="password"
                 required
                 minLength={8}

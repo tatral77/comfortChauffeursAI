@@ -316,24 +316,7 @@ export class BookingsService {
   }
 
   async getCustomerBookings(customerUserId: string) {
-    // 1. Resolve user profile email and auto-link any bookings matching this customer's email
-    let userEmail: string | null = null;
-    try {
-      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
-      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
-      if (userEmail) {
-        await this.db.query(
-          `UPDATE bookings
-           SET customer_user_id = $1
-           WHERE LOWER(booker_email) = $2
-             AND (customer_user_id IS NULL OR customer_user_id != $1)`,
-          [customerUserId, userEmail]
-        );
-      }
-    } catch (e) {
-      this.logger.warn(`Failed to auto-link customer bookings for ${customerUserId}: ${(e as any)?.message}`);
-    }
-
+    // Only bookings already owned by this account are listed (claims go through ClaimsService).
     const res = await this.db.query(
       `SELECT b.id, b.public_reference, b.booking_type, b.booker_name, b.booker_email,
               b.booker_phone, b.is_passenger_booker, b.passenger_name, b.passenger_phone,
@@ -347,9 +330,8 @@ export class BookingsService {
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
        WHERE b.customer_user_id = $1
-          OR ($2::text IS NOT NULL AND LOWER(b.booker_email) = $2)
        ORDER BY b.created_at DESC`,
-      [customerUserId, userEmail]
+      [customerUserId]
     );
 
     return res.rows.map((r) => ({
@@ -411,24 +393,9 @@ export class BookingsService {
 
     const b = res.rows[0];
 
-    // Check ownership by customer_user_id or matching profile email
-    let userEmail: string | null = null;
-    try {
-      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
-      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
-    } catch {}
-
-    const isOwner =
-      b.customer_user_id === customerUserId ||
-      (userEmail && b.booker_email?.toLowerCase() === userEmail);
-
-    if (!isOwner) {
-      throw new ForbiddenException('You do not have access to view this booking.');
-    }
-
-    // Auto-link to customerUserId if unlinked
+    // Ownership is strictly by customer_user_id; email matching is not proof of identity.
     if (b.customer_user_id !== customerUserId) {
-      await this.db.query('UPDATE bookings SET customer_user_id = $1 WHERE id = $2', [customerUserId, b.id]).catch(() => {});
+      throw new ForbiddenException('You do not have access to view this booking.');
     }
 
     // Fetch quotes and requests

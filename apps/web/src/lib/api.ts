@@ -15,10 +15,10 @@ import {
 } from '@comfort-chauffeurs/contracts';
 import { authHeader } from './auth';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.API_BASE_URL ||
-  'http://localhost:4000';
+// Server components call NestJS directly; the browser only talks to the same-origin gateway
+// (/api/proxy), which attaches the HttpOnly session cookie. No API URL or token reaches the client.
+const SERVER_API_BASE = process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_BASE = typeof window === 'undefined' ? SERVER_API_BASE : '/api/proxy';
 
 /* PUBLIC API */
 export async function getVehicles(): Promise<Vehicle[]> {
@@ -660,15 +660,58 @@ export async function reviewPartnerApplication(id: string, data: any) {
   return body;
 }
 
-export async function uploadComplianceDocument(data: any) {
-  const res = await fetch(`${API_BASE}/api/v1/providers/documents`, {
+export const DOCUMENT_ACCEPT = 'application/pdf,image/jpeg,image/png';
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Secure two-step upload: 1) send metadata, the server returns a one-time upload path;
+ * 2) PUT the raw file there. The server validates the type, scans the bytes and only then stores
+ * them in a private bucket. The browser never chooses a storage path or URL.
+ */
+export async function uploadComplianceDocument(data: {
+  file: File;
+  documentType: string;
+  documentName?: string;
+  expiryDate?: string;
+  applicationId?: string;
+}) {
+  const { file } = data;
+  if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+    throw new Error('Only PDF, JPEG and PNG files are accepted.');
+  }
+  if (file.size === 0 || file.size > DOCUMENT_MAX_BYTES) {
+    throw new Error('Files must be between 1 byte and 10 MB.');
+  }
+
+  const initRes = await fetch(`${API_BASE}/api/v1/providers/documents/uploads`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify(data)
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      documentType: data.documentType,
+      documentName: data.documentName || file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      expiryDate: data.expiryDate || undefined,
+      applicationId: data.applicationId || undefined
+    })
   });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to upload document.');
-  return body;
+  const init = await initRes.json().catch(() => ({}));
+  if (!initRes.ok) {
+    const m = init.error?.message || init.message;
+    throw new Error(Array.isArray(m) ? m.join(', ') : m || 'Failed to start the upload.');
+  }
+
+  const putRes = await fetch(`${API_BASE}${init.upload.path.replace(/^\/api\/v1/, '/api/v1')}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type },
+    body: file
+  });
+  const done = await putRes.json().catch(() => ({}));
+  if (!putRes.ok) {
+    const m = done.error?.message || done.message;
+    throw new Error(Array.isArray(m) ? m.join(', ') : m || 'Upload failed.');
+  }
+  return done;
 }
 
 export async function getMyComplianceDocuments() {
@@ -989,6 +1032,18 @@ export async function createPaymentIntent(data: { bookingId: string; revisionId?
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to initialize payment.');
+  return body;
+}
+
+/** Sandbox checkout only: asks the API (not the browser) to settle our own pending payment attempt. */
+export async function confirmSandboxPayment(externalReference: string) {
+  const res = await fetch(`${API_BASE}/api/v1/finance/payments/sandbox/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ externalReference })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Payment confirmation failed. Please try again.');
   return body;
 }
 

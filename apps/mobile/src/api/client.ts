@@ -89,6 +89,15 @@ class ApiClient {
   async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const baseUrl = this.getBaseUrl();
     const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+
+    // Release builds must never send credentials over cleartext HTTP (development builds may use LAN http).
+    if (!__DEV__ && !url.startsWith('https://')) {
+      throw {
+        statusCode: 0,
+        message: 'Insecure API endpoint blocked. This build requires an https:// server URL.',
+        error: 'InsecureTransport'
+      } as ApiError;
+    }
     const token = await authStorage.getToken();
 
     const headers: Record<string, string> = {
@@ -138,8 +147,9 @@ class ApiClient {
       if (!this.isRefreshing) {
         this.isRefreshing = true;
         try {
-          const refreshed = await this.refreshToken(token);
+          const refreshed = await this.refreshSession();
           await authStorage.saveToken(refreshed.token);
+          if (refreshed.refreshToken) await authStorage.saveRefreshToken(refreshed.refreshToken);
           this.onTokenRefreshed(refreshed.token);
         } catch (refreshErr) {
           await authStorage.clearAll();
@@ -218,11 +228,21 @@ class ApiClient {
     });
   }
 
-  async refreshToken(currentToken: string): Promise<AuthResponseDto> {
+  /** Exchanges the stored single-use refresh token for a new token pair (rotation). */
+  async refreshSession(): Promise<AuthResponseDto> {
+    const refreshToken = await authStorage.getRefreshToken();
+    if (!refreshToken) {
+      throw { statusCode: 401, message: 'No refresh token available.', error: 'SessionExpired' } as ApiError;
+    }
     return this.request<AuthResponseDto>('/api/v1/auth/refresh', {
       method: 'POST',
-      body: JSON.stringify({ token: currentToken })
+      body: JSON.stringify({ refreshToken })
     });
+  }
+
+  /** Revokes every session of this account on the server. */
+  async logout(): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/auth/logout', { method: 'POST' });
   }
 
   async getMe(): Promise<UserProfile> {

@@ -88,6 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (dto: LoginDto): Promise<UserProfile> => {
     const res = await api.login(dto);
     await authStorage.saveToken(res.token);
+    if (res.refreshToken) await authStorage.saveRefreshToken(res.refreshToken);
     setToken(res.token);
     setUser(res.user);
 
@@ -102,6 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = async (dto: RegisterDto): Promise<UserProfile> => {
     const res = await api.register(dto);
     await authStorage.saveToken(res.token);
+    if (res.refreshToken) await authStorage.saveRefreshToken(res.refreshToken);
     setToken(res.token);
     setUser(res.user);
 
@@ -114,6 +116,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
+      // Revoke server-side first (best effort): kills access + refresh tokens on every device.
+      await api.logout().catch(() => undefined);
       await authStorage.clearAll();
     } catch {} finally {
       setUser(null);

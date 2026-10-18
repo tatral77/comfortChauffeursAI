@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from './database/database.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -21,6 +23,7 @@ import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
 import { FinanceModule } from './finance/finance.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -28,7 +31,13 @@ import { NotificationsModule } from './notifications/notifications.module';
       isGlobal: true,
       envFilePath: ['.env.local', '.env']
     }),
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60000, limit: 120 }],
+      // Local/CI acceptance suites hammer one IP; never allowed in production (see env validation).
+      skipIf: () => process.env.THROTTLE_DISABLED === 'true'
+    }),
     DatabaseModule,
+    StorageModule,
     IdempotencyModule,
     EmailOutboxModule,
     VehiclesModule,
@@ -49,6 +58,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     FinanceModule,
     NotificationsModule
   ],
-  controllers: [HealthController]
+  controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
 })
 export class AppModule {}

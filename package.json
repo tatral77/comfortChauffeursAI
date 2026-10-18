@@ -12,13 +12,24 @@
     "dev:api": "npm run dev --workspace=apps/api",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:suites": "node scripts/run-suites.js",
+    "test:suites:throttled": "node scripts/run-suites.js --throttled",
+    "test:suites:web": "node scripts/run-suites.js --web",
+    "e2e": "npm run e2e --workspace=apps/web"
   },
   "devDependencies": {
     "typescript": "^5.4.5"
   },
   "dependencies": {
     "dotenv": "^18.0.8",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "overrides": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
   }
 }

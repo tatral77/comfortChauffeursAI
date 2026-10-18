@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -100,6 +101,35 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       requestedDropoffDateTime: toIsoLocal(later),
       flightDate: tomorrow.toISOString().split('T')[0]
     }));
+
+    // Hand-off from the home page quick-quote card (read once, then removed; never in the URL).
+    try {
+      const raw = sessionStorage.getItem('cc_quote_prefill');
+      if (raw) {
+        sessionStorage.removeItem('cc_quote_prefill');
+        const q = JSON.parse(raw);
+        const allowed = ['point-to-point', 'airport-pickup', 'airport-dropoff', 'hourly-hire'];
+        const when = typeof q.pickupDateTime === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q.pickupDateTime) ? q.pickupDateTime : null;
+        const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
+        setFormData((prev) => {
+          const next = { ...prev };
+          if (allowed.includes(q.serviceType)) next.serviceType = q.serviceType;
+          if (text(q.pickupAddress)) next.pickupAddress = text(q.pickupAddress);
+          if (text(q.dropoffAddress)) next.dropoffAddress = text(q.dropoffAddress);
+          if (when) {
+            const start = new Date(when);
+            const end = new Date(start);
+            end.setHours(end.getHours() + (next.serviceType === 'hourly-hire' ? Number(prev.hourlyHours) || 6 : 2));
+            next.pickupDateTime = when;
+            next.requestedDropoffDateTime = toIsoLocal(end);
+            next.flightDate = when.split('T')[0];
+          }
+          return next;
+        });
+      }
+    } catch {
+      /* ignore: the visitor just fills in the form */
+    }
   }, []);
 
   const handleChange = (
@@ -356,7 +386,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              opacity: step >= s.num ? 1 : 0.4
+              // Future steps are dimmed with colour, not opacity, so text keeps WCAG AA contrast.
+              opacity: 1
             }}
           >
             <div
@@ -365,7 +396,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 height: '32px',
                 borderRadius: '0px',
                 backgroundColor: step >= s.num ? 'var(--color-gold)' : '#232B32',
-                color: step >= s.num ? 'var(--color-charcoal)' : '#FFFFFF',
+                color: step >= s.num ? 'var(--color-charcoal)' : '#CBD5E1',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
@@ -380,7 +411,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 fontSize: '0.9rem',
                 fontFamily: 'var(--font-serif)',
                 display: 'none',
-                color: step === s.num ? 'var(--color-gold)' : '#FFFFFF'
+                color: step === s.num ? 'var(--color-gold)' : step > s.num ? '#FFFFFF' : '#A8B3C0'
               }}
               className="step-title-desktop"
             >
@@ -695,9 +726,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                         onChange={() => handleChange('vehicleSlug', v.slug)}
                         style={{ width: '20px', height: '20px', accentColor: 'var(--color-gold)' }}
                       />
-                      <img
+                      <Image
                         src={v.publicImagePath}
                         alt={v.displayName}
+                        width={100}
+                        height={50}
+                        sizes="100px"
                         style={{ width: '100px', height: '50px', objectFit: 'cover' }}
                       />
                       <div>
@@ -714,7 +748,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       <div style={{ color: 'var(--color-gold)', fontWeight: 600, fontSize: '1.2rem' }}>
                         £{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: '#64748B' }}>
+                      <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>
                         Min {v.publishedMinHours}h
                       </div>
                     </div>

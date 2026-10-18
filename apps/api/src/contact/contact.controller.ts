@@ -6,6 +6,7 @@ import {
   ValidationPipe,
   UsePipes
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ContactService } from './contact.service';
 import { CreateContactDto } from './dto/create-contact.dto';
 import { ContactEnquiryResponseDto } from '@comfort-chauffeurs/contracts';
@@ -19,6 +20,7 @@ export class ContactController {
   ) {}
 
   @Post()
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
   async createEnquiry(
     @Body() dto: CreateContactDto,
@@ -26,27 +28,10 @@ export class ContactController {
   ): Promise<ContactEnquiryResponseDto> {
     const endpoint = '/api/v1/contact-enquiries';
 
-    // 1. Idempotency Check
-    if (idempotencyKey) {
-      const cached = await this.idempotencyService.check(idempotencyKey, endpoint, dto);
-      if (cached) {
-        return cached;
-      }
-    }
-
-    // 2. Execute
-    const response = await this.contactService.createEnquiry(dto);
-
-    // 3. Store idempotency record
-    if (idempotencyKey) {
-      await this.idempotencyService.store(
-        idempotencyKey,
-        endpoint,
-        dto,
-        response.reference,
-        response
-      );
-    }
+    // Atomic: the key is claimed before the work starts, so duplicates cannot both execute.
+    const response = await this.idempotencyService.run(idempotencyKey, endpoint, dto, () =>
+      this.contactService.createEnquiry(dto)
+    );
 
     return response;
   }

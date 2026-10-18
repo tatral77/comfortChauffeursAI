@@ -72,7 +72,7 @@ export default function AirportTransfersPage() {
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-2.jpg"
                 alt="Airport Chauffeur Terminal Service"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
@@ -143,7 +143,7 @@ export default function AirportTransfersPage() {
                 </tbody>
               </table>
             </div>
-            <p style={{ fontSize: '0.82rem', color: '#64748B', marginTop: '12px', textAlign: 'center' }}>
+            <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '12px', textAlign: 'center' }}>
               Note: Car park and drop-off charges are charged at cost. The 6-hour minimum for hourly hire does not apply to fixed-rate airport transfers.
             </p>
           </div>

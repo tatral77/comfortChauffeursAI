@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowRight, Plane, Briefcase, Heart, Calendar } from 'lucide-react';
 
 interface ServiceCardProps {
@@ -43,10 +44,13 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
     >
       {image && (
         <div style={{ position: 'relative', height: '200px', overflow: 'hidden' }}>
-          <img
+          <Image
             src={image}
             alt={title}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 300px"
+            quality={75}
+            style={{ objectFit: 'cover' }}
           />
           <div
             style={{

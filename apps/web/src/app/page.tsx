@@ -4,6 +4,8 @@ import { Hero } from '../components/Hero';
 import { VehicleCard } from '../components/VehicleCard';
 import { ServiceCard } from '../components/ServiceCard';
 import { getVehicles } from '../lib/api';
+import { QuickQuote } from '../components/QuickQuote';
+import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { Phone, Calendar, Shield, Clock, MapPin, Check } from 'lucide-react';
 
@@ -14,6 +16,8 @@ export default async function HomePage() {
     <>
       {/* 1. Hero Section */}
       <Hero />
+      <QuickQuote />
+      <ValueStrip />
 
       {/* 2. Popular Vehicles Section */}
       <section className="section section-dark" id="fleet">
@@ -42,6 +46,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <PriceGuide vehicles={vehicles} />
 
       {/* 3. Services Overview Section */}
       <section className="section section-charcoal" id="services">
@@ -85,6 +91,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <WhyChooseUs />
 
       {/* 4. High Comfort / Elegant Journey Callout */}
       <section
@@ -153,7 +161,7 @@ export default async function HomePage() {
                   zIndex: 0
                 }}
               />
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/ceo.jpg"
                 alt="Comfort Chauffeurs CEO"
                 style={{
@@ -254,7 +262,7 @@ export default async function HomePage() {
               </div>
 
               <div style={{ textAlign: 'center' }}>
-                <img
+                <img loading="lazy" decoding="async"
                   src="/images/hero/slide-2.jpg"
                   alt="Airport Transfer Chauffeur"
                   style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
@@ -335,6 +343,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <FaqSection />
 
       {/* 8. Bottom Booking / Contact Call to Action */}
       <section

@@ -1,3 +1,7 @@
+function requireDatabaseUrl() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (use a NON-production database).');
+  return process.env.DATABASE_URL;
+}
 /**
  * Comfort Chauffeurs — Mobile Phase M2 Acceptance Gate Test Suite
  * Conforms with Section 102-119 and Section 225 of Comfort_Chauffeurs_Mobile_App_Development_Prompt.txt
@@ -19,8 +23,7 @@ const { Client } = require('pg');
 
 const API_BASE = process.env.API_BASE_URL || 'http://localhost:4000';
 const poolerCs =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres';
+  requireDatabaseUrl();
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -51,7 +54,7 @@ async function runMobilePhaseM2AcceptanceGate() {
 
   const dbClient = new Client({
     connectionString: poolerCs,
-    ssl: { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
   });
   await dbClient.connect();
 

@@ -49,5 +49,7 @@ export interface RegisterDeviceDto {
 export interface AuthResponseDto {
   user: UserProfile;
   token: string;
+  /** Opaque, rotating, single-use refresh token. Only returned by login/register/refresh. */
+  refreshToken?: string;
   expiresInSeconds: number;
 }

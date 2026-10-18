@@ -79,7 +79,7 @@ export default function WeddingsPage() {
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-4.jpg"
                 alt="Luxury Wedding Chauffeur Car"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}

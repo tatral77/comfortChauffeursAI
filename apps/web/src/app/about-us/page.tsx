@@ -78,12 +78,12 @@ export default function AboutUsPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/about/chauffeurs-1.jpg"
                 alt="Comfort Chauffeurs Team"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
               />
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/about/chauffeurs-2.jpg"
                 alt="Executive Chauffeur Vehicle"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}

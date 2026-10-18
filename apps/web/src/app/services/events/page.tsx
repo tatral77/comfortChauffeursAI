@@ -79,7 +79,7 @@ export default function EventsPage() {
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-3.jpg"
                 alt="VIP Event Chauffeur"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}

@@ -8,6 +8,7 @@ import {
   Request,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   UnauthorizedException,
   ForbiddenException
 } from '@nestjs/common';
@@ -20,25 +21,21 @@ import {
   SubmitVariationRequestDto,
   PartialCancellationDto
 } from './dto/comprehensive.dto';
-import { verifyJwt } from '../auth/jwt.util';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalAuth } from '../auth/public.decorator';
 
+// Identity comes only from JwtAuthGuard (signature-verified token, roles loaded from the database).
 function extractUser(req: any) {
-  if (req.user) return req.user;
-  const auth = req.headers?.authorization;
-  if (auth && auth.startsWith('Bearer ')) {
-    const decoded = verifyJwt(auth.substring(7));
-    if (decoded && decoded.sub) {
-      return { id: decoded.sub, email: decoded.email, roles: decoded.roles || [] };
-    }
-  }
-  return null;
+  return req.user || null;
 }
 
 @Controller()
+@UseGuards(JwtAuthGuard)
 export class ComprehensiveController {
   constructor(private readonly comprehensiveService: ComprehensiveService) {}
 
   // 1. DRAFTS
+  @OptionalAuth()
   @Post(['comprehensive-bookings/drafts', 'api/v1/comprehensive-bookings/drafts'])
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }))
   async saveDraft(@Body() dto: SaveComprehensiveDraftDto, @Request() req: any) {
@@ -46,6 +43,7 @@ export class ComprehensiveController {
     return this.comprehensiveService.saveDraft(user?.id, dto);
   }
 
+  @OptionalAuth()
   @Get(['comprehensive-bookings/drafts', 'api/v1/comprehensive-bookings/drafts'])
   async getDraft(@Query('token') guestToken: string | undefined, @Request() req: any) {
     const user = extractUser(req);
@@ -53,6 +51,7 @@ export class ComprehensiveController {
   }
 
   // 2. CREATE COMPREHENSIVE MULTI-VEHICLE BOOKING
+  @OptionalAuth()
   @Post(['comprehensive-bookings', 'api/v1/comprehensive-bookings'])
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
   async createComprehensiveBooking(

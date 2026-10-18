@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createPaymentIntent } from '@/lib/api';
+import { createPaymentIntent, confirmSandboxPayment } from '@/lib/api';
 
 export default function CustomerPaymentPage() {
   const params = useParams();
@@ -34,31 +34,9 @@ export default function CustomerPaymentPage() {
         paymentMethod: 'card'
       });
 
-      // 2. Simulate hosted tokenized authorization & capture
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-      const webhookRes = await fetch(`${apiBase}/api/v1/finance/payments/webhooks`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'stripe-signature': 'test_valid_signature'
-        },
-        body: JSON.stringify({
-          id: `evt_sim_${Date.now()}`,
-          type: 'payment_intent.succeeded',
-          data: {
-            object: {
-              id: intentRes.externalReference,
-              amount: intentRes.amountPence,
-              currency: 'gbp',
-              status: 'succeeded'
-            }
-          }
-        })
-      });
-
-      if (!webhookRes.ok) {
-        throw new Error('Payment confirmation failed. Please try again.');
-      }
+      // 2. Sandbox checkout: the server settles our own pending attempt. A browser can never
+      //    confirm a payment itself (real providers confirm through a signed server-to-server webhook).
+      await confirmSandboxPayment(intentRes.externalReference);
 
       setPaymentDetails(intentRes);
       setSuccess(true);

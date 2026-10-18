@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Users, Briefcase, Clock, ChevronRight } from 'lucide-react';
 import { Vehicle } from '@comfort-chauffeurs/contracts';
 
@@ -24,15 +25,13 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
       <div>
         {/* Vehicle Image */}
         <div style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#0E1215', aspectRatio: '800/402' }}>
-          <img
+          <Image
             src={vehicle.publicImagePath}
             alt={vehicle.displayName}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transition: 'transform 0.4s ease'
-            }}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 300px"
+            quality={75}
+            style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
           />
           <div
             style={{

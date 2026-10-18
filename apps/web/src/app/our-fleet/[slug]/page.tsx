@@ -1,8 +1,10 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { getVehicleBySlug, getVehicles } from '../../../lib/api';
+import { money } from '../../../lib/siteConfig';
 import {
   Users,
   Briefcase,
@@ -15,7 +17,7 @@ import {
 } from 'lucide-react';
 
 interface Props {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 }
 
 export async function generateStaticParams() {
@@ -24,7 +26,8 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const vehicle = await getVehicleBySlug(params.slug);
+  const { slug } = await params;
+  const vehicle = await getVehicleBySlug(slug);
   if (!vehicle) return { title: 'Vehicle Not Found' };
 
   return {
@@ -34,8 +37,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function VehicleDetailPage({ params }: Props) {
-  const vehicle = await getVehicleBySlug(params.slug);
+  const { slug } = await params;
+  const vehicle = await getVehicleBySlug(slug);
   if (!vehicle) notFound();
+
+  const allVehicles = await getVehicles();
+  const others = allVehicles.filter((v) => v.slug !== vehicle.slug);
+  // Use cases come from the source site's own descriptions of each model.
+  const bestFor = vehicle.slug.includes('v-class')
+    ? ['Group travel', 'Family outings', 'Business trips', 'Corporate events', 'Airport transfers']
+    : vehicle.slug.includes('e-class')
+      ? ['Business trips', 'Airport transfers', 'Premium everyday travel']
+      : ['Business transfers', 'Special occasions', 'Premium travel'];
 
   const hourlyFormatted = `£${(vehicle.publishedHourlyRatePence / 100).toFixed(0)}`;
   const dayFormatted = `£${(vehicle.priceSchedule.tenHourDayPence / 100).toFixed(0)}`;
@@ -86,10 +99,14 @@ export default async function VehicleDetailPage({ params }: Props) {
                   marginBottom: '24px'
                 }}
               >
-                <img
+                <Image
                   src={vehicle.publicImagePath}
                   alt={vehicle.displayName}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 100vw, 640px"
+                  quality={80}
+                  style={{ objectFit: 'cover' }}
                 />
                 <div
                   style={{
@@ -148,7 +165,7 @@ export default async function VehicleDetailPage({ params }: Props) {
                   <Shield size={20} color="var(--color-gold)" />
                   <div>
                     <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Insurance</div>
-                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>Fully Insured</div>
+                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>Insured</div>
                   </div>
                 </div>
               </div>
@@ -196,6 +213,18 @@ export default async function VehicleDetailPage({ params }: Props) {
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              <div style={{ marginBottom: '28px' }}>
+                <h3 style={{ fontSize: '1.1rem', marginBottom: '10px', color: '#FFFFFF' }}>Well suited to</h3>
+                <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {bestFor.map((b) => (
+                    <li key={b} className="badge-gold" style={{ margin: 0 }}>{b}</li>
+                  ))}
+                </ul>
+                <p style={{ fontSize: '0.8rem', color: '#8E9BA6', marginTop: '10px' }}>
+                  Seats and bags shown are published labels. Our team confirms suitability for your passengers and luggage.
+                </p>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
@@ -284,10 +313,28 @@ export default async function VehicleDetailPage({ params }: Props) {
               </table>
             </div>
 
-            <p style={{ fontSize: '0.82rem', color: '#64748B', marginTop: '16px' }}>
+            <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '16px' }}>
               Note: All prices are subject to VAT, Car Park and Drop Off charges.
             </p>
           </div>
+
+          <section aria-labelledby="others-title">
+            <h2 id="others-title" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '20px' }}>Compare with our other vehicles</h2>
+            <ul className="grid-3" style={{ listStyle: 'none' }}>
+              {others.map((o) => (
+                <li key={o.slug}>
+                  <Link href={`/our-fleet/${o.slug}`} className="luxury-card" style={{ display: 'block', padding: '20px' }}>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: '#fff', marginBottom: '6px' }}>{o.displayName}</div>
+                    <div style={{ color: '#94A3B8', fontSize: '0.9rem', marginBottom: '8px' }}>{o.publishedSeatLabel} | {o.publishedBagLabel || 'Bags not stated'}</div>
+                    <div style={{ color: 'var(--color-gold)' }}>{money(o.publishedHourlyRatePence)} per hour</div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p style={{ marginTop: '16px' }}>
+              <Link href="/our-fleet#compare" style={{ color: 'var(--color-gold)' }}>See the full side-by-side comparison</Link>
+            </p>
+          </section>
         </div>
       </section>
     </>
