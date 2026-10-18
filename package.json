@@ -17,7 +17,8 @@
     "test:suites": "node scripts/run-suites.js",
     "test:suites:throttled": "node scripts/run-suites.js --throttled",
     "test:suites:web": "node scripts/run-suites.js --web",
-    "e2e": "npm run e2e --workspace=apps/web"
+    "e2e": "npm run e2e --workspace=apps/web",
+    "api:local": "node scripts/api-local.js"
   },
   "devDependencies": {
     "typescript": "^5.4.5"
