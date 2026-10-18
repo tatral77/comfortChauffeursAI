@@ -271,15 +271,38 @@ export class ChauffeursService {
     );
 
     if (!passed) {
-      // Trigger dispatch alert
-      await this.db.query(
-        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
-         VALUES ('defect_reported', $1, 'Failed Pre-Service Vehicle Check', $2, 'open');`,
-        [dto.vehicle_id, `Vehicle failed pre-service check by ${chauffeur.callsign}. Notes: ${dto.notes || 'None'}`]
+      // Trigger dispatch alert (one open alert per identical failure, so repeats do not flood the desk)
+      await this.createEscalationOnce(
+        dto.vehicle_id,
+        'Failed Pre-Service Vehicle Check',
+        `Vehicle failed pre-service check by ${chauffeur.callsign}. Notes: ${dto.notes || 'None'}`
       );
     }
 
     return res.rows[0];
+  }
+
+  /**
+   * Files a dispatch escalation unless an identical one is still open for the same vehicle.
+   * The defect report itself is always stored (full audit trail); only the duplicate desk alert is suppressed.
+   */
+  private async createEscalationOnce(vehicleId: string, title: string, description: string) {
+    const existing = await this.db.query(
+      `SELECT id FROM operational_tasks
+       WHERE task_type = 'defect_reported' AND reference_id = $1
+         AND title = $2 AND description = $3 AND status <> 'resolved'
+       LIMIT 1;`,
+      [vehicleId, title, description]
+    );
+    if (existing.rows.length > 0) return existing.rows[0].id;
+
+    const created = await this.db.query(
+      `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
+       VALUES ('defect_reported', $1, $2, $3, 'open')
+       RETURNING id;`,
+      [vehicleId, title, description]
+    );
+    return created.rows[0].id;
   }
 
   async submitDefectReport(userId: string, dto: DefectReportDto) {
@@ -300,18 +323,10 @@ export class ChauffeursService {
         [dto.vehicle_id]
       );
 
-      await this.db.query(
-        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
-         VALUES (
-           'defect_reported', $1,
-           'CRITICAL Vehicle Defect Reported - Vehicle Placed in Maintenance',
-           $2,
-           'open'
-         );`,
-        [
-          dto.vehicle_id,
-          `Critical defect reported by ${chauffeur.callsign}: "${dto.description}". Vehicle automatically blocked from new assignments.`
-        ]
+      await this.createEscalationOnce(
+        dto.vehicle_id,
+        'CRITICAL Vehicle Defect Reported - Vehicle Placed in Maintenance',
+        `Critical defect reported by ${chauffeur.callsign}: "${dto.description}". Vehicle automatically blocked from new assignments.`
       );
     }
 

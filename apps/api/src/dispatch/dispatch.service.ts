@@ -566,7 +566,7 @@ export class DispatchService {
 
   async resolveTask(taskId: string) {
     await this.db.query(
-      `UPDATE operational_tasks SET status = 'resolved' WHERE id = $1`,
+      `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW() WHERE id = $1`,
       [taskId]
     );
     return { success: true, message: `Task ${taskId} resolved.` };
@@ -574,7 +574,7 @@ export class DispatchService {
 
   async resolveAllTasks() {
     await this.db.query(
-      `UPDATE operational_tasks SET status = 'resolved' WHERE status != 'resolved'`
+      `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW() WHERE status != 'resolved'`
     );
     return { success: true, message: 'All operational tasks marked as resolved.' };
   }

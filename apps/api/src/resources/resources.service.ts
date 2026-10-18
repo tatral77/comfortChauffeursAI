@@ -333,6 +333,12 @@ export class ResourcesService {
         `UPDATE physical_vehicles SET operating_status = 'active', updated_at = NOW() WHERE id = $1 AND operating_status = 'maintenance';`,
         [vehicleId]
       );
+      // The vehicle is serviceable again, so its open defect escalations no longer need attention.
+      await this.db.query(
+        `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW()
+         WHERE task_type = 'defect_reported' AND reference_id = $1 AND status <> 'resolved';`,
+        [vehicleId]
+      );
     }
 
     return res.rows[0];

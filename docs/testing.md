@@ -51,3 +51,8 @@ CI uses disposable credentials defined in the workflow `env` block. Nothing from
 - Axe checks cannot prove full WCAG conformance. A manual screen-reader and keyboard pass is still needed.
 - The workflow was validated for syntax and every command was run locally, but it has not run on GitHub yet.
 - Mobile (Expo) has only typechecking and the API-level suites; there are no device or component tests.
+
+## Notes added 18 Oct 2026
+- Every suite now reads the API address from `API_URL` (older suites ignored it and silently used `http://localhost:4000`). If another API is already running on port 4000, tests would hit that server and its database. Run the tests against a port you started yourself: `PORT=4012 node apps/api/dist/main` then `API_URL=http://localhost:4012`.
+- The acceptance suites create data (bookings, defects, escalations). After a run the dispatch desk of the database they used shows test leftovers. The defect suites now resolve what they create, and repeated identical critical defect reports raise a single open dispatch task.
+- To clear leftovers in a test database: /admin/dispatch → "Clear / Resolve All", then set vehicles back to active in /admin/resources (or `UPDATE operational_tasks SET status='resolved', resolved_at=NOW() WHERE status<>'resolved'; UPDATE physical_vehicles SET operating_status='active' WHERE operating_status='maintenance';`).

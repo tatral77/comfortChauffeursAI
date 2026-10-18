@@ -14,7 +14,7 @@
 
 const assert = require('assert');
 
-const API_BASE = process.env.API_BASE || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE || 'http://localhost:4000';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
@@ -570,6 +570,12 @@ async function runPhase3AcceptanceSuite() {
   });
   assert.strictEqual(vehResolvedCheck.body.operating_status, 'active');
   console.log('  [PASS] Vehicle returned to active operating_status after defect resolution');
+
+  // Resolving the defect must also close its dispatch escalation (no leftover alerts)
+  const overviewAfter = await request('/admin/dispatch', { headers: { Authorization: `Bearer ${opsToken}` } });
+  const stillOpen = overviewAfter.body.escalation_tasks.filter((t) => t.reference_id === vehVipId && t.status !== 'resolved');
+  assert.strictEqual(stillOpen.length, 0, 'Escalation tasks must be resolved with the defect: ' + JSON.stringify(stillOpen.map((t) => [t.task_type, t.title, t.status, t.created_at])));
+  console.log('  [PASS] Dispatch escalations for the vehicle closed with the defect');
 
   console.log('\n===============================================================');
   console.log('PHASE 3 ACCEPTANCE GATE SUMMARY: ALL 8 CRITERIA PASSED');

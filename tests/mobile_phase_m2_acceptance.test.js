@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 
-const API_BASE = process.env.API_BASE_URL || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE_URL || 'http://localhost:4000';
 const poolerCs =
   requireDatabaseUrl();
 

@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 
-const API_BASE = process.env.API_BASE_URL || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE_URL || 'http://localhost:4000';
 const poolerCs =
   requireDatabaseUrl();
 
@@ -376,6 +376,12 @@ async function runMobilePhaseM3AcceptanceGate() {
     // Restore vehicle to active and resolve test defect for clean state
     await dbClient.query(`UPDATE defect_reports SET status = 'resolved' WHERE id = $1`, [defectRes.body.id]);
     await dbClient.query(`UPDATE physical_vehicles SET operating_status = 'active' WHERE id = $1`, [veh2Id]);
+    // Also close the dispatch escalation this test caused so repeated runs leave no clutter on the desk
+    await dbClient.query(
+      `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW()
+       WHERE task_type = 'defect_reported' AND reference_id = $1 AND status <> 'resolved'`,
+      [veh2Id]
+    );
 
     // 4c. Submit Transfer Expense
     const expenseRes = await request('/api/v1/chauffeur/expenses', {

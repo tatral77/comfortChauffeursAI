@@ -15,7 +15,7 @@
 
 const assert = require('assert');
 
-const API_BASE = process.env.API_BASE || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE || 'http://localhost:4000';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
