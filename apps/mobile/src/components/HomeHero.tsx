@@ -35,9 +35,11 @@ export const HomeHero: React.FC<Props> = ({ onSignIn, onCreateAccount }) => {
 
   return (
     <ImageBackground source={HERO_IMAGE} style={[styles.hero, { height: heroHeight }]} resizeMode="cover" accessibilityIgnoresInvertColors>
+      {/* Even dimming over the whole photo, then a deeper gradient behind the logo and the text block */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,16,20,0.38)' }]} />
       <LinearGradient
-        colors={['rgba(12,16,20,0.78)', 'rgba(12,16,20,0.25)', 'rgba(12,16,20,0.70)', colors.charcoal]}
-        locations={[0, 0.3, 0.72, 1]}
+        colors={['rgba(12,16,20,0.92)', 'rgba(12,16,20,0.45)', 'rgba(12,16,20,0.82)', colors.charcoal]}
+        locations={[0, 0.28, 0.62, 1]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -52,7 +54,7 @@ export const HomeHero: React.FC<Props> = ({ onSignIn, onCreateAccount }) => {
         </View>
 
         <Text style={styles.title} accessibilityRole="header">
-          Travel in{'\n'}comfort
+          Travel in{'\n'}Comfort
         </Text>
         <Text style={styles.subtitle}>
           Premium airport transfers and executive travel for business meetings, weddings and special events.
@@ -73,13 +75,24 @@ const styles = StyleSheet.create({
   logo: { width: 190, height: 44 },
   content: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
-  eyebrowLine: { height: 1, backgroundColor: colors.gold, marginRight: spacing.sm },
-  eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2.4, fontFamily: typography.fontFamily.sans, fontWeight: '700' },
+  eyebrowLine: { height: 1, backgroundColor: colors.goldLight, marginRight: spacing.sm },
+  eyebrow: {
+    color: colors.goldLight,
+    fontSize: 11,
+    letterSpacing: 2.4,
+    fontFamily: typography.fontFamily.sans,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4
+  },
   title: {
     color: colors.white,
     fontFamily: typography.fontFamily.serif,
     fontSize: 46,
-    lineHeight: 52,
+    // Generous line height plus top padding so the tall serif capitals (T, C) are never clipped.
+    lineHeight: 60,
+    paddingTop: 8,
     letterSpacing: 0.3,
     marginBottom: spacing.md,
     textShadowColor: 'rgba(0,0,0,0.5)',

@@ -34,7 +34,10 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   return (
     <View style={styles.card}>
       {imageUrl ? (
-        <Image source={imageUrl} style={styles.image} resizeMode="cover" />
+        // Fixed-ratio frame; the whole photo is always shown inside it (never cropped).
+        <View style={styles.imageFrame}>
+          <Image source={imageUrl} style={styles.imageFill} resizeMode="contain" accessibilityIgnoresInvertColors />
+        </View>
       ) : (
         <View style={styles.imagePlaceholder}>
           <Text style={styles.imagePlaceholderText}>MERCEDES-BENZ EXECUTIVE</Text>
@@ -117,10 +120,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3
   },
-  image: {
+  // Explicit sizing (not a spread of StyleSheet.absoluteFill, which is not an object on react-native-web)
+  imageFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%'
+  },
+  imageFrame: {
     width: '100%',
     aspectRatio: 800 / 402,
-    backgroundColor: '#192026'
+    backgroundColor: '#0E1215',
+    overflow: 'hidden'
   },
   imagePlaceholder: {
     width: '100%',
