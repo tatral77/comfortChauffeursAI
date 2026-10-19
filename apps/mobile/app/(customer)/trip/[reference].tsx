@@ -356,7 +356,7 @@ export default function TripDetailsScreen() {
 
           {quotes.length === 0 ? (
             <Text style={styles.noQuotesText}>
-              Quotation pending review from Mayfair dispatch. You will be notified once issued.
+              Quotation pending review by our operations team. You will be notified once issued.
             </Text>
           ) : (
             quotes.map((q: any) => {
@@ -447,7 +447,7 @@ export default function TripDetailsScreen() {
             </View>
           </View>
           <Text style={styles.msgSubtitle}>
-            Direct communication with our Mayfair operations team regarding this transfer.
+            Direct communication with our operations team regarding this transfer.
           </Text>
 
           <View style={styles.messageThread}>

@@ -1,7 +1,9 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { ContactForm } from '../../components/ContactForm';
-import { Phone, Mail, MapPin, Clock, ShieldCheck } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, MessageCircle } from 'lucide-react';
+import { MapEmbed } from '../../components/MapEmbed';
+import { whatsappUrl } from '../../lib/siteConfig';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 export const metadata: Metadata = {
@@ -11,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default function ContactUsPage() {
+  const whatsapp = whatsappUrl();
   return (
     <>
       <section
@@ -49,8 +52,8 @@ export default function ContactUsPage() {
               </span>
               <h2 style={{ marginBottom: '20px' }}>We Are Here To Assist</h2>
               <p style={{ color: 'var(--t-text)', lineHeight: 1.8, fontSize: '1.05rem', marginBottom: '32px' }}>
-                Our team responds to all incoming requests promptly. For urgent journeys requiring
-                immediate dispatch or short-notice changes, please call our direct telephone line.
+                Tell us about your journey and our team will get back to you. For short-notice changes to a
+                booking, please call us directly.
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '40px' }}>
@@ -122,7 +125,7 @@ export default function ContactUsPage() {
                     <MapPin size={20} color="var(--t-accent)" />
                   </div>
                   <div>
-                    <div style={{ color: 'var(--t-muted)', fontSize: '0.85rem' }}>Registered London Address</div>
+                    <div style={{ color: 'var(--t-muted)', fontSize: '0.85rem' }}>Office Address</div>
                     <div style={{ color: 'var(--t-heading)', fontSize: '1rem', lineHeight: 1.6 }}>
                       {BUSINESS_INFO.address}
                     </div>
@@ -153,21 +156,12 @@ export default function ContactUsPage() {
                 </div>
               </div>
 
-              <div
-                style={{
-                  backgroundColor: 'var(--t-card-bg)',
-                  border: '1px solid var(--t-card-line)',
-                  padding: '20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px'
-                }}
-              >
-                <ShieldCheck size={22} color="var(--t-accent)" style={{ flexShrink: 0 }} />
-                <span style={{ fontSize: '0.88rem', color: 'var(--t-muted)' }}>
-                  All journeys are operated under London private hire licensing standards.
-                </span>
-              </div>
+              {whatsapp && (
+                <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline-gold">
+                  <MessageCircle size={18} aria-hidden="true" />
+                  <span>Chat on WhatsApp</span>
+                </a>
+              )}
             </div>
 
             {/* Form Column */}
@@ -175,6 +169,16 @@ export default function ContactUsPage() {
               <ContactForm />
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="section tone-gray" aria-labelledby="map-title" style={{ paddingTop: '56px', paddingBottom: '56px' }}>
+        <div className="container">
+          <div className="section-head" style={{ marginBottom: '28px' }}>
+            <h2 id="map-title" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)' }}>Find our office</h2>
+            <p>{BUSINESS_INFO.address}</p>
+          </div>
+          <MapEmbed address={BUSINESS_INFO.address} />
         </div>
       </section>
     </>

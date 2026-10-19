@@ -13,7 +13,9 @@ import {
   CmsPageDto,
   UpdateCmsPageDto,
   Testimonial,
-  SiteStat
+  SiteStat,
+  TeamMember,
+  SiteValue
 } from '@comfort-chauffeurs/contracts';
 import { authHeader } from './auth';
 
@@ -42,6 +44,36 @@ export async function getTestimonials(): Promise<Testimonial[]> {
     if (res.ok) return await res.json();
   } catch (err) {}
   return [];
+}
+
+/** Published team members for the About page. */
+export async function getTeam(): Promise<TeamMember[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/team`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** Published company values for the About page. */
+export async function getSiteValues(): Promise<SiteValue[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/site-values`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** A published CMS page, or null when it does not exist, is a draft, or is empty. */
+export async function getPublishedCmsPage(slug: string): Promise<CmsPageDto | null> {
+  try {
+    const res = await fetch(`${API_BASE}/cms/${encodeURIComponent(slug)}`, { next: { revalidate: 60 } });
+    if (!res.ok) return null;
+    const page = (await res.json()) as CmsPageDto;
+    return page.content && page.content.trim() ? page : null;
+  } catch (err) {
+    return null;
+  }
 }
 
 /** Published headline figures for the home page. */

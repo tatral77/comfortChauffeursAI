@@ -26,7 +26,7 @@ const INITIAL_MESSAGES: DispatchMessage[] = [
   {
     id: 'm1',
     sender: 'dispatch',
-    senderName: 'Mayfair Operations Desk',
+    senderName: 'Operations Desk',
     body: 'Good day. Heathrow Flight BA49 has touched down 10 minutes early. First Wing VIP pickup ready on schedule.',
     timestamp: '14:15'
   },

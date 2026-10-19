@@ -107,6 +107,56 @@ async function call(method, path, token, body) {
     assert.strictEqual((await call('PUT', `/admin/site/stats/${crypto.randomUUID()}`, T, { value: '1' })).status, 404);
   });
 
+  const png = (tag) => Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.from(tag)]);
+  let memberId;
+  await check('team members: draft stays private, photo upload is validated, published member is public', async () => {
+    const m = await call('POST', '/admin/site/team', T, { name: `Member ${stamp}`, roleTitle: 'Operations', bio: 'Test biography.', sortOrder: 1 });
+    assert.strictEqual(m.status, 201, JSON.stringify(m.body));
+    memberId = m.body.id;
+    assert.strictEqual(m.body.isPublished, false);
+    assert(!(await call('GET', '/api/v1/team')).body.some((t) => t.id === memberId), 'draft hidden');
+
+    const up = await fetch(`${API}/admin/site/team/${memberId}/photo`, { method: 'POST', headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${T}` }, body: png('a') });
+    assert.strictEqual(up.status, 201, await up.text());
+    const bad = await fetch(`${API}/admin/site/team/${memberId}/photo`, { method: 'POST', headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${T}` }, body: Buffer.from('definitely not an image') });
+    assert.strictEqual(bad.status, 400, 'wrong bytes refused');
+    const svg = await fetch(`${API}/admin/site/team/${memberId}/photo`, { method: 'POST', headers: { 'Content-Type': 'image/svg+xml', Authorization: `Bearer ${T}` }, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+    assert.strictEqual(svg.status, 400, 'svg refused');
+    const asCustomer = await fetch(`${API}/admin/site/team/${memberId}/photo`, { method: 'POST', headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${C}` }, body: png('b') });
+    assert.strictEqual(asCustomer.status, 403);
+
+    assert.strictEqual((await fetch(`${API}/api/v1/team/${memberId}/photo`)).status, 404, 'photo of a draft is not public');
+    assert.strictEqual((await call('PUT', `/admin/site/team/${memberId}`, T, { isPublished: true })).status, 200);
+    const pub = (await call('GET', '/api/v1/team')).body.find((t) => t.id === memberId);
+    assert(pub && pub.name === `Member ${stamp}` && pub.photoUrl === `/team-media/${memberId}`, JSON.stringify(pub));
+    assert(!('isPublished' in pub));
+    const photo = await fetch(`${API}/api/v1/team/${memberId}/photo`);
+    assert.strictEqual(photo.status, 200);
+    assert.strictEqual(photo.headers.get('content-type'), 'image/png');
+    assert.strictEqual((await call('POST', '/admin/site/team', T, { roleTitle: 'No name' })).status, 400);
+    const removed = await call('DELETE', `/admin/site/team/${memberId}/photo`, T);
+    assert.strictEqual(removed.status, 200);
+    assert.strictEqual(removed.body.photoUrl, null);
+  });
+
+  let valueId;
+  await check('company values: managed by staff, only published ones are public', async () => {
+    const v = await call('POST', '/admin/site/values', T, { title: `Value ${stamp}`, body: 'We keep every promise we make.' });
+    assert.strictEqual(v.status, 201, JSON.stringify(v.body));
+    valueId = v.body.id;
+    assert(!(await call('GET', '/api/v1/site-values')).body.some((x) => x.id === valueId));
+    assert.strictEqual((await call('PUT', `/admin/site/values/${valueId}`, T, { isPublished: true })).status, 200);
+    assert((await call('GET', '/api/v1/site-values')).body.some((x) => x.id === valueId && x.title === `Value ${stamp}`));
+    assert.strictEqual((await call('POST', '/admin/site/values', T, { title: 'Only a title' })).status, 400);
+    assert.strictEqual((await call('POST', '/admin/site/values', C, { title: 'x', body: 'y' })).status, 403);
+  });
+
+  await check('team members and values can be deleted', async () => {
+    assert.strictEqual((await call('DELETE', `/admin/site/team/${memberId}`, T)).status, 200);
+    assert.strictEqual((await call('DELETE', `/admin/site/team/${memberId}`, T)).status, 404);
+    assert.strictEqual((await call('DELETE', `/admin/site/values/${valueId}`, T)).status, 200);
+  });
+
   await check('items can be deleted', async () => {
     for (const id of created) assert.strictEqual((await call('DELETE', `/admin/site/testimonials/${id}`, T)).status, 200);
     assert.strictEqual((await call('DELETE', `/admin/site/stats/${statId}`, T)).status, 200);

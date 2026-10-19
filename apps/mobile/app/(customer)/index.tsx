@@ -42,7 +42,7 @@ export default function CustomerHomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
         title={`Welcome, ${user?.fullName || 'Client'}`}
-        subtitle="Mayfair & London Airport Concierge"
+        subtitle="London chauffeur journeys and airport transfers"
         showRoleBadge
       />
 

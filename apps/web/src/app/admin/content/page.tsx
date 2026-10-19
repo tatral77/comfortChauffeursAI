@@ -135,7 +135,7 @@ export default function AdminContentPage() {
                 </h2>
                 {savedSuccess && (
                   <div style={{ color: '#4ADE80', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }}>
-                    <CheckCircle2 size={16} /> Saved & Published
+                    <CheckCircle2 size={16} /> {status === 'published' ? 'Saved & published' : 'Saved as a draft (not on the website)'}
                   </div>
                 )}
               </div>
@@ -178,6 +178,11 @@ export default function AdminContentPage() {
                   onChange={(e) => setContent(e.target.value)}
                   style={{ width: '100%', padding: '12px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.88rem', lineHeight: 1.6, fontFamily: 'monospace' }}
                 />
+                <p style={{ fontSize: '0.78rem', color: '#9CA3AF', marginTop: '8px', lineHeight: 1.6 }}>
+                  Formatting: <code>## Heading</code>, <code>### Sub-heading</code>, <code>- list item</code>, <code>**bold**</code>,{' '}
+                  <code>[link text](https://example.com)</code>. Leave a blank line between paragraphs. No HTML is needed or allowed.
+                  {selectedPage.slug === 'terms' && ' The Terms page on the website shows this text once the page is Published; until then it shows the built-in baseline terms.'}
+                </p>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

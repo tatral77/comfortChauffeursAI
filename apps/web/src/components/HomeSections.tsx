@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { UserCheck, Car, Clock, Wrench, ClipboardList, BadgePoundSterling, Plane, Headset, ArrowRight } from 'lucide-react';
 import { SiteStat, Testimonial, Vehicle } from '@comfort-chauffeurs/contracts';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { money } from '../lib/siteConfig';
 
 /**
@@ -49,7 +50,7 @@ const WHY = [
   {
     icon: Headset,
     title: 'A team you can speak to',
-    text: 'Available Monday to Sunday for advance bookings. For several vehicles or a detailed itinerary, contact us directly.'
+    text: `${BUSINESS_INFO.operatingHours} For several vehicles or a detailed itinerary, contact us directly.`
   }
 ];
 
@@ -153,7 +154,7 @@ export const FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'When can I book?',
-    a: 'We are available Monday to Sunday for advance bookings. Call +44 20 3617 1118 or email info@comfortchauffeur.com.'
+    a: `${BUSINESS_INFO.operatingHours} Call ${BUSINESS_INFO.phone} or email ${BUSINESS_INFO.email}.`
   },
   {
     q: 'What are your cancellation and waiting-time terms?',

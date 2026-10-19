@@ -77,22 +77,7 @@ export default function RootLayout({
       postalCode: 'SW11 8BN',
       addressCountry: 'GB'
     },
-    openingHoursSpecification: [
-      {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday'
-        ],
-        opens: '00:00',
-        closes: '23:59'
-      }
-    ],
+    // Opening hours are intentionally not declared: the owner has not confirmed them for search engines.
     priceRange: '£££',
     areaServed: 'London and surrounding airports'
   };

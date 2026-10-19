@@ -22,3 +22,18 @@ export class SiteStatDto {
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
 }
+
+export class TeamMemberDto {
+  @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(120) roleTitle?: string | null;
+  @IsOptional() @IsString() @MaxLength(1000) bio?: string | null;
+  @IsOptional() @IsBoolean() isPublished?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
+}
+
+export class SiteValueDto {
+  @IsOptional() @IsString() @MaxLength(80) title?: string;
+  @IsOptional() @IsString() @MaxLength(400) body?: string;
+  @IsOptional() @IsBoolean() isPublished?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
+}

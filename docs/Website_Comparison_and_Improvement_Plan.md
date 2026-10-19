@@ -109,7 +109,7 @@ Effort is in working days for one developer, rough.
 - Fleet filters (category, seats, bags, fuel/auto).
 - Vehicle structured data and per-vehicle SEO fields (already in the admin).
 
-**Phase D: content pages (3-4 days; depends on owner content)**
+**Phase D: content pages (3-4 days; depends on owner content) — BUILT 19 Oct 2026; content still needed, see Owner_Content_Needed.md**
 - About: leadership/team, values, figures, accreditation.
 - Gallery: lightbox, captions, optional category pages.
 - Contact: map/directions, WhatsApp, single hours statement.

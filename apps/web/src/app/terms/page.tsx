@@ -2,6 +2,8 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { RichText } from '../../components/RichText';
+import { getPublishedCmsPage } from '../../lib/api';
 
 export const metadata: Metadata = {
   title: 'Terms and Conditions — Comfort Chauffeurs London',
@@ -9,7 +11,36 @@ export const metadata: Metadata = {
     'Website and service terms and conditions for Comfort Chauffeurs London. Please read carefully before booking.'
 };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  // When the owner has published their own terms in Admin > CMS Content, show those instead of the built-in baseline.
+  const cms = await getPublishedCmsPage('terms');
+  if (cms) {
+    return (
+      <>
+        <section style={{ padding: '60px 0 40px 0', backgroundColor: '#0E1215', borderBottom: '1px solid #1E262E', textAlign: 'center' }}>
+          <div className="container">
+            <span className="badge-gold" style={{ marginBottom: '12px' }}>Legal Reference</span>
+            <h1 style={{ marginBottom: '12px' }}>{cms.title}</h1>
+            <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1rem' }}>
+              Last updated {new Date(cms.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </p>
+          </div>
+        </section>
+        <section className="section tone-white">
+          <div className="container" style={{ maxWidth: '840px' }}>
+            <div style={{ backgroundColor: 'var(--t-card-bg)', border: '1px solid var(--t-card-line)', padding: 'clamp(24px, 5vw, 48px)', lineHeight: 1.8, color: 'var(--t-text)' }}>
+              <RichText text={cms.content} />
+              <p style={{ marginTop: '32px', fontSize: '0.88rem', color: 'var(--t-muted)' }}>
+                Questions about these terms? Call {BUSINESS_INFO.phone} or email{' '}
+                <a href={BUSINESS_INFO.emailMailto} className="link-accent">{BUSINESS_INFO.email}</a>.
+              </p>
+            </div>
+          </div>
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
       <section

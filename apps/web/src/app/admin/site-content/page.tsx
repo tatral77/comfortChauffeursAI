@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { AdminSiteStat, AdminTestimonial } from '@comfort-chauffeurs/contracts';
 import { Area, Check, Grid, Notice, Section, Select, Text, buttonGhost, buttonGold } from '@/components/admin/fleetForm';
+import { TeamTab, ValuesTab } from '@/components/admin/SiteContentTabs';
 import {
   SOURCE_LABELS,
   createStat,
@@ -30,7 +31,7 @@ const badge = (on: boolean): React.CSSProperties => ({
 });
 
 export default function SiteContentPage() {
-  const [tab, setTab] = useState<'reviews' | 'figures'>('reviews');
+  const [tab, setTab] = useState<'reviews' | 'figures' | 'team' | 'values'>('reviews');
   const [reviews, setReviews] = useState<AdminTestimonial[]>([]);
   const [stats, setStats] = useState<AdminSiteStat[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,13 +160,13 @@ export default function SiteContentPage() {
 
   return (
     <div style={{ maxWidth: '1000px' }}>
-      <h1 style={{ fontFamily: 'Taviraj, serif', fontSize: '2rem', color: '#F3F4F6', margin: 0 }}>Reviews &amp; Figures</h1>
+      <h1 style={{ fontFamily: 'Taviraj, serif', fontSize: '2rem', color: '#F3F4F6', margin: 0 }}>Site Content</h1>
       <p style={{ color: '#9CA3AF', margin: '4px 0 20px' }}>
-        What the home page shows under &ldquo;What our customers say&rdquo; and in the gold figures band. Nothing appears on the website until you publish it.
+        Reviews and figures on the home page, and the team and values on the About page. Nothing appears on the website until you publish it. Terms and Conditions are edited under CMS Content.
       </p>
 
       <div style={{ display: 'flex', gap: '8px', background: '#12171B', padding: '4px', border: '1px solid #28313E', width: 'fit-content', marginBottom: '20px' }}>
-        {([['reviews', `Reviews (${publishedReviews} of ${reviews.length} published)`], ['figures', `Figures (${publishedStats} of ${stats.length} published)`]] as const).map(([k, label]) => (
+        {([['reviews', `Reviews (${publishedReviews} of ${reviews.length} published)`], ['figures', `Figures (${publishedStats} of ${stats.length} published)`], ['team', 'Team'], ['values', 'Values']] as const).map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -178,6 +179,9 @@ export default function SiteContentPage() {
       </div>
 
       {msg && <Notice type={msg.type}>{msg.text}</Notice>}
+
+      {tab === 'team' && <TeamTab />}
+      {tab === 'values' && <ValuesTab />}
 
       {tab === 'reviews' && (
         <>

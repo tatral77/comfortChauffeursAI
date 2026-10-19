@@ -38,3 +38,18 @@ export const SOURCE_LABELS: Record<string, string> = {
   previous_website: 'Previous website',
   other: 'Other'
 };
+
+import type { AdminSiteValue, AdminTeamMember } from '@comfort-chauffeurs/contracts';
+
+export const listTeam = () => request<AdminTeamMember[]>('/team');
+export const createMember = (data: Record<string, unknown>) => request<AdminTeamMember>('/team', json('POST', data));
+export const updateMember = (id: string, data: Record<string, unknown>) => request<AdminTeamMember>(`/team/${id}`, json('PUT', data));
+export const deleteMember = (id: string) => request<{ deleted: boolean }>(`/team/${id}`, json('DELETE'));
+export const uploadMemberPhoto = (id: string, file: File) =>
+  request<AdminTeamMember>(`/team/${id}/photo`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+export const removeMemberPhoto = (id: string) => request<AdminTeamMember>(`/team/${id}/photo`, json('DELETE'));
+
+export const listValues = () => request<AdminSiteValue[]>('/values');
+export const createValue = (data: Record<string, unknown>) => request<AdminSiteValue>('/values', json('POST', data));
+export const updateValue = (id: string, data: Record<string, unknown>) => request<AdminSiteValue>(`/values/${id}`, json('PUT', data));
+export const deleteValue = (id: string) => request<{ deleted: boolean }>(`/values/${id}`, json('DELETE'));

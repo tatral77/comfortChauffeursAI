@@ -91,7 +91,7 @@ export default function CustomerAccountScreen() {
             <View style={styles.menuLeft}>
               <Text style={styles.menuIcon}>📞</Text>
               <View>
-                <Text style={styles.menuLabel}>24/7 Mayfair Concierge</Text>
+                <Text style={styles.menuLabel}>Contact Our Team</Text>
                 <Text style={styles.menuDesc}>Direct operations hotline and email support</Text>
               </View>
             </View>
@@ -113,7 +113,7 @@ export default function CustomerAccountScreen() {
 
         <View style={styles.metaSection}>
           <Text style={styles.metaText}>Comfort Chauffeurs Mobile • SDK 57</Text>
-          <Text style={styles.metaSub}>Mayfair, London • Version 2.0.0 (Mobile Phase M2)</Text>
+          <Text style={styles.metaSub}>London • Version 2.0.0 (Mobile Phase M2)</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
