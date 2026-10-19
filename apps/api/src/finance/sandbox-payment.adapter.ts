@@ -82,6 +82,9 @@ export class SandboxPaymentAdapter {
 
   executeRefund(transactionReference: string, amountPence: number, reason: string): RefundResult {
     const externalRefundId = `re_test_${crypto.randomBytes(12).toString('hex')}`;
+    // The sandbox can pretend the provider declined or is still working, so those paths can be tested.
+    if (/\[sandbox:fail\]/.test(reason || '')) return { externalRefundId, status: 'failed' };
+    if (/\[sandbox:pending\]/.test(reason || '')) return { externalRefundId, status: 'pending' };
     return {
       externalRefundId,
       status: 'succeeded'

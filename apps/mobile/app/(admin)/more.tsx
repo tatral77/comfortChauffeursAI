@@ -13,6 +13,7 @@ const AREAS: Array<{ feature: StaffFeature; route: string; title: string; sub: s
   { feature: 'customers', route: '/(admin)/customers', title: 'Customers', sub: 'Accounts and contact details', glyph: '👥' },
   { feature: 'partners', route: '/(admin)/partners', title: 'Partners & Compliance', sub: 'Applications and document review', glyph: '🛡' },
   { feature: 'finance', route: '/(admin)/finance', title: 'Finance', sub: 'Summary and supplier payables', glyph: '£' },
+  { feature: 'refunds', route: '/(admin)/refunds', title: 'Refunds', sub: 'Create, approve and track refunds', glyph: '↩' },
   { feature: 'reviews', route: '/(admin)/reviews', title: 'Website reviews', sub: 'Publish or hide customer reviews', glyph: '★' },
   { feature: 'audit', route: '/(admin)/audit', title: 'Audit log', sub: 'Who did what, and when', glyph: '☰' }
 ];

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import CustomerPayments from '@/components/CustomerPayments';
 import ReviewPanel from '@/components/ReviewPanel';
 import { CustomerWaitingPanel } from '@/components/WaitingPanels';
 import Link from 'next/link';
@@ -671,6 +672,7 @@ export default function BookingDetailPage() {
         </div>
       )}
       {reference && <CustomerWaitingPanel reference={reference} />}
+      {reference && <CustomerPayments reference={reference} />}
       {reference && <ReviewPanel reference={reference} />}
     </div>
   );

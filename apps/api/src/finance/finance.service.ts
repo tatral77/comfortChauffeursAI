@@ -5,7 +5,9 @@ import {
   ForbiddenException,
   ConflictException
 } from '@nestjs/common';
-import { percentOfPence, percentToBasisPoints } from '../common/money';
+import { percentOfPence, percentToBasisPoints, allocatePence } from '../common/money';
+import { PaymentLinksService } from './payment-links.service';
+import { RefundsService } from './refunds.service';
 import { DatabaseService } from '../database/database.service';
 import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
 import {
@@ -23,7 +25,9 @@ import {
 export class FinanceService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly paymentAdapter: SandboxPaymentAdapter
+    private readonly paymentAdapter: SandboxPaymentAdapter,
+    private readonly links: PaymentLinksService,
+    private readonly refundsV2: RefundsService
   ) {}
 
   // 1. PRICING RULES & SERVER-SIDE CALCULATION
@@ -144,7 +148,7 @@ export class FinanceService {
         [booking.id]
       );
       if (qvRes.rows.length > 0) {
-        totalGrossPence = Number(qvRes.rows[0].total_amount_pence);
+        totalGrossPence = Number(qvRes.rows[0].total_pence ?? qvRes.rows[0].total_amount_pence);
         revisionId = qvRes.rows[0].id;
       }
     }
@@ -243,7 +247,9 @@ export class FinanceService {
     if (!isValidSig) {
       throw new BadRequestException('Invalid webhook signature');
     }
-    return this.processPaymentEvent(payload);
+    const result = await this.processPaymentEvent(payload);
+    await this.links.afterEvent(payload).catch(() => undefined);
+    return result;
   }
 
   /**
@@ -269,7 +275,7 @@ export class FinanceService {
     if (!isStaff && row.customer_user_id !== user?.id) {
       throw new ForbiddenException('Access denied to this payment.');
     }
-    return this.processPaymentEvent({
+    const event = {
       id: `evt_sandbox_${externalReference}`,
       type: 'payment_intent.succeeded',
       data: {
@@ -280,10 +286,13 @@ export class FinanceService {
           status: 'succeeded'
         }
       }
-    });
+    };
+    const result = await this.processPaymentEvent(event);
+    await this.links.afterEvent(event).catch(() => undefined);
+    return result;
   }
 
-  private async processPaymentEvent(payload: any) {
+  async processPaymentEvent(payload: any) {
     const eventId = payload.id || `evt_sim_${Date.now()}`;
     const eventType = payload.type || 'payment_intent.succeeded';
 
@@ -305,6 +314,26 @@ export class FinanceService {
       );
     }
 
+    // Refunds that finish later at the provider
+    if (eventType === 'refund.updated' || eventType === 'charge.refund.updated') {
+      const r = await this.refundsV2.handleProviderRefundEvent(payload);
+      await this.db.query(`UPDATE payment_webhook_events SET processed = true, processed_at = NOW() WHERE event_id = $1;`, [eventId]);
+      return { received: true, status: r.handled ? 'processed' : 'ignored' };
+    }
+
+    // Failed or cancelled payments. A late "failed" never undoes a payment that already succeeded.
+    if (eventType === 'payment_intent.payment_failed' || eventType === 'payment_intent.canceled') {
+      const obj = payload.data?.object || {};
+      const failedStatus = eventType === 'payment_intent.canceled' ? 'cancelled' : 'failed';
+      const upd = await this.db.query(
+        `UPDATE payment_attempts SET status = $2, failure_reason = $3, last_event_at = NOW(), updated_at = NOW()
+         WHERE external_reference = $1 AND status NOT IN ('succeeded', 'requires_reconciliation') RETURNING id;`,
+        [obj.id, failedStatus, obj.last_payment_error?.message || obj.cancellation_reason || (failedStatus === 'failed' ? 'The payment did not go through.' : 'The payment was cancelled.')]
+      );
+      await this.db.query(`UPDATE payment_webhook_events SET processed = true, processed_at = NOW() WHERE event_id = $1;`, [eventId]);
+      return { received: true, status: upd.rows.length ? 'processed' : 'ignored' };
+    }
+
     // 3. Process payment_intent.succeeded
     if (eventType === 'payment_intent.succeeded') {
       const intentObj = payload.data?.object || payload;
@@ -323,6 +352,9 @@ export class FinanceService {
         }
 
         const attempt = attRes.rows[0];
+        // Out-of-order protection: a duplicate or older success for an attempt that is already settled changes nothing.
+        if (attempt.status === 'succeeded') return;
+        const linkRow = (await client.query(`SELECT id, status FROM payment_links WHERE attempt_id = $1`, [attempt.id])).rows[0];
 
         // Fetch parent booking FOR UPDATE
         const bkRes = await client.query(
@@ -355,9 +387,10 @@ export class FinanceService {
         const txnRes = await client.query(
           `INSERT INTO payment_transactions (
              attempt_id, booking_id, transaction_reference, amount_pence, currency,
-             status, card_brand, card_last4, captured_at, raw_response
+             status, card_brand, card_last4, captured_at, raw_response, method, provider, receipt_number, link_id, needs_review
            )
-           VALUES ($1, $2, $3, $4, $5, 'succeeded', 'visa', '4242', NOW(), $6)
+           VALUES ($1, $2, $3, $4, $5, 'succeeded', 'visa', '4242', NOW(), $6, 'card', 'sandbox',
+                   'RCT-' || to_char(NOW(), 'YYYY') || '-' || nextval('receipt_number_seq'), $7, $8)
            ON CONFLICT (transaction_reference) DO UPDATE SET status = 'succeeded'
            RETURNING *;`,
           [
@@ -366,7 +399,9 @@ export class FinanceService {
             txnRef,
             attempt.amount_pence,
             attempt.currency,
-            JSON.stringify(payload)
+            JSON.stringify(payload),
+            linkRow?.id || null,
+            linkRow && ['expired', 'cancelled'].includes(linkRow.status) ? `Money arrived on a payment link that was already ${linkRow.status}. Check with the customer.` : null
           ]
         );
         const transaction = txnRes.rows[0];
@@ -377,26 +412,24 @@ export class FinanceService {
           [booking.id]
         );
         const activeJobs = jobsRes.rows;
-        const jobAllocation = activeJobs.length > 0 ? Math.round(attempt.amount_pence / activeJobs.length) : attempt.amount_pence;
+        // Whole pence, shared so the parts always add up to the payment.
+        const shares = activeJobs.length > 0 ? allocatePence(Number(attempt.amount_pence), activeJobs.map(() => 1)) : [];
 
-        for (const job of activeJobs) {
+        for (let i = 0; i < activeJobs.length; i++) {
           await client.query(
             `INSERT INTO payment_allocations (transaction_id, booking_id, job_id, allocated_amount_pence, allocation_type)
              VALUES ($1, $2, $3, $4, $5);`,
-            [transaction.id, booking.id, job.id, jobAllocation, attempt.payment_type]
+            [transaction.id, booking.id, activeJobs[i].id, shares[i], attempt.payment_type]
           );
         }
 
         // Update booking totals and status
         const newTotalPaid = Number(booking.total_paid_pence || 0) + attempt.amount_pence;
 
-        // Fetch expected total gross
-        const revRes = await client.query(
-          `SELECT total_gross_pence FROM itinerary_revisions WHERE booking_id = $1 AND status = 'accepted' ORDER BY revision_number DESC LIMIT 1;`,
-          [booking.id]
-        );
-        const expectedTotal = revRes.rows.length > 0 ? Number(revRes.rows[0].total_gross_pence) : newTotalPaid;
-        const newBalanceDue = Math.max(0, expectedTotal - newTotalPaid);
+        // The agreed fare (accepted revision, accepted quote or invoice) decides whether this payment settles the booking.
+        const owed = await this.links.outstanding(client, booking.id);
+        const expectedTotal = owed.farePence != null ? owed.farePence : newTotalPaid;
+        const newBalanceDue = Math.max(0, expectedTotal - newTotalPaid - (owed.farePence != null ? owed.heldBySupplierPence : 0));
         const paymentStatus = newBalanceDue === 0 ? 'paid' : 'part_paid';
 
         // Auto-transition to confirmed if quoted/under_review
@@ -633,6 +666,9 @@ export class FinanceService {
       const isStaff = roles.some((r) => ['admin', 'finance'].includes(r));
       if (!isStaff && tx.customer_user_id !== user.id) {
         throw new ForbiddenException('Access denied to refund this transaction.');
+      }
+      if (tx.method && tx.method !== 'card') {
+        throw new BadRequestException('Only card payments can be refunded this way. Use the refund workflow, which handles cash and money held by a supplier.');
       }
 
       const refundableBalance = await this.getRefundableBalance(client, tx);

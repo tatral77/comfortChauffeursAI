@@ -256,11 +256,11 @@ export class SupplierAccountsService {
     });
   }
 
-  async completeSettlement(id: string, actorId: string, dto: { method?: string; external_reference?: string }) {
+  async completeSettlement(id: string, actorId: string | null, dto: { method?: string; external_reference?: string }) {
     return this.db.transaction((client) => this.completeInTx(client, id, actorId, dto));
   }
 
-  private async completeInTx(client: Db, id: string, actorId: string, dto: { method?: string; external_reference?: string }) {
+  private async completeInTx(client: Db, id: string, actorId: string | null, dto: { method?: string; external_reference?: string }) {
     const s = (await client.query(`SELECT * FROM supplier_settlements WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!s) throw new NotFoundException('Settlement not found.');
     if (s.status === 'completed') return { ...this.settlementView(s), duplicate: true };

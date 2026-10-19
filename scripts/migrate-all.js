@@ -35,7 +35,8 @@ const path = require('path');
       ['20261101000001_supplier_quotations', 'booking_jobs', 'agreed_supplier_price_pence'],
       ['20261102000001_ride_execution', 'waiting_sessions', 'duration_seconds'],
       ['20261103000001_ride_reviews', 'customer_reviews', 'withdrawn_by_customer'],
-      ['20261104000001_supplier_ledger', 'providers', 'offset_permitted']
+      ['20261104000001_supplier_ledger', 'providers', 'offset_permitted'],
+      ['20261105000001_payments_refunds', 'payment_transactions', 'receipt_number']
     ];
     console.log(`Target database host: ${new URL(process.env.DATABASE_URL).host}`);
     let pending = 0;

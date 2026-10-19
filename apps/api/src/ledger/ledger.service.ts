@@ -36,7 +36,8 @@ export interface EntryInput {
   type: string;
   description: string;
   key: string;
-  providerId: string;
+  /** The supplier the entry belongs to. Left out for company-only entries such as a card refund. */
+  providerId?: string | null;
   bookingId?: string | null;
   jobId?: string | null;
   sourceType?: string | null;
@@ -74,7 +75,7 @@ export class LedgerService {
     const ins = await client.query(
       `INSERT INTO journal_entries (entry_type, description, booking_id, job_id, provider_id, source_type, source_id, idempotency_key, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
-      [e.type, e.description, e.bookingId ?? null, e.jobId ?? null, e.providerId, e.sourceType ?? null, e.sourceId ?? null, e.key, e.createdBy ?? null]
+      [e.type, e.description, e.bookingId ?? null, e.jobId ?? null, e.providerId ?? null, e.sourceType ?? null, e.sourceId ?? null, e.key, e.createdBy ?? null]
     );
     if (ins.rows.length === 0) {
       const existing = await client.query(`SELECT id FROM journal_entries WHERE idempotency_key = $1`, [e.key]);

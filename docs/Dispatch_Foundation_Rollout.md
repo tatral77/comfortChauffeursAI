@@ -31,6 +31,8 @@ Existing `offers` keep working and will be treated as fixed-rate opportunities i
 | See and accept published opportunities (redacted) | no | no | no | no | no | own supplier account | own supplier account | no |
 | Verify collections, post settlements/adjustments, place holds | yes | no | no | yes | no | no | no | no |
 | Opening balance, offset terms, account rules | yes | no | no | no | no | no | no | no |
+| Create refunds (web and mobile) | yes (direct) | yes, as a request (a second person approves) | no | yes (direct up to the limit) | no | no | no | no |
+| Record cash, reconcile, create payment links | yes | links only | links only | yes | no | no | no | no |
 | Override a schedule conflict (audited, reason required) | yes | no | no | no | no | no | no | no |
 | Change own availability / decline an assignment | no | no | no | no | yes | yes | no | no |
 | Rate a completed ride | no | no | no | no | no | no | no | own rides |

@@ -314,6 +314,12 @@ export class EmailOutboxService implements OnModuleInit {
     } else if (rawType.includes('verification')) {
       title = 'Verify Your Email';
       badge = 'Account security';
+    } else if (rawType.includes('payment_link')) {
+      title = 'Your Secure Payment Link';
+      badge = 'Payment';
+    } else if (rawType.includes('refund')) {
+      title = 'Refund Update';
+      badge = 'Refund';
     } else if (rawType.includes('payment')) {
       title = 'Payment Receipt';
       badge = 'Receipt';
@@ -364,6 +370,7 @@ export class EmailOutboxService implements OnModuleInit {
     let cta: { label: string; url: string } | undefined;
     if (rawType.includes('password_reset') && firstUrl) cta = { label: 'Reset password', url: firstUrl };
     else if (rawType.includes('verification') && firstUrl) cta = { label: 'Verify email', url: firstUrl };
+    else if (rawType.includes('payment_link') && firstUrl) cta = { label: 'Pay securely', url: firstUrl };
     else if (clientFacing && !token) cta = { label: 'Contact us', url: BUSINESS_INFO.emailMailto };
 
     if (clientFacing && !token) {

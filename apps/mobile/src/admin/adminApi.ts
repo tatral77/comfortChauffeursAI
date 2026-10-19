@@ -98,6 +98,15 @@ export const adminApi = {
   reviewPayable: (id: string, action: 'approve' | 'hold', holdReason?: string) =>
     api.request<any>(`/admin/finance/payables/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ action, holdReason }) }),
 
+  // refunds
+  refunds: () => listReq('/admin/refunds'),
+  refundSources: (bookingId: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/payments`),
+  createRefund: (data: Record<string, unknown>) => api.request<any>('/admin/refunds', { method: 'POST', body: j(data) }),
+  approveRefund: (id: string) => api.request<any>(`/admin/refunds/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
+  rejectRefund: (id: string, reason: string) => api.request<any>(`/admin/refunds/${encodeURIComponent(id)}/reject`, { method: 'POST', body: j({ reason }) }),
+  confirmRefundReturn: (id: string, evidence_reference: string) =>
+    api.request<any>(`/admin/refunds/${encodeURIComponent(id)}/confirm-return`, { method: 'POST', body: j({ evidence_reference }) }),
+
   // website content
   testimonials: () => listReq('/admin/site/testimonials'),
   updateTestimonial: (id: string, data: Record<string, unknown>) =>
@@ -109,7 +118,7 @@ export const adminApi = {
 };
 
 export type StaffFeature =
-  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'reviews' | 'audit';
+  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'reviews' | 'audit';
 
 /** Which roles may open each area (mirrors the API's own role rules). */
 const ACCESS: Record<StaffFeature, string[]> = {
@@ -120,6 +129,7 @@ const ACCESS: Record<StaffFeature, string[]> = {
   customers: ['admin', 'operations', 'customer_support'],
   partners: ['admin', 'operations'],
   finance: ['admin', 'finance'],
+  refunds: ['admin', 'finance', 'operations'],
   reviews: ['admin', 'operations', 'content_editor'],
   audit: ['admin']
 };
