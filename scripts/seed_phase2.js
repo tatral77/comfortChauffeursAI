@@ -66,7 +66,7 @@ async function seedPhase2() {
   });
 
   await client.connect();
-  console.log('Connected to Supabase for Phase 2 Seeding...');
+  console.log('Connected to PostgreSQL for Phase 2 seeding...');
 
   try {
     for (const u of TEST_USERS) {

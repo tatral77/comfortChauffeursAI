@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { PasswordField } from '../../src/components/PasswordField';
 import { ErrorState } from '../../src/components/ErrorState';
 import { useAuth } from '../../src/auth/AuthContext';
 
@@ -124,15 +125,12 @@ export default function RegisterScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>PASSWORD (MIN 10 CHARACTERS)</Text>
-              <TextInput
+              <PasswordField
                 value={password}
                 onChangeText={setPassword}
                 placeholder="••••••••••••"
-                placeholderTextColor={colors.charcoalMuted}
-                secureTextEntry
                 autoComplete="new-password"
                 textContentType="newPassword"
-                style={styles.input}
               />
             </View>
 

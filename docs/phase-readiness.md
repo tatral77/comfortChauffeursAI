@@ -30,8 +30,8 @@
   - `POST /api/v1/contact-enquiries` (with Idempotency-Key support)
 - **Email Delivery:** Transactional outbox pattern (`email_outbox` table) with background polling worker, exponential backoff retry, and test mode sink.
 
-### 1.3 Database (`supabase/migrations`)
-- **Tables Deployed on Supabase PostgreSQL:**
+### 1.3 Database (`db/migrations`)
+- **Tables in PostgreSQL:**
   - `vehicles` (4 verified Mercedes models seeded)
   - `bookings` (Stores guest booking requests)
   - `booking_jobs` (Child table enforcing 1 job per Phase 1 booking)
@@ -44,7 +44,7 @@
 
 ## 2. Phase 2 Verification & Acceptance Gate Status
 
-- **Database Migrations:** `20261015000001_phase2_schema.sql` applied cleanly to Supabase PostgreSQL.
+- **Database Migrations:** `20261015000001_phase2_schema.sql` applied cleanly to PostgreSQL.
 - **Contracts:** `@comfort-chauffeurs/contracts` compiled with full Auth, Quotes, Requests, Claims, Messages, and CMS types.
 - **Backend API:** All modules (`auth`, `claims`, `quotes`, `requests`, `messages`, `admin`, `cms`, `bookings`) compiled, tested, and running.
 - **Frontend Portal:** App Router portals deployed at `/auth/login`, `/auth/register`, `/customer/*`, and `/admin/*`.
@@ -56,7 +56,7 @@
 
 ## 3. Phase 3 Verification & Acceptance Gate Status
 
-- **Database Migrations:** `20261016000001_phase3_schema.sql` applied cleanly to Supabase PostgreSQL:
+- **Database Migrations:** `20261016000001_phase3_schema.sql` applied cleanly to PostgreSQL:
   - Tables: `physical_vehicles`, `chauffeurs`, `shifts`, `leave_requests`, `resource_blocks`, `resource_reservations`, `assignments`, `assignment_history`, `vehicle_checks`, `defect_reports`, `service_events`, `incidents`, `approved_expenses`, `operational_tasks`.
   - Extended: `booking_jobs` with `service_status`, `assigned_chauffeur_id`, `assigned_vehicle_id`, and `assigned_status`.
 - **Contracts:** `@comfort-chauffeurs/contracts` updated with Phase 3 resource, dispatch, and chauffeur types.
@@ -90,7 +90,7 @@
 
 ## 4. Phase 4 Verification & Acceptance Gate Status (External Chauffeuring Company Portal, Partner Compliance & Supplier Settlements)
 
-- **Database Migrations:** `20261017000001_phase4_schema.sql` applied cleanly to Supabase PostgreSQL:
+- **Database Migrations:** `20261017000001_phase4_schema.sql` applied cleanly to PostgreSQL:
   - Tables: `providers`, `provider_memberships`, `partner_applications`, `application_reviews`, `compliance_documents`, `document_reviews`, `provider_coverage`, `offers`, `offer_events`, `supplier_agreement_versions`, `provider_resource_links`, `supplier_invoices`, `invoice_lines`, `completion_reviews`, `payable_allocations`, `disputes`, `settlement_batches`.
   - Extended: `booking_jobs` with `assigned_provider_id`, `provider_commitment_status`, `accepted_offer_id`.
   - Extended: `assignments` with `provider_id`, `substitution_reason`, `substitution_approved_by`.
@@ -135,7 +135,7 @@
 
 ## 5. Phase 5 Verification & Acceptance Gate Status (Comprehensive Multi-Vehicle Bookings, Events, Tours, Continuity Groups, Journey Legs & Partial Cancellations)
 
-- **Database Migrations:** `20261018000001_phase5_schema.sql` applied cleanly to Supabase PostgreSQL:
+- **Database Migrations:** `20261018000001_phase5_schema.sql` applied cleanly to PostgreSQL:
   - Tables: `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`.
   - Extended: `bookings` with `booking_type`, `itinerary_version`, `event_status`.
   - Extended: `booking_jobs` with `job_type`, `continuity_group_id`, `job_sequence`, `day_number`, `is_cancelled`, `cancellation_reason`, `lead_passenger_name`, `lead_passenger_phone`, `special_equipment`, `standby_duration_hours`.
@@ -172,7 +172,7 @@
 
 ## 6. Phase 6 Verification & Acceptance Gate Status (Finance, Customer Payments, Invoicing, Refunds & Settlements)
 
-- **Database Migrations:** `20261019000001_phase6_schema.sql` applied cleanly to Supabase PostgreSQL:
+- **Database Migrations:** `20261019000001_phase6_schema.sql` applied cleanly to PostgreSQL:
   - Tables: `pricing_rule_versions`, `payment_attempts`, `payment_transactions`, `payment_allocations`, `payment_webhook_events`, `customer_invoices`, `customer_invoice_lines`, `credit_notes`, `financial_adjustments`, `refund_requests`, `refunds`, `settlement_items`, `payout_attempts`, `reconciliation_runs`, `flight_observations`.
   - Added payment tracking columns to `bookings`: `payment_status`, `total_paid_pence`, `total_refunded_pence`, `balance_due_pence`.
   - Added batch columns to `settlement_batches`: `payment_method`, `external_batch_id`.

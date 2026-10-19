@@ -31,7 +31,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
    * TLS to PostgreSQL.
    *  - DATABASE_SSL=false           : no TLS (local development only)
    *  - DATABASE_SSL_CA=<path|PEM>   : full certificate verification against that CA (recommended;
-   *                                   download the CA from Supabase > Database > SSL configuration)
+   *                                   the CA certificate of your PostgreSQL server)
    *  - otherwise                    : encrypted but UNVERIFIED (vulnerable to man-in-the-middle)
    */
   private static buildSsl(): false | { rejectUnauthorized: boolean; ca?: string } {

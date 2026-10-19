@@ -20,3 +20,5 @@ docs/DBConnectionString.txt
 playwright-report/
 test-results/
 .DS_Store
+
+.next-*

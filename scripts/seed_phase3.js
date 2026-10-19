@@ -24,11 +24,11 @@ async function runPhase3MigrationAndSeed() {
 
   try {
     await client.connect();
-    console.log('Connected to Supabase PostgreSQL for Phase 3...');
+    console.log('Connected to PostgreSQL for Phase 3...');
 
     // 1. Run Phase 3 Schema Migration
     const schemaSql = fs.readFileSync(
-      path.join(__dirname, '../supabase/migrations/20261016000001_phase3_schema.sql'),
+      path.join(__dirname, '../db/migrations/20261016000001_phase3_schema.sql'),
       'utf8'
     );
     console.log('Applying Phase 3 schema migration...');

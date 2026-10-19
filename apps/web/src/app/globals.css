@@ -685,7 +685,8 @@ textarea:focus-visible {
     border-color: var(--color-gold);
     font-weight: 700;
   }
-  body {
+  /* Leave room for the bar only on pages that show it. */
+  body:has(.mobile-cta-bar) {
     padding-bottom: 72px;
   }
   .whatsapp-fab {

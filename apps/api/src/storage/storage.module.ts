@@ -3,23 +3,17 @@ import { Response } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../auth/public.decorator';
 import { STORAGE_ADAPTER, StorageAdapter } from './storage.adapter';
-import { SupabaseStorageAdapter } from './supabase-storage.adapter';
 import { LocalStorageAdapter } from './local-storage.adapter';
 import { ScannerService } from './scanner.service';
 import { Inject } from '@nestjs/common';
 
+/** Files (compliance documents, vehicle photos) are kept on the server's own disk, under LOCAL_STORAGE_DIR. */
 export function createStorageAdapter(): StorageAdapter {
-  const driver =
-    process.env.STORAGE_DRIVER ||
-    (process.env.NODE_ENV === 'production' || (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
-      ? 'supabase'
-      : 'local');
-  return driver === 'local' ? new LocalStorageAdapter() : new SupabaseStorageAdapter();
+  return new LocalStorageAdapter();
 }
 
 /**
- * Serves objects for the LOCAL driver only, through unguessable HMAC-signed, expiring links.
- * With the Supabase driver this route does not exist (404) because Supabase serves its own signed URLs.
+ * Serves stored objects through unguessable HMAC-signed, expiring links.
  */
 @Controller('api/v1/storage')
 export class StorageController {

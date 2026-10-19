@@ -1,6 +1,6 @@
 # Testing and CI
 
-All tests that write data must run against a **non-production** database. Never point `DATABASE_URL` at the live Supabase project.
+All tests that write data must run against a **non-production** database. Never point `DATABASE_URL` at a database holding real customer data.
 
 ## What exists
 

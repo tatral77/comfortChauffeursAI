@@ -1,7 +1,7 @@
-// Applies every supabase/migrations/*.sql in order, then seed.sql, to DATABASE_URL.
+// Applies every db/migrations/*.sql in order, then seed.sql, to DATABASE_URL.
 // Usage: DATABASE_URL=... [DATABASE_SSL=false] node scripts/migrate-all.js [--from=<migration prefix>] [--no-seed]
 //   --from=20261020000001   apply only migrations whose file name sorts at or after this prefix (upgrading an existing database)
-//   --no-seed               skip supabase/seed.sql
+//   --no-seed               skip db/seed.sql
 //   --env=apps/api/.env     read DATABASE_URL (and DATABASE_SSL) from this env file instead of the shell
 //   --check                 read-only: report which recent migrations are still pending, change nothing
 const { Client } = require('pg');
@@ -13,14 +13,7 @@ const path = require('path');
   if (envArg) require('dotenv').config({ path: path.resolve(envArg), override: true });
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
   const ssl = process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false };
-  // Schema changes need a session-mode connection: Supabase's transaction pooler (port 6543) can reject them.
-  let connectionString = process.env.DATABASE_URL;
-  const parsed = new URL(connectionString);
-  if (!process.argv.includes('--check') && parsed.port === '6543' && parsed.hostname.endsWith('pooler.supabase.com')) {
-    parsed.port = '5432';
-    connectionString = parsed.toString();
-    console.log('Using the session pooler (port 5432) for schema changes.');
-  }
+  const connectionString = process.env.DATABASE_URL;
   const client = new Client({ connectionString, ssl });
   await client.connect();
 
@@ -30,7 +23,8 @@ const path = require('path');
       ['20261020000001_security_hardening', 'email_outbox', 'locked_until'],
       ['20261021000001_document_storage', 'compliance_documents', 'storage_key'],
       ['20261022000001_idempotency_state', 'submission_idempotency', 'status'],
-      ['20261023000001_fleet_management', 'vehicle_images', 'is_primary']
+      ['20261023000001_fleet_management', 'vehicle_images', 'is_primary'],
+      ['20261024000001_user_notifications', 'user_notifications', 'is_read']
     ];
     console.log(`Target database host: ${new URL(process.env.DATABASE_URL).host}`);
     let pending = 0;
@@ -46,13 +40,13 @@ const path = require('path');
     await client.end();
     process.exit(pending ? 3 : 0);
   }
-  // Supabase-managed roles referenced by policies; create them on plain Postgres.
+  // Roles named in the row-level-security policies; create them on a plain PostgreSQL server.
   await client.query(`DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
   END $$;`).catch(() => {});
-  const dir = path.join(__dirname, '../supabase/migrations');
+  const dir = path.join(__dirname, '../db/migrations');
   const fromArg = (process.argv.find((a) => a.startsWith('--from=')) || '').slice('--from='.length);
   const skipSeed = process.argv.includes('--no-seed');
   const host = new URL(process.env.DATABASE_URL).host;
@@ -64,7 +58,7 @@ const path = require('path');
   }
   if (!skipSeed) {
     process.stdout.write('Applying seed.sql ... ');
-    await client.query(fs.readFileSync(path.join(__dirname, '../supabase/seed.sql'), 'utf8'));
+    await client.query(fs.readFileSync(path.join(__dirname, '../db/seed.sql'), 'utf8'));
     console.log('ok');
   }
   await client.end();

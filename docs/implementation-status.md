@@ -15,7 +15,7 @@ Rebuilt the Comfort Chauffeurs London chauffeuring operational public website, p
 | **Phase 1A** | Foundation, Design Tokens, Layout, Pages & Components | **Complete** | Design tokens, typography (Taviraj & Mulish), charcoal/gold identity, Header, Footer, Hero, VehicleCard, ServiceCard, FormField, LoadingState, ErrorSummary, 14 routes, legacy redirects. |
 | **Phase 1B** | Single-Vehicle Booking Form & Request Workflow | **Complete** | Guided 4-step wizard (`BookingWizard`), Europe/London TZ validation, passenger/luggage checks, single-vehicle constraint, non-guaranteed pending wording, unique reference. |
 | **Phase 1C** | Contact Form, Idempotency & Reliable Email Outbox | **Complete** | Multiline Unicode preservation, HTML entity escaping, honeypot protection, atomic transaction persistence, background outbox worker with exponential backoff. |
-| **Phase 1D** | Database Schema, Migrations, Seed & NestJS REST API | **Complete** | Supabase PostgreSQL schema migrated, RLS enabled, 4 verified Mercedes models seeded, NestJS versioned REST endpoints with strict DTO validation. |
+| **Phase 1D** | Database Schema, Migrations, Seed & NestJS REST API | **Complete** | PostgreSQL schema migrated, RLS enabled, 4 verified Mercedes models seeded, NestJS versioned REST endpoints with strict DTO validation. |
 | **Phase 1E** | Quality, Accessibility, SEO & Acceptance Tests | **Complete** | Production builds passed for `apps/web` and `apps/api`. 38 automated test assertions passed in `tests/acceptance.test.js`. JSON-LD structured data, sitemap, robots.txt, asset provenance recorded. |
 
 ---
@@ -27,7 +27,7 @@ Rebuilt the Comfort Chauffeurs London chauffeuring operational public website, p
 COMFORT CHAUFFEURS — PHASE 1 ACCEPTANCE TEST SUITE
 ===============================================================
 
-Connected to PostgreSQL Supabase database.
+Connected to PostgreSQL database.
 
 Test 1: Fleet selection and server-side vehicle validation
   [PASS] All 4 verified Mercedes vehicles active in database
@@ -71,7 +71,7 @@ Test 8: Outbox retry and outage resilience
   [PASS] Outbox record preserved with failed status during outage
   [PASS] Retry attempts tracked reliably
 
-Test 9: Supabase Row Level Security (RLS) enforcement
+Test 9: Row Level Security (RLS) enforcement
   [PASS] Found all 5 sensitive tables
   [PASS] RLS is ENABLED on table 'booking_jobs'
   [PASS] RLS is ENABLED on table 'bookings'
@@ -164,7 +164,7 @@ Test 9: Payable preparation with manual settlement batch and zero fake live payo
 
 | Deliverable | Status | Details |
 |---|---|---|
-| **Database Migrations** | **Complete** | `supabase/migrations/20261018000001_phase5_schema.sql` applied. Created `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`. Added `booking_type`, `itinerary_version`, `event_status` to `bookings`; added `job_type`, `continuity_group_id`, `job_sequence`, `day_number`, `is_cancelled`, `cancellation_reason`, `lead_passenger_name`, `lead_passenger_phone`, `special_equipment`, `standby_duration_hours` to `booking_jobs`. |
+| **Database Migrations** | **Complete** | `db/migrations/20261018000001_phase5_schema.sql` applied. Created `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`. Added `booking_type`, `itinerary_version`, `event_status` to `bookings`; added `job_type`, `continuity_group_id`, `job_sequence`, `day_number`, `is_cancelled`, `cancellation_reason`, `lead_passenger_name`, `lead_passenger_phone`, `special_equipment`, `standby_duration_hours` to `booking_jobs`. |
 | **Contracts** | **Complete** | `@comfort-chauffeurs/contracts` updated with comprehensive booking, event details, draft, revision, quote, and partial cancellation DTOs. |
 | **Backend API** | **Complete** | `ComprehensiveModule` (`comprehensive.controller.ts`, `comprehensive.service.ts`, `comprehensive.dto.ts`). Multi-vehicle independent job storage, per-leg capacity validation, standby intervals, continuity group enforcement, quote revisions with deterministic discount allocation, optimistic concurrency rejection (409 Conflict), and partial cancellations with status `partially_cancelled`. Dual route mapping (`/comprehensive-bookings` and `/api/v1/comprehensive-bookings`). |
 | **Frontend Web App** | **Complete** | Rebuilt cleanly across all 58 routes (`npm run build --workspace=apps/web`):<br>- `/book/comprehensive`: 4-step comprehensive booking wizard with drafts & duplication.<br>- `/customer/comprehensive/[reference]`: Multi-vehicle customer portal with revision acceptance, itinerary variations, and partial cancellations.<br>- `/admin/comprehensive/[id]`: Event coordinator operations console and multi-job quote builder. |
@@ -341,6 +341,6 @@ Owner input still needed before relying on this copy:
 - **Fleet vehicle editor (admin only)**: registration, make/model/year/colour, VIN, fuel, transmission, ULEZ, odometer, seats and luggage, status, ownership, amenities, **MOT** expiry, last test and certificate number, road tax expiry, **insurance** expiry/insurer/policy, PHV licence, **servicing** (last/next date and mileage), purchase and finance details, internal notes. Expiry fields warn when a date is past or within 30 days. A car links to a listing (several cars can share one).
 - Calendar dates are now returned as plain `YYYY-MM-DD` strings on these endpoints (the raw driver value shifted a day in time zones ahead of UTC).
 - Changes are recorded in the audit log. Delete is admin-only and blocked while a listing is in use; set it to hidden instead.
-- Database: migration `20261023000001_fleet_management.sql` (new `vehicle_images` table, new columns on `vehicles` and `physical_vehicles`; existing pictures become the primary image). Applied to the local test databases only. **Not yet applied to the live Supabase database.**
+- Database: migration `20261023000001_fleet_management.sql` (new `vehicle_images` table, new columns on `vehicles` and `physical_vehicles`; existing pictures become the primary image). Applied to the local PostgreSQL databases.
 - Test: `tests/fleet_admin.test.js` (listing CRUD with every field, upload validation, primary/reorder/delete, public API output, inactive hiding, vehicle compliance fields, permissions, a regression for seeded ids that are not RFC-4122 UUIDs).
 - Not done: the mobile app still uses its own bundled vehicle pictures; it does not read the gallery yet.

@@ -1,11 +1,17 @@
+'use client';
+
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 import { whatsappUrl } from '../lib/siteConfig';
 
+const STAFF_AREAS = ['/admin', '/chauffeur', '/external-chauffeur', '/partner-company'];
+
 /** Floating click-to-chat button. Renders nothing until the owner configures a WhatsApp number. */
 export const WhatsAppButton: React.FC = () => {
+  const pathname = usePathname() || '';
   const href = whatsappUrl();
-  if (!href) return null;
+  if (!href || STAFF_AREAS.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return null;
   return (
     <a
       href={href}

@@ -5,17 +5,14 @@ import { StorageAdapter } from './storage.adapter';
 import { getJwtSecret } from '../auth/jwt.util';
 
 /**
- * Development / test driver that stores objects on local disk and issues HMAC-signed, expiring
- * URLs served by StorageController. Refuses to start in production.
+ * Stores objects on the server's local disk and issues HMAC-signed, expiring URLs served by
+ * StorageController. The directory is LOCAL_STORAGE_DIR (default .storage-local), and should be backed up.
  */
 export class LocalStorageAdapter implements StorageAdapter {
   readonly name = 'local' as const;
   private readonly root: string;
 
   constructor() {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('The local storage driver must not be used in production. Set STORAGE_DRIVER=supabase.');
-    }
     this.root = path.resolve(process.env.LOCAL_STORAGE_DIR || '.storage-local');
   }
 

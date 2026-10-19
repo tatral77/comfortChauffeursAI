@@ -33,17 +33,17 @@ Deployment notes: set `API_BASE_URL` (server-only) on the web app, `TRUST_PROXY=
 - Old stub (`POST /providers/documents` with a client-chosen `fileUrl`) removed. New flow: `POST /api/v1/providers/documents/uploads` (metadata only, strict allow-lists, server-generated storage key) then `PUT /api/v1/providers/documents/:id/content` (raw bytes, single use, 30-minute window, 10 MB cap).
 - Validation before anything is stored: declared type vs `Content-Type` header, declared size vs actual size, magic bytes (PDF/JPEG/PNG only; SVG/HTML/executables refused), SHA-256 recorded.
 - Scanning (`ScannerService`): built-in EICAR and PDF active-content checks always run; ClamAV (clamd INSTREAM) runs when `CLAMAV_HOST` is set. Infected or mismatching files are never persisted. In production a file is only "clean" if ClamAV scanned it; otherwise it is stored in quarantine and cannot be approved or downloaded by the provider until `POST /admin/providers/documents/:id/rescan` clears it.
-- Storage: private bucket (created with a MIME allow-list and size limit) via Supabase Storage REST using the server-only service key; `STORAGE_DRIVER=local` for dev/test (refuses to run in production).
+- Storage: files are kept on the server's own disk (`LOCAL_STORAGE_DIR`, default `.storage-local`, outside the web root) and are only reachable through short-lived signed links. Back this folder up.
 - Downloads: 60-second signed URLs issued only after an ownership check (provider membership, uploader, or staff), only for scanned-clean files (staff may fetch quarantined files for review), each issuance written to `audit_events`.
 - Review rules: approval requires `scan_status = clean` and `pending_review`; "flagged" no longer turns into "rejected"; legacy metadata-only rows are marked `legacy_unverified` and cannot be approved or downloaded.
 - Applicants can upload to their own open application; documents move to the provider when the application is approved. Chauffeur/vehicle documents must belong to the uploader's provider.
 - Web: pages use a real file picker through the cookie gateway. Test suite: `tests/document_uploads.test.js` (20 checks).
-- Env: `STORAGE_DRIVER` (supabase|local), `SUPABASE_DOCUMENTS_BUCKET` (default compliance-documents), `CLAMAV_HOST`, `CLAMAV_PORT` (3310), `SCAN_ALLOW_BUILTIN_ONLY` (not recommended in production), `LOCAL_STORAGE_DIR`.
-- NOT verified: the Supabase Storage adapter against a real project and the ClamAV client against a real clamd (only the local driver and built-in scanner were exercised). Test both in staging before relying on them.
+- Env: `CLAMAV_HOST`, `CLAMAV_PORT` (3310), `SCAN_ALLOW_BUILTIN_ONLY` (not recommended in production), `LOCAL_STORAGE_DIR`.
+- NOT verified: the ClamAV client against a real clamd (only the built-in scanner was exercised). Test it before relying on it.
 
 ## Done: remaining Sprint 1 items
 - **SEC-20 atomic idempotency**: the `Idempotency-Key` is claimed with an atomic INSERT *before* the work runs (`IdempotencyService.run`). 12 parallel duplicates create exactly one enquiry; changed payload or endpoint reuse is 409; failed operations release the key; stale claims (>2 min) and expired keys can be re-claimed. Test: `tests/idempotency_concurrency.test.js`.
-- **SEC-16 database TLS**: set `DATABASE_SSL_CA` (PEM or file path; Supabase > Database > SSL) for full certificate verification. Without it production logs a warning that the certificate is not verified.
+- **SEC-16 database TLS**: set `DATABASE_SSL_CA` (PEM or file path; your PostgreSQL server's CA certificate) for full certificate verification. Without it production logs a warning that the certificate is not verified.
 - **SEC-23 mobile**: release builds refuse any non-`https://` API URL.
 - **SEC-24 dependencies**: `nodemailer` upgraded to 10.1.2 (fixes the SMTP-injection advisories). `npm audit fix` cannot resolve the rest without major upgrades, see below.
 
@@ -63,7 +63,7 @@ Do not run `npm audit fix --force`: it proposes downgrades (e.g. `expo@44`).
 
 ## Not done yet (still open)
 - **Secrets**: you are rotating them. Also delete `apps/api/api.zip`, `users.txt`, `docs/DBConnectionString.txt`. Hard-coded fallbacks were removed from code, tests and scripts.
-- **WP-1.1 Supabase Auth**: kept the custom JWT (hardened) instead. Staff MFA/step-up is not implemented.
+- **WP-1.1 external auth provider**: not used; the custom JWT is hardened instead. Staff MFA/step-up is not implemented.
 - **SEC-14**: `RolesGuard` still lets `admin` pass every `@Roles()` check; only finance actions are capability-gated.
 - Mobile (M5) has no document upload screens yet; use the same two-step API.
 - Production DB TLS: supply `DATABASE_SSL_CA` (see above).

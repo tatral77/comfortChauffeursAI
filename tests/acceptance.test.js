@@ -39,7 +39,7 @@ async function runAcceptanceTests() {
   });
 
   await client.connect();
-  console.log('Connected to PostgreSQL Supabase database.\n');
+  console.log('Connected to the PostgreSQL database.\n');
 
   try {
     // -------------------------------------------------------------------------
@@ -215,7 +215,7 @@ async function runAcceptanceTests() {
     // -------------------------------------------------------------------------
     // TEST 9: Row Level Security (RLS) denies anonymous access to sensitive tables
     // -------------------------------------------------------------------------
-    console.log('\nTest 9: Supabase Row Level Security (RLS) enforcement');
+    console.log('\nTest 9: Row Level Security (RLS) enforcement');
     const rlsCheck = await client.query(`
       SELECT tablename, rowsecurity
       FROM pg_tables
@@ -229,7 +229,7 @@ async function runAcceptanceTests() {
 
     // Check no NEXT_PUBLIC secrets in web environment
     const webEnvExample = fs.readFileSync(path.join(__dirname, '../apps/api/.env.example'), 'utf8');
-    assert(!webEnvExample.includes('NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY'), 'Service role key is not exposed via NEXT_PUBLIC');
+    assert(!webEnvExample.includes('NEXT_PUBLIC_SERVICE_ROLE_KEY'), 'Service role key is not exposed via NEXT_PUBLIC');
 
     // -------------------------------------------------------------------------
     // TEST 10: URL redirects and Next.js route mapping

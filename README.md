@@ -10,7 +10,7 @@ A modular monorepo structured with native npm workspaces:
 - **`apps/web`**: Next.js App Router (React 18, TypeScript) with server-rendered public content and interactive client components. Features bespoke luxury design tokens, Google Fonts (*Taviraj* & *Mulish*), verified London chauffeuring copy, responsive design (360px–1440px), and keyboard accessibility.
 - **`apps/api`**: NestJS application (TypeScript) providing versioned REST APIs (`/api/v1/`), strict DTO validation, idempotency guard, and a transactional email outbox worker.
 - **`packages/contracts`**: Shared TypeScript contracts, DTO types, price schedules, and verified fleet models.
-- **`supabase/migrations` & `supabase/seed.sql`**: Supabase PostgreSQL schema with Row Level Security (RLS) policies and verified seed data for the 4 Mercedes fleet models.
+- **`db/migrations` & `db/seed.sql`**: PostgreSQL schema with Row Level Security (RLS) policies and verified seed data for the 4 Mercedes fleet models.
 - **`tests/acceptance.test.js`**: Acceptance test suite validating all 10 acceptance criteria.
 
 ---
@@ -62,9 +62,11 @@ npx tsc -p packages/contracts
 ```
 
 ### 3. Database Migration & Seed
-The database schema and seeds are already deployed on the Supabase PostgreSQL database. To re-run migrations:
+The app uses a local PostgreSQL server. Put its connection string in `apps/api/.env` (`DATABASE_URL`, `DATABASE_SSL=false`), then apply the schema and seed data:
 ```bash
-DATABASE_URL=... node scripts/migrate-all.js
+node scripts/migrate-all.js --env=apps/api/.env              # everything, from scratch
+node scripts/migrate-all.js --env=apps/api/.env --check      # list migrations not yet applied
+node scripts/migrate-all.js --env=apps/api/.env --from=20261023000001 --no-seed   # only newer migrations
 ```
 
 ### 4. Run Both Services Locally

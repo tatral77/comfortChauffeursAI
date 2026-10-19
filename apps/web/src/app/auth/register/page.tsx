@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import PasswordInput from '@/components/PasswordInput';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, User, Mail, Phone, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { UserPlus, User, Mail, Phone, ArrowRight, AlertCircle } from 'lucide-react';
 import { registerUser } from '@/lib/auth';
 
 export default function RegisterPage() {
@@ -178,31 +179,14 @@ export default function RegisterPage() {
             <label htmlFor="auth-password-min-8-characters" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Password (min. 8 characters) *
             </label>
-            <div style={{ position: 'relative' }}>
-              <input
+            <PasswordInput
                 id="auth-password-min-8-characters"
                 autoComplete="new-password"
-                type="password"
-                required
-                minLength={8}
+                required minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px 12px 40px',
-                  backgroundColor: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--color-border)',
-                  color: '#FFFFFF',
-                  fontSize: '0.95rem'
-                }}
               />
-              <Lock
-                size={18}
-                color="var(--color-gold)"
-                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
-              />
-            </div>
           </div>
 
           <button

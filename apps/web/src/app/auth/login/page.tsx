@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Shield, Lock, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Shield, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { loginUser } from '@/lib/auth';
+import PasswordInput from '@/components/PasswordInput';
 
 // Demo shortcuts expose seeded credentials: development builds only, and only when explicitly enabled.
 const SHOW_DEMO_LOGINS =
@@ -143,30 +144,14 @@ export default function LoginPage() {
             <label htmlFor="auth-password" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
               Password
             </label>
-            <div style={{ position: 'relative' }}>
-              <input
+            <PasswordInput
                 id="auth-password"
                 autoComplete="current-password"
-                type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px 12px 40px',
-                  backgroundColor: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--color-border)',
-                  color: '#FFFFFF',
-                  fontSize: '0.95rem'
-                }}
               />
-              <Lock
-                size={18}
-                color="var(--color-gold)"
-                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
-              />
-            </div>
           </div>
 
           <button

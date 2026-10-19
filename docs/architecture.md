@@ -41,7 +41,7 @@ ComfortChauffeurs/
 │       └── package.json
 ├── packages/
 │   └── contracts/               # Shared TypeScript DTOs, Enums, Interfaces
-├── supabase/
+├── db/
 │   ├── migrations/              # Incremental SQL migrations (Phase 1, 2, 3)
 │   └── seed.sql                 # Seed data (fleet, roles, test accounts)
 ├── docs/                        # Architecture, readiness, permissions, and state docs
@@ -52,7 +52,7 @@ ComfortChauffeurs/
 
 ## 2. Authentication & Authorization Architecture
 
-- **Authentication Source:** Supabase Auth / Local PBKDF2 signed sessions with JWT bearer tokens.
+- **Authentication Source:** Local PBKDF2-hashed passwords with signed JWT sessions (HttpOnly cookies for the website, bearer tokens for the mobile app).
 - **Session Model:** HTTP-only secure cookies containing signed JWT or `Authorization: Bearer <token>` header.
 - **Server Guard (`JwtAuthGuard` & `RolesGuard`):**
   1. Extracts token from `Authorization: Bearer <token>` or `auth_token` cookie.
