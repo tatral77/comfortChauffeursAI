@@ -940,3 +940,37 @@ textarea:focus-visible {
   font-size: 0.8rem;
   color: var(--t-muted);
 }
+
+/* Fleet filters */
+.fleet-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  padding: 20px 20px 4px;
+  margin-bottom: 20px;
+  background: var(--t-card-bg);
+  border: 1px solid var(--t-card-line);
+}
+.fleet-filters .form-group {
+  margin-bottom: 12px;
+}
+.fleet-count {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  color: var(--t-muted);
+  font-size: 0.9rem;
+}
+.fleet-empty {
+  text-align: center;
+  padding: 48px 20px;
+  border: 1px dashed var(--t-card-line);
+  color: var(--t-muted);
+  margin-bottom: 48px;
+}
+.fleet-empty p {
+  max-width: 520px;
+  margin: 0 auto 20px;
+}

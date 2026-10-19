@@ -14,7 +14,15 @@ import {
   Min,
   ValidateNested
 } from 'class-validator';
+import { VEHICLE_FUEL_TYPES, VEHICLE_TRANSMISSIONS } from '@comfort-chauffeurs/contracts';
 import { ID_PATTERN } from '../id.pipe';
+
+class FeatureGroupDto {
+  @IsString() @MaxLength(80) title!: string;
+
+  @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(200, { each: true })
+  items!: string[];
+}
 
 class AirportRatesDto {
   @IsInt() @Min(0) @Max(10_000_000) lhrPence!: number;
@@ -50,6 +58,12 @@ export class VehicleListingDto {
 
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(80, { each: true })
   bestFor?: string[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => FeatureGroupDto)
+  featureGroups?: FeatureGroupDto[];
+
+  @IsOptional() @IsIn([...VEHICLE_FUEL_TYPES]) fuelType?: string | null;
+  @IsOptional() @IsIn([...VEHICLE_TRANSMISSIONS]) transmission?: string | null;
 
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) publishedHourlyRatePence?: number;
   @IsOptional() @IsIn(['GBP']) currency?: string;

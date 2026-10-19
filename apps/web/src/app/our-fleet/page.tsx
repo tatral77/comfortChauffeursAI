@@ -1,9 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { VehicleCard } from '../../components/VehicleCard';
 import { getVehicles } from '../../lib/api';
-import { FleetCompare } from '../../components/FleetCompare';
+import { FleetBrowser } from '../../components/FleetBrowser';
 import { Calendar, Info } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -38,13 +37,7 @@ export default async function OurFleetPage() {
 
       <section className="section tone-gray">
         <div className="container">
-          <div className="grid-2" style={{ gap: '36px', marginBottom: '56px' }}>
-            {vehicles.map((v) => (
-              <VehicleCard key={v.slug} vehicle={v} />
-            ))}
-          </div>
-
-          <FleetCompare vehicles={vehicles} />
+          <FleetBrowser vehicles={vehicles} />
 
           {/* Pricing Policy Disclaimer */}
           <div

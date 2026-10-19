@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FUEL_LABELS, TRANSMISSION_LABELS, VEHICLE_FUEL_TYPES, VEHICLE_TRANSMISSIONS } from '@comfort-chauffeurs/contracts';
 import type { VehicleImage } from '@comfort-chauffeurs/contracts';
 import {
   AdminListing,
@@ -14,7 +15,7 @@ import {
   updateListing,
   uploadImage
 } from '@/lib/fleetAdmin';
-import { Area, Check, Grid, Notice, Section, Text, buttonGhost, buttonGold, lines, penceToPounds, poundsToPence } from './fleetForm';
+import { Area, Check, Grid, Notice, Section, Select, Text, buttonGhost, buttonGold, lines, penceToPounds, poundsToPence } from './fleetForm';
 
 interface PendingImage {
   key: string;
@@ -31,6 +32,8 @@ interface FormState {
   fullDescription: string;
   features: string;
   bestFor: string;
+  fuelType: string;
+  transmission: string;
   hourly: string;
   minHours: string;
   seatLabel: string;
@@ -52,7 +55,7 @@ interface FormState {
 }
 
 const EMPTY: FormState = {
-  slug: '', displayName: '', category: '', shortDescription: '', fullDescription: '', features: '', bestFor: '',
+  slug: '', displayName: '', category: '', shortDescription: '', fullDescription: '', features: '', bestFor: '', fuelType: '', transmission: '',
   hourly: '', minHours: '6', seatLabel: '', bagLabel: '', verifiedCap: '', luggageRules: '', opReview: true, active: true,
   displayOrder: '100', seoTitle: '', seoDescription: '', day: '', excess: '', mile: '', lhr: '', gatwick: '', stansted: '', luton: ''
 };
@@ -65,6 +68,8 @@ const fromListing = (l: AdminListing): FormState => ({
   fullDescription: l.fullDescription,
   features: (l.features || []).join('\n'),
   bestFor: (l.bestFor || []).join('\n'),
+  fuelType: l.fuelType || '',
+  transmission: l.transmission || '',
   hourly: penceToPounds(l.publishedHourlyRatePence),
   minHours: String(l.publishedMinHours ?? 6),
   seatLabel: l.publishedSeatLabel,
@@ -87,7 +92,12 @@ const fromListing = (l: AdminListing): FormState => ({
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
-const toPayload = (f: FormState) => ({
+interface GroupForm {
+  title: string;
+  items: string;
+}
+
+const toPayload = (f: FormState, groups: GroupForm[]) => ({
   slug: f.slug.trim(),
   displayName: f.displayName.trim(),
   category: f.category.trim(),
@@ -95,6 +105,11 @@ const toPayload = (f: FormState) => ({
   fullDescription: f.fullDescription.trim(),
   features: lines(f.features),
   bestFor: lines(f.bestFor),
+  featureGroups: groups
+    .filter((g) => g.title.trim() && lines(g.items).length > 0)
+    .map((g) => ({ title: g.title.trim(), items: lines(g.items) })),
+  fuelType: f.fuelType || null,
+  transmission: f.transmission || null,
   publishedHourlyRatePence: poundsToPence(f.hourly),
   publishedMinHours: parseInt(f.minHours || '6', 10),
   publishedSeatLabel: f.seatLabel.trim(),
@@ -133,6 +148,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [slugTouched, setSlugTouched] = useState(!isNew);
   const [images, setImages] = useState<VehicleImage[]>([]);
+  const [groups, setGroups] = useState<GroupForm[]>([]);
   const [fleetCount, setFleetCount] = useState(0);
   const [pending, setPending] = useState<PendingImage[]>([]);
   const [primaryPendingKey, setPrimaryPendingKey] = useState<string | null>(null);
@@ -148,6 +164,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
     const l = await getListing(lid);
     setForm(fromListing(l));
     setImages(l.images || []);
+    setGroups((l.featureGroups || []).map((g) => ({ title: g.title, items: g.items.join('\n') })));
     setFleetCount(l.fleetCount || 0);
     return l;
   }, []);
@@ -221,7 +238,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
     setSaving(true);
     setMsg(null);
     try {
-      const payload = toPayload(form);
+      const payload = toPayload(form, groups);
       let saved: AdminListing;
       if (!id) {
         saved = await createListing(payload);
@@ -414,6 +431,60 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
               </div>
             </div>
           ))}
+        </div>
+      </Section>
+
+      <Section
+        title="Specifications and full feature list"
+        hint="Shown on the vehicle detail page as a specifications table and as grouped feature lists. Leave a field blank to leave it out."
+      >
+        <Grid cols={2}>
+          <Select label="Fuel type" value={form.fuelType} onChange={(e) => set('fuelType', e.target.value)} hint="Also used by the fleet page filters.">
+            <option value="">Not stated</option>
+            {VEHICLE_FUEL_TYPES.map((f) => <option key={f} value={f}>{FUEL_LABELS[f]}</option>)}
+          </Select>
+          <Select label="Transmission" value={form.transmission} onChange={(e) => set('transmission', e.target.value)}>
+            <option value="">Not stated</option>
+            {VEHICLE_TRANSMISSIONS.map((t) => <option key={t} value={t}>{TRANSMISSION_LABELS[t]}</option>)}
+          </Select>
+        </Grid>
+
+        <div style={{ fontSize: '0.8rem', color: '#9CA3AF', margin: '10px 0 8px' }}>
+          Feature groups (for example Interior, Technology, Safety). One feature per line. Empty groups are not shown.
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {groups.map((g, i) => (
+            <div key={i} style={{ background: '#1A2127', border: '1px solid #374151', padding: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 220px' }}>
+                  <Text
+                    label={`Group ${i + 1} title`}
+                    maxLength={80}
+                    value={g.title}
+                    onChange={(e) => setGroups((cur) => cur.map((x, k) => (k === i ? { ...x, title: e.target.value } : x)))}
+                    placeholder="e.g. Safety and Assistance Systems"
+                  />
+                </div>
+                <button type="button" aria-label="Move group up" style={{ ...buttonGhost, padding: '8px 10px' }} disabled={i === 0}
+                  onClick={() => setGroups((cur) => { const c = [...cur]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}>&uarr;</button>
+                <button type="button" aria-label="Move group down" style={{ ...buttonGhost, padding: '8px 10px' }} disabled={i === groups.length - 1}
+                  onClick={() => setGroups((cur) => { const c = [...cur]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })}>&darr;</button>
+                <button type="button" style={{ ...buttonGhost, padding: '8px 12px', color: '#F87171', borderColor: '#7F1D1D' }}
+                  onClick={() => setGroups((cur) => cur.filter((_, k) => k !== i))}>Remove group</button>
+              </div>
+              <div style={{ height: '8px' }} />
+              <Area
+                label="Features (one per line)"
+                value={g.items}
+                onChange={(e) => setGroups((cur) => cur.map((x, k) => (k === i ? { ...x, items: e.target.value } : x)))}
+              />
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: '12px' }}>
+          <button type="button" style={buttonGhost} disabled={groups.length >= 12} onClick={() => setGroups((cur) => [...cur, { title: '', items: '' }])}>
+            + Add feature group
+          </button>
         </div>
       </Section>
 

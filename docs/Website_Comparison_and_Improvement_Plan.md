@@ -104,7 +104,7 @@ Effort is in working days for one developer, rough.
 - Statistics band driven by real figures edited in the admin (years trading, journeys, rating).
 - Partner strip: dropped from scope by the owner.
 
-**Phase C: vehicle pages (3-4 days)**
+**Phase C: vehicle pages (3-4 days) — DONE 19 Oct 2026** (see implementation-status.md)
 - Grouped features (six groups) editable in the admin listing editor, plus fuel, transmission and specs table; migrate the live copy after owner confirmation.
 - Fleet filters (category, seats, bags, fuel/auto).
 - Vehicle structured data and per-vehicle SEO fields (already in the admin).

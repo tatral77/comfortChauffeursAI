@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Vehicle } from '@comfort-chauffeurs/contracts';
+import { FUEL_LABELS, TRANSMISSION_LABELS, Vehicle } from '@comfort-chauffeurs/contracts';
 import { money } from '../lib/siteConfig';
 
 /** Side-by-side published specifications and reference rates. Nothing here is a verified capacity. */
@@ -9,6 +9,8 @@ export const FleetCompare: React.FC<{ vehicles: Vehicle[] }> = ({ vehicles }) =>
     { label: 'Category', get: (v) => v.category },
     { label: 'Published seats', get: (v) => v.publishedSeatLabel },
     { label: 'Published bags', get: (v) => v.publishedBagLabel || 'Not stated' },
+    ...(vehicles.some((v) => v.fuelType) ? [{ label: 'Fuel', get: (v: Vehicle) => (v.fuelType ? FUEL_LABELS[v.fuelType] || v.fuelType : 'Not stated') }] : []),
+    ...(vehicles.some((v) => v.transmission) ? [{ label: 'Transmission', get: (v: Vehicle) => (v.transmission ? TRANSMISSION_LABELS[v.transmission] || v.transmission : 'Not stated') }] : []),
     { label: 'Hourly rate (min. hours)', get: (v) => `${money(v.publishedHourlyRatePence)} (${v.publishedMinHours} hrs)` },
     { label: '10-hour day', get: (v) => money(v.priceSchedule.tenHourDayPence) },
     { label: 'Excess hour', get: (v) => money(v.priceSchedule.excessHourPence) },

@@ -47,6 +47,8 @@ function png(tag) {
     slug: `test-model-${stamp}`, displayName: `Test Model ${stamp}`, category: 'Executive Saloon',
     shortDescription: 'Short text', fullDescription: 'Full description text',
     features: ['Leather seats', 'Wi-Fi'], bestFor: ['Business trips'],
+    featureGroups: [{ title: 'Interior', items: ['Leather seats', 'Ambient lighting'] }, { title: 'Safety', items: ['Active Brake Assist'] }],
+    fuelType: 'diesel', transmission: 'automatic',
     publishedHourlyRatePence: 6500, publishedMinHours: 4, publishedSeatLabel: '3 Seats', publishedBagLabel: '2 Bags',
     verifiedPassengerCapacity: 3, verifiedLuggageRules: 'Two large cases', operationalReviewRequired: true, active: true, displayOrder: 50,
     seoTitle: 'SEO title', seoDescription: 'SEO description',
@@ -70,6 +72,9 @@ function png(tag) {
     }
     assert.deepStrictEqual(r.body.features, listing.features);
     assert.deepStrictEqual(r.body.bestFor, listing.bestFor);
+    assert.deepStrictEqual(r.body.featureGroups, listing.featureGroups);
+    assert.strictEqual(r.body.fuelType, 'diesel');
+    assert.strictEqual(r.body.transmission, 'automatic');
     assert.deepStrictEqual(r.body.priceSchedule, listing.priceSchedule);
     assert.deepStrictEqual(r.body.images, []);
   });
@@ -79,6 +84,20 @@ function png(tag) {
     assert.strictEqual((await call('POST', '/admin/fleet/listings', T, { ...listing, slug: 'Bad Slug!' })).status, 400);
     assert.strictEqual((await call('POST', '/admin/fleet/listings', T, { slug: `x-${stamp}` })).status, 400);
     assert.strictEqual((await call('PUT', `/admin/fleet/listings/${id}`, T, { notAField: 1 })).status, 400);
+  });
+
+  await check('feature groups, fuel and transmission are validated and can be edited or cleared', async () => {
+    assert.strictEqual((await call('PUT', `/admin/fleet/listings/${id}`, T, { fuelType: 'steam' })).status, 400, 'fuel list');
+    assert.strictEqual((await call('PUT', `/admin/fleet/listings/${id}`, T, { transmission: 'cvt' })).status, 400, 'transmission list');
+    assert.strictEqual((await call('PUT', `/admin/fleet/listings/${id}`, T, { featureGroups: [{ title: 'No items' }] })).status, 400, 'group needs items');
+    assert.strictEqual((await call('PUT', `/admin/fleet/listings/${id}`, T, { featureGroups: Array.from({ length: 13 }, (_, i) => ({ title: `G${i}`, items: ['x'] })) })).status, 400, 'at most 12 groups');
+    const ok = await call('PUT', `/admin/fleet/listings/${id}`, T, { featureGroups: [{ title: 'Technology', items: ['MBUX', 'Voice control'] }], fuelType: 'plug_in_hybrid', transmission: null });
+    assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+    assert.deepStrictEqual(ok.body.featureGroups, [{ title: 'Technology', items: ['MBUX', 'Voice control'] }]);
+    assert.strictEqual(ok.body.fuelType, 'plug_in_hybrid');
+    assert.strictEqual(ok.body.transmission, null);
+    const back = await call('PUT', `/admin/fleet/listings/${id}`, T, listing && { featureGroups: listing.featureGroups, fuelType: 'diesel', transmission: 'automatic' });
+    assert.strictEqual(back.status, 200);
   });
 
   await check('a listing can be edited (partial update)', async () => {
@@ -117,6 +136,9 @@ function png(tag) {
     assert.strictEqual(r.body.images[0].isPrimary, true);
     assert.strictEqual(r.body.publicImagePath, r.body.images[0].url, 'card image = primary image');
     assert.deepStrictEqual(r.body.bestFor, ['Business trips']);
+    assert.deepStrictEqual(r.body.featureGroups, listing.featureGroups, 'public page gets the feature groups');
+    assert.strictEqual(r.body.fuelType, 'diesel');
+    assert.strictEqual(r.body.transmission, 'automatic');
     const file = await call('GET', `/api/v1/vehicles/media/${imgs[0].id}`);
     assert.strictEqual(file.status, 200);
     assert.strictEqual(file.headers.get('content-type'), 'image/png');

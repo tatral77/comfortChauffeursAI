@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getVehicleBySlug, getVehicles } from '../../../lib/api';
 import { money } from '../../../lib/siteConfig';
+import { BUSINESS_INFO, FUEL_LABELS, TRANSMISSION_LABELS } from '@comfort-chauffeurs/contracts';
 import VehicleGallery from '../../../components/VehicleGallery';
 import {
   Users,
@@ -57,6 +58,53 @@ export default async function VehicleDetailPage({ params }: Props) {
       ? vehicle.images
       : [{ id: 'primary', url: vehicle.publicImagePath, altText: vehicle.displayName }];
 
+  const specRows: Array<[string, string]> = [
+    ['Category', vehicle.category],
+    ['Passenger seats', vehicle.publishedSeatLabel],
+    ['Luggage', vehicle.publishedBagLabel],
+    ['Fuel', vehicle.fuelType ? FUEL_LABELS[vehicle.fuelType] || vehicle.fuelType : ''],
+    ['Transmission', vehicle.transmission ? TRANSMISSION_LABELS[vehicle.transmission] || vehicle.transmission : ''],
+    ['Hourly hire minimum', `${vehicle.publishedMinHours} hours`]
+  ].filter(([, v]) => !!v) as Array<[string, string]>;
+  const groups = (vehicle.featureGroups || []).filter((g) => g.items.length > 0);
+
+  const site = 'https://comfortchauffeur.com';
+  const absolute = (u: string) => (u.startsWith('http') ? u : `${site}${u}`);
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: vehicle.displayName,
+      description: vehicle.seoDescription || vehicle.shortDescription,
+      category: vehicle.category,
+      image: (vehicle.images && vehicle.images.length > 0 ? vehicle.images.map((i) => i.url) : [vehicle.publicImagePath]).map(absolute),
+      url: `${site}/our-fleet/${vehicle.slug}`,
+      brand: vehicle.displayName.startsWith('Mercedes') ? { '@type': 'Brand', name: 'Mercedes-Benz' } : undefined,
+      offers: {
+        '@type': 'Offer',
+        url: `${site}/our-fleet/${vehicle.slug}`,
+        priceCurrency: vehicle.currency || 'GBP',
+        priceSpecification: {
+          '@type': 'UnitPriceSpecification',
+          price: (vehicle.publishedHourlyRatePence / 100).toFixed(2),
+          priceCurrency: vehicle.currency || 'GBP',
+          unitCode: 'HUR',
+          eligibleQuantity: { '@type': 'QuantitativeValue', minValue: vehicle.publishedMinHours, unitCode: 'HUR' }
+        },
+        seller: { '@type': 'Organization', name: BUSINESS_INFO.name, telephone: BUSINESS_INFO.phone, url: site }
+      }
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: site },
+        { '@type': 'ListItem', position: 2, name: 'Our Fleet', item: `${site}/our-fleet` },
+        { '@type': 'ListItem', position: 3, name: vehicle.displayName, item: `${site}/our-fleet/${vehicle.slug}` }
+      ]
+    }
+  ];
+
   const hourlyFormatted = `£${(vehicle.publishedHourlyRatePence / 100).toFixed(0)}`;
   const dayFormatted = `£${(vehicle.priceSchedule.tenHourDayPence / 100).toFixed(0)}`;
   const excessFormatted = `£${(vehicle.priceSchedule.excessHourPence / 100).toFixed(0)}`;
@@ -64,6 +112,10 @@ export default async function VehicleDetailPage({ params }: Props) {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
       {/* Breadcrumb / Top Bar */}
       <div style={{ backgroundColor: '#0E1215', borderBottom: '1px solid #1E262E', padding: '16px 0' }}>
         <div className="container">
@@ -210,6 +262,53 @@ export default async function VehicleDetailPage({ params }: Props) {
               </div>
             </div>
           </div>
+
+          {/* Specifications and full feature list */}
+          {(specRows.length > 0 || groups.length > 0) && (
+            <div style={{ marginBottom: '48px' }}>
+              {specRows.length > 0 && (
+                <div style={{ marginBottom: groups.length > 0 ? '40px' : 0 }}>
+                  <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '16px' }}>Specifications</h2>
+                  <div style={{ border: '1px solid var(--t-card-line)', backgroundColor: 'var(--t-card-bg)' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <caption className="sr-only">{vehicle.displayName} specifications</caption>
+                      <tbody>
+                        {specRows.map(([label, value], i) => (
+                          <tr key={label} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--t-card-line)' }}>
+                            <th scope="row" style={{ textAlign: 'left', padding: '14px 20px', width: '42%', fontWeight: 500, color: 'var(--t-muted)', fontSize: '0.95rem' }}>
+                              {label}
+                            </th>
+                            <td style={{ padding: '14px 20px', color: 'var(--t-heading)', fontWeight: 600 }}>{value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {groups.length > 0 && (
+                <div>
+                  <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '16px' }}>Full feature list</h2>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+                    {groups.map((g) => (
+                      <section key={g.title} className="luxury-card" style={{ padding: '24px' }} aria-label={g.title}>
+                        <h3 style={{ fontSize: '1.15rem', marginBottom: '14px' }}>{g.title}</h3>
+                        <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '9px', padding: 0 }}>
+                          {g.items.map((item) => (
+                            <li key={item} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', color: 'var(--t-text)', fontSize: '0.92rem', lineHeight: 1.55 }}>
+                              <Check size={16} color="var(--t-accent)" style={{ flexShrink: 0, marginTop: '4px' }} aria-hidden="true" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Published Price Schedule Schedule */}
           <div
