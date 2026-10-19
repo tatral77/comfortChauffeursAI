@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   ConflictException
 } from '@nestjs/common';
+import { percentOfPence, percentToBasisPoints } from '../common/money';
 import { DatabaseService } from '../database/database.service';
 import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
 import {
@@ -73,12 +74,12 @@ export class FinanceService {
 
     let nightSurchargePence = 0;
     if (dto.isNightService) {
-      nightSurchargePence = Math.round((subtotalPence * Number(rule.night_surcharge_percent)) / 100);
+      nightSurchargePence = percentOfPence(subtotalPence, percentToBasisPoints(String(rule.night_surcharge_percent)));
       subtotalPence += nightSurchargePence;
     }
 
     // Standard UK VAT (20%)
-    const estimatedTaxPence = Math.round(subtotalPence * 0.20);
+    const estimatedTaxPence = percentOfPence(subtotalPence, 2000);
     const totalPence = subtotalPence + estimatedTaxPence;
 
     return {
@@ -165,7 +166,7 @@ export class FinanceService {
 
     if (paymentType === 'deposit') {
       // 25% deposit minimum
-      const depositTarget = Math.round(totalGrossPence * 0.25);
+      const depositTarget = percentOfPence(totalGrossPence, 2500);
       payableAmountPence = Math.min(remainingBalancePence, Math.max(depositTarget, 5000));
     }
 

@@ -6,6 +6,7 @@ import {
   ConflictException,
   Logger
 } from '@nestjs/common';
+import { percentOfPence } from '../common/money';
 import { DatabaseService } from '../database/database.service';
 import { EmailOutboxService } from '../outbox/email-outbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -195,7 +196,7 @@ export class QuotesService {
     const vatPence =
       dto.vatPence !== undefined
         ? dto.vatPence
-        : Math.round((subtotalPence + extrasPence - discountPence) * 0.2); // 20% standard VAT
+        : percentOfPence(subtotalPence + extrasPence - discountPence, 2000); // 20% standard VAT
     const totalPence = subtotalPence + extrasPence - discountPence + vatPence;
 
     const itinerarySnapshot = {
