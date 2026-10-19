@@ -60,7 +60,7 @@ export const QuickQuote: React.FC = () => {
   return (
     <section className="quote-wrap" aria-labelledby="quick-quote-title">
       <div className="container">
-        <form className="quote-card tone-white" onSubmit={submit}>
+        <form className="quote-card" onSubmit={submit}>
           <h2 id="quick-quote-title" className="quote-title">
             Plan your journey
           </h2>

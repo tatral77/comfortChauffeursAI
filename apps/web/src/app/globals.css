@@ -471,9 +471,9 @@ textarea:focus-visible {
   padding-bottom: 8px;
 }
 .quote-card {
-  background: var(--t-bg);
-  border: 1px solid var(--t-accent-line);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+  background: var(--color-dark-card);
+  border: 1px solid var(--color-gold-border);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
   padding: 24px 28px 18px;
 }
 .quote-title {
@@ -485,11 +485,11 @@ textarea:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 18px;
-  border-bottom: 1px solid var(--t-card-line);
+  border-bottom: 1px solid var(--color-border);
 }
 .quote-tab {
   background: transparent;
-  color: var(--t-muted);
+  color: #cbd5e1;
   border: 0;
   border-bottom: 2px solid transparent;
   padding: 10px 14px;
@@ -499,8 +499,8 @@ textarea:focus-visible {
   font-size: 0.95rem;
 }
 .quote-tab.is-active {
-  color: var(--t-accent);
-  border-bottom-color: var(--t-accent);
+  color: var(--color-gold);
+  border-bottom-color: var(--color-gold);
 }
 .quote-fields {
   display: grid;
@@ -511,7 +511,7 @@ textarea:focus-visible {
 .quote-field label {
   display: block;
   font-size: 0.8rem;
-  color: var(--t-muted);
+  color: #94a3b8;
   margin-bottom: 6px;
 }
 .quote-field input {
@@ -519,9 +519,9 @@ textarea:focus-visible {
   min-height: 46px;
   padding: 10px 12px;
   font-size: 1rem;
-  background: var(--t-input-bg);
-  color: var(--t-input-text);
-  border: 1px solid var(--t-input-line);
+  background: #0f1418;
+  color: #fff;
+  border: 1px solid #334155;
 }
 .quote-submit {
   min-height: 46px;
@@ -533,7 +533,7 @@ textarea:focus-visible {
 .quote-note {
   margin-top: 12px;
   font-size: 0.78rem;
-  color: var(--t-muted);
+  color: #8e9ba6;
 }
 
 /* Value strip */
