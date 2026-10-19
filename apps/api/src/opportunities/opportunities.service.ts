@@ -969,7 +969,7 @@ export class OpportunitiesService {
     for (const q of quotes.rows) {
       const mem = group ? (await this.db.query(`SELECT is_preferred, preference_rank, status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [group.id, q.provider_id])).rows[0] : null;
       const rating = (await this.db.query(
-        `SELECT COUNT(*)::int n, ROUND(AVG(rating)::numeric, 2) avg FROM customer_reviews WHERE provider_id = $1 AND status = 'published'`, [q.provider_id])).rows[0];
+        `SELECT COUNT(*)::int n, ROUND(AVG(rating)::numeric, 2) avg FROM customer_reviews WHERE provider_id = $1 AND status IN ('published', 'reported')`, [q.provider_id])).rows[0];
       const stats = (await this.db.query(
         `SELECT COUNT(*) FILTER (WHERE service_status = 'completed')::int completed,
                 COUNT(*) FILTER (WHERE is_cancelled)::int cancelled,

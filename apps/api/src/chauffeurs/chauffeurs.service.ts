@@ -450,7 +450,11 @@ export class ChauffeursService {
 
   async getProfile(userId: string) {
     const chauffeur = await this.getChauffeurByUserId(userId);
-    return chauffeur;
+    const r = await this.db.query(
+      `SELECT COUNT(*)::int AS reviews, ROUND(AVG(rating)::numeric, 2) AS average FROM customer_reviews WHERE chauffeur_id = $1 AND status IN ('published', 'reported')`,
+      [chauffeur.id]
+    );
+    return { ...chauffeur, rating: { average: r.rows[0].reviews ? Number(r.rows[0].average) : null, reviews: r.rows[0].reviews } };
   }
 
   async getVehicles() {

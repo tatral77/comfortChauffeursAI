@@ -137,7 +137,11 @@ export class ResourcesService {
     if (res.rows.length === 0) {
       throw new NotFoundException(`Chauffeur with ID ${id} not found.`);
     }
-    return res.rows[0];
+    const r = await this.db.query(
+      `SELECT COUNT(*)::int AS reviews, ROUND(AVG(rating)::numeric, 2) AS average FROM customer_reviews WHERE chauffeur_id = $1 AND status IN ('published', 'reported')`,
+      [id]
+    );
+    return { ...res.rows[0], rating: { average: r.rows[0].reviews ? Number(r.rows[0].average) : null, reviews: r.rows[0].reviews } };
   }
 
   async createChauffeur(dto: CreateChauffeurDto) {

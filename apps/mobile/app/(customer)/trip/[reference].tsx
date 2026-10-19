@@ -23,6 +23,7 @@ import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../../src/components/SecondaryButton';
 import { ItineraryTimeline } from '../../../src/components/ItineraryTimeline';
 import { api } from '../../../src/api/client';
+import { RideReviewCard } from '../../../src/components/RideReviewCard';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
 
@@ -492,6 +493,7 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        {!!reference && <RideReviewCard reference={reference} />}
       </ScrollView>
 
       {/* Change Request Modal */}

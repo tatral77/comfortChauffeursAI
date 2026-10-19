@@ -20,6 +20,7 @@ import { ResourcesModule } from './resources/resources.module';
 import { DispatchModule } from './dispatch/dispatch.module';
 import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { RideModule } from './ride/ride.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { ChauffeursModule } from './chauffeurs/chauffeurs.module';
 import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
@@ -57,6 +58,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     DispatchModule,
     OpportunitiesModule,
     RideModule,
+    ReviewsModule,
     ChauffeursModule,
     ProvidersModule,
     ComprehensiveModule,

@@ -19,6 +19,7 @@ import { clearChauffeurOfflineData } from '../../src/storage/chauffeurOffline';
 import { API_BASE_URL } from '../../src/api/client';
 
 interface ChauffeurProfile {
+  rating?: { average: number | null; reviews: number };
   id: string;
   callsign: string;
   full_name: string;
@@ -92,6 +93,11 @@ export default function ChauffeurAccountScreen() {
             <>
               <Text style={styles.name}>{profile?.full_name || user?.fullName || 'Company Chauffeur'}</Text>
               <Text style={styles.callsign}>CALLSIGN: {profile?.callsign || 'CC-CH-01'}</Text>
+              {!!profile?.rating && (
+                <Text style={styles.callsign}>
+                  {profile.rating.reviews > 0 ? `RATING: ${profile.rating.average} / 5 (${profile.rating.reviews} reviews)` : 'RATING: no reviews yet'}
+                </Text>
+              )}
 
               <View style={styles.divider} />
 
