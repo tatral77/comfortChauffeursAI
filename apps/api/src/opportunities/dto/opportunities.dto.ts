@@ -63,3 +63,19 @@ export class DecisionDto {
   @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) quotation_id?: string;
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
+
+export class SubmitQuotationDto {
+  /** Whole pence, before VAT. */
+  @IsInt() @Min(1) net_price_pence!: number;
+  /** registered: VAT at the standard rate is added to the net price. not_registered: no VAT. */
+  @IsIn(['registered', 'not_registered']) vat_status!: string;
+  @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) proposed_vehicle_id?: string;
+  @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) proposed_chauffeur_id?: string;
+  @IsBoolean() availability_confirmed!: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(1440) included_waiting_minutes?: number;
+  @IsOptional() @IsString() @MaxLength(300) included_distance_or_hours?: string;
+  @IsOptional() @IsString() @MaxLength(1000) additional_charge_conditions?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /** How long the supplier holds this price. */
+  @IsOptional() @IsISO8601() expires_at?: string;
+}

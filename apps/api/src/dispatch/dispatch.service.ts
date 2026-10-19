@@ -424,6 +424,8 @@ export class DispatchService {
               bj.service_type, bj.pickup_address, bj.dropoff_address, bj.pickup_at, bj.requested_dropoff_at,
               bj.passengers, bj.dispatch_state, bj.service_status, bj.assigned_status, bj.is_cancelled,
               bj.acknowledgement_due_at, bj.assigned_chauffeur_id, bj.assigned_provider_id,
+              bj.provider_commitment_status, bj.nomination_due_at, bj.agreed_supplier_price_pence,
+              sp.business_name AS supplier_name,
               c.callsign AS chauffeur_callsign, c.full_name AS chauffeur_name, c.availability_status,
               pv.registration_plate, pv.make AS vehicle_make, pv.model AS vehicle_model,
               v.display_name AS requested_vehicle_name, v.category AS requested_vehicle_category,
@@ -443,6 +445,7 @@ export class DispatchService {
        LEFT JOIN chauffeurs c ON c.id = bj.assigned_chauffeur_id
        LEFT JOIN physical_vehicles pv ON pv.id = bj.assigned_vehicle_id
        LEFT JOIN assignments a ON a.job_id = bj.id AND a.status IN ('assigned', 'acknowledged')
+       LEFT JOIN providers sp ON sp.id = bj.assigned_provider_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY bj.pickup_at ASC
        LIMIT 500`,

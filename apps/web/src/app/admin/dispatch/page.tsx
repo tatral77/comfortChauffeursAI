@@ -327,6 +327,7 @@ export default function AdminDispatchPage() {
                   <div style={{ fontSize: '0.8rem', color: '#9CA3AF', marginTop: '6px', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
                     <span>{job.requested_vehicle_name || 'Vehicle not specified'} &bull; {job.passengers} pax &bull; ride: {String(job.service_status).replace(/_/g, ' ')}</span>
                     {job.chauffeur_callsign && <span>Chauffeur: <strong style={{ color: '#D7B65D' }}>{job.chauffeur_callsign}</strong> ({job.chauffeur_name}){job.availability_status === 'unavailable' ? ' — marked unavailable' : ''}</span>}
+                    {job.supplier_name && <span>Supplier: <strong style={{ color: '#D7B65D' }}>{job.supplier_name}</strong>{job.agreed_supplier_price_pence != null ? ` at £${(job.agreed_supplier_price_pence / 100).toFixed(2)}` : ''}{job.provider_commitment_status === 'awaiting_named_resources' ? ` — driver pending${job.nomination_due_at ? `, due ${new Date(job.nomination_due_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}` : ''}</span>}
                     {job.registration_plate && <span>Vehicle: <strong style={{ color: '#38BDF8' }}>{job.registration_plate}</strong> ({job.vehicle_make} {job.vehicle_model})</span>}
                     {job.acknowledgement_due_at && job.assignment_status === 'assigned' && <span>Reply due by {new Date(job.acknowledgement_due_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
                   </div>

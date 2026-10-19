@@ -7,6 +7,7 @@ import {
   approveOpportunityResponse,
   rejectOpportunityResponse,
   withdrawOpportunity,
+  getOpportunityComparison,
   listDispatchGroups,
   createDispatchGroup,
   getGroupMembers,
@@ -38,12 +39,19 @@ export default function MarketplacePage() {
   }, [status]);
   useEffect(() => { loadOpps(); }, [loadOpps]);
 
+  const [cmp, setCmp] = useState<any | null>(null);
   async function show(id: string) {
-    try { setOpen(await getOpportunity(id)); } catch (e) { err(e); }
+    try {
+      const o = await getOpportunity(id);
+      setOpen(o);
+      setCmp(o.mode === 'fixed_rate' ? null : await getOpportunityComparison(id));
+    } catch (e) { err(e); }
   }
   async function approve(o: any, q: any) {
-    if (!confirm(`Award ${o.booking_reference} to ${q.business_name} for ${gbp(q.total_price_pence)}?`)) return;
-    try { await approveOpportunityResponse(o.id, q.id, 'Approved by dispatch'); ok('Awarded. The supplier has been told.'); await show(o.id); await loadOpps(); } catch (e) { err(e); }
+    const priced = o.mode !== 'fixed_rate';
+    const reason = priced ? prompt(`Award ${o.booking_reference} to ${q.business_name} for ${gbp(q.total_price_pence)}? Say why this is the best overall choice (kept on record):`, '') : 'Approved by dispatch';
+    if (!reason) return;
+    try { await approveOpportunityResponse(o.id, q.id, reason); ok('Awarded. The winner and the other suppliers have been told.'); await show(o.id); await loadOpps(); } catch (e) { err(e); }
   }
   async function reject(o: any, q: any) {
     const why = prompt(`Why reject ${q.business_name}?`, '');
@@ -114,7 +122,7 @@ export default function MarketplacePage() {
       </div>
 
       {tab === 'opportunities' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(320px, 1.4fr)', gap: '18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(420px, 2.2fr)', gap: '18px' }}>
           <div style={panel}>
             <label style={{ color: '#9CA3AF', fontSize: '0.8rem' }}>Status{' '}
               <select value={status} onChange={(e) => setStatus(e.target.value)} style={input}>
@@ -142,6 +150,56 @@ export default function MarketplacePage() {
                 <div style={{ color: '#E5E7EB', margin: '8px 0' }}>
                   {open.public_summary?.pickupArea} &rarr; {open.public_summary?.destinationArea} &middot; {when(open.public_summary?.pickupAt)}
                 </div>
+
+                {cmp && cmp.quotations.length > 0 && (
+                  <div style={{ marginTop: '14px', overflowX: 'auto' }}>
+                    <h3 style={{ color: '#D7B65D', fontSize: '0.85rem', letterSpacing: '0.1em' }}>COMPARISON (VAT-INCLUSIVE TOTALS)</h3>
+                    <p style={{ color: '#9CA3AF', fontSize: '0.78rem', margin: '0 0 8px 0' }}>{cmp.note}</p>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                      <thead>
+                        <tr style={{ color: '#9CA3AF', textAlign: 'left' }}>
+                          {['Supplier', 'Total', 'Vehicle', 'Availability', 'Track record', 'Conditions', ''].map((h) => <th key={h} style={{ padding: '6px', borderBottom: '1px solid #28313E' }}>{h}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {cmp.quotations.map((r: any) => (
+                          <tr key={r.quotationId} style={{ verticalAlign: 'top', opacity: ['submitted', 'revised', 'accepted'].includes(r.status) ? 1 : 0.5 }}>
+                            <td style={{ padding: '6px' }}><strong>{r.supplier}</strong>{r.preferred ? <span style={{ color: '#D7B65D' }}> ★ #{r.preferenceRank}</span> : ''}<div style={{ color: '#9CA3AF' }}>{r.status}, rev {r.revision}</div></td>
+                            <td style={{ padding: '6px' }}>
+                              <strong style={{ color: r.isLowest ? '#34D399' : '#F3F4F6' }}>{gbp(r.totalPricePence)}</strong>{r.isLowest ? ' (lowest)' : ''}
+                              <div style={{ color: '#9CA3AF' }}>net {gbp(r.netPricePence)}, {r.vatNote}</div>
+                              {r.differenceFromTargetPence != null && <div style={{ color: '#9CA3AF' }}>{r.differenceFromTargetPence > 0 ? '+' : ''}{gbp(r.differenceFromTargetPence)} vs target</div>}
+                            </td>
+                            <td style={{ padding: '6px' }}>
+                              {r.vehicle ? <>{r.vehicle.name} ({r.vehicle.registration})<div style={{ color: r.vehicle.fitsPassengers && r.vehicle.fitsLuggage !== false ? '#34D399' : '#F87171' }}>{r.vehicle.seats} seats{r.vehicle.fitsPassengers ? ', fits' : ', too small'}{r.vehicle.fitsGroup === false ? ', not in group' : ''}</div></> : <span style={{ color: '#FBBF24' }}>not named</span>}
+                              {r.proposedChauffeur ? <div style={{ color: '#9CA3AF' }}>driver named</div> : <div style={{ color: '#9CA3AF' }}>driver to be named</div>}
+                            </td>
+                            <td style={{ padding: '6px' }}>
+                              {r.availabilityConfirmed ? 'Confirmed' : 'Not confirmed'}
+                              {r.calendarFree === false && <div style={{ color: '#F87171' }}>calendar clash</div>}
+                              {r.expiresAt && <div style={{ color: r.expired ? '#F87171' : '#9CA3AF' }}>{r.expired ? 'expired ' : 'valid to '}{when(r.expiresAt)}</div>}
+                            </td>
+                            <td style={{ padding: '6px' }}>
+                              {r.rating.reviews ? `${r.rating.average}/5 (${r.rating.reviews})` : 'no reviews'}
+                              <div style={{ color: '#9CA3AF' }}>{r.completedJobs} done, {r.cancelledJobs} cancelled, {r.declinedOrMissed} declined/missed</div>
+                            </td>
+                            <td style={{ padding: '6px', maxWidth: '200px' }}>
+                              {r.conditions.includedWaitingMinutes != null && <div>{r.conditions.includedWaitingMinutes} min waiting</div>}
+                              {r.conditions.includedDistanceOrHours && <div>{r.conditions.includedDistanceOrHours}</div>}
+                              {r.conditions.additionalChargeConditions && <div style={{ color: '#FBBF24' }}>{r.conditions.additionalChargeConditions}</div>}
+                              {r.conditions.notes && <div style={{ color: '#9CA3AF' }}>{r.conditions.notes}</div>}
+                              {r.decisionReason && <div style={{ color: '#9CA3AF' }}>Reason: {r.decisionReason}</div>}
+                            </td>
+                            <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>
+                              {r.canAward && <button style={gold} onClick={() => approve(open, { id: r.quotationId, business_name: r.supplier, total_price_pence: r.totalPricePence })}>Award</button>}
+                              {open.status === 'open' && ['submitted', 'revised'].includes(r.status) && <button style={{ ...btn, marginLeft: '4px' }} onClick={() => reject(open, { id: r.quotationId, business_name: r.supplier })}>Reject</button>}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
                 <h3 style={{ color: '#D7B65D', fontSize: '0.85rem', letterSpacing: '0.1em' }}>RESPONSES (STAFF ONLY)</h3>
                 {open.quotations.length === 0 && <div style={{ color: '#9CA3AF' }}>No responses yet.</div>}
                 {open.quotations.map((q: any) => (

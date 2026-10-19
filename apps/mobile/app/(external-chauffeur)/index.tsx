@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator, TextInput, TouchableOpacity, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -61,6 +61,17 @@ export default function ExternalOffersScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Quotation form (request-for-quotation and target-price jobs)
+  const [quoting, setQuoting] = useState<string | null>(null);
+  const [opts, setOpts] = useState<{ vehicles: Array<{ id: string; registration: string; make: string; model: string }> } | null>(null);
+  const [price, setPrice] = useState('');
+  const [vat, setVat] = useState<'not_registered' | 'registered'>('not_registered');
+  const [vehicleId, setVehicleId] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [waiting, setWaiting] = useState('');
+  const [conditions, setConditions] = useState('');
+  const [notes, setNotes] = useState('');
+
   const load = useCallback(async (quiet = false) => {
     try {
       const data = await api.request<{ available: Opportunity[]; recentlyAssigned: AssignedCard[] }>('/supplier/opportunities');
@@ -98,6 +109,48 @@ export default function ExternalOffersScreen() {
           ? 'You need a connection to accept a job. Nothing was sent.'
           : text || 'This job may no longer be available.'
       );
+    } finally {
+      setBusy(null);
+      load(true);
+    }
+  };
+
+  const openQuote = async (o: Opportunity) => {
+    setQuoting(o.id);
+    setPrice(''); setVat('not_registered'); setConfirmed(false); setWaiting(''); setConditions(''); setNotes(''); setOpts(null);
+    try {
+      const r = await api.request<{ vehicles: Array<{ id: string; registration: string; make: string; model: string }> }>(`/supplier/opportunities/${o.id}/options`);
+      setOpts(r);
+      setVehicleId(r.vehicles[0]?.id || '');
+    } catch (e: any) {
+      Alert.alert('Could not load your vehicles', e?.message || 'Check your connection.');
+      setQuoting(null);
+    }
+  };
+
+  const netPence = price.trim() === '' ? NaN : Math.round(Number(price) * 100);
+  const vatPence = vat === 'registered' && Number.isFinite(netPence) ? Math.round((netPence * 20) / 100) : 0;
+
+  const sendQuote = async (o: Opportunity) => {
+    setBusy(o.id);
+    try {
+      const r = await api.request<{ totalPricePence: number; revision: number }>(`/supplier/opportunities/${o.id}/quotation`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          net_price_pence: netPence,
+          vat_status: vat,
+          proposed_vehicle_id: vehicleId || undefined,
+          availability_confirmed: confirmed,
+          included_waiting_minutes: waiting === '' ? undefined : Number(waiting),
+          additional_charge_conditions: conditions || undefined,
+          notes: notes || undefined
+        })
+      });
+      Alert.alert('Quotation sent', `${gbp(r.totalPricePence)} including VAT. You can change it until the job is awarded.`);
+      setQuoting(null);
+    } catch (e: any) {
+      const text = String(e?.message || '');
+      Alert.alert('Could not send', /network|fetch|connection|timeout/i.test(text) ? 'You need a connection to send a quotation. Nothing was sent.' : text);
     } finally {
       setBusy(null);
       load(true);
@@ -166,7 +219,42 @@ export default function ExternalOffersScreen() {
                     <Text style={styles.payoutValue}>{gbp(o.targetPricePence)}</Text>
                   </View>
                 )}
-                <Text style={styles.pending}>This job needs a price quotation. Submitting quotations arrives in the next update; use the website for now.</Text>
+                {!!o.myResponse && <Text style={styles.pending}>Your quotation is in ({o.myResponse}). You can change it until the job is awarded.</Text>}
+                {quoting !== o.id ? (
+                  <PrimaryButton title={o.myResponse ? 'CHANGE MY QUOTATION' : 'SEND A QUOTATION'} onPress={() => openQuote(o)} disabled={busy !== null} style={styles.acceptBtn} />
+                ) : !opts ? (
+                  <ActivityIndicator color={colors.gold} />
+                ) : (
+                  <View style={{ gap: spacing.sm }}>
+                    <Text style={styles.meta}>Your price before VAT (£)</Text>
+                    <TextInput style={styles.input} value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="150.00" placeholderTextColor={colors.textSecondary} />
+                    <View style={styles.chipRow}>
+                      {(['not_registered', 'registered'] as const).map((v) => (
+                        <TouchableOpacity key={v} onPress={() => setVat(v)} style={[styles.chip, vat === v && styles.chipOn]}>
+                          <Text style={[styles.chipText, vat === v && styles.chipTextOn]}>{v === 'registered' ? 'VAT registered (+20%)' : 'Not VAT registered'}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {Number.isFinite(netPence) && netPence > 0 && <Text style={styles.payoutValue}>Total including VAT: {gbp(netPence + vatPence)}</Text>}
+                    <Text style={styles.meta}>Vehicle</Text>
+                    <View style={styles.chipRow}>
+                      {opts.vehicles.map((v) => (
+                        <TouchableOpacity key={v.id} onPress={() => setVehicleId(v.id)} style={[styles.chip, vehicleId === v.id && styles.chipOn]}>
+                          <Text style={[styles.chipText, vehicleId === v.id && styles.chipTextOn]}>{v.registration}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TextInput style={styles.input} value={waiting} onChangeText={setWaiting} keyboardType="number-pad" placeholder="Waiting minutes included" placeholderTextColor={colors.textSecondary} />
+                    <TextInput style={styles.input} value={conditions} onChangeText={setConditions} placeholder="Extra charges that could apply" placeholderTextColor={colors.textSecondary} />
+                    <TextInput style={styles.input} value={notes} onChangeText={setNotes} placeholder="Notes" placeholderTextColor={colors.textSecondary} />
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.meta, { flex: 1 }]}>I confirm I am available for this job</Text>
+                      <Switch value={confirmed} onValueChange={setConfirmed} />
+                    </View>
+                    <PrimaryButton title={busy === o.id ? 'SENDING...' : 'SEND QUOTATION'} onPress={() => sendQuote(o)} disabled={busy !== null || !confirmed || !(netPence > 0)} style={styles.acceptBtn} />
+                    <TouchableOpacity onPress={() => setQuoting(null)}><Text style={[styles.meta, { textAlign: 'center' }]}>Cancel</Text></TouchableOpacity>
+                  </View>
+                )}
               </>
             )}
           </View>
@@ -223,5 +311,11 @@ const styles = StyleSheet.create({
   pending: { color: colors.gold, fontSize: typography.fontSize.xs, fontWeight: '600' },
   acceptBtn: { width: '100%' },
   section: { color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginTop: spacing.md },
-  error: { color: '#F87171' }
+  error: { color: '#F87171' },
+  input: { backgroundColor: colors.charcoalSurface, borderWidth: 1, borderColor: colors.charcoalBorder, borderRadius: 6, color: colors.white, padding: spacing.sm },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  chip: { borderWidth: 1, borderColor: colors.charcoalBorder, borderRadius: 16, paddingHorizontal: spacing.sm, paddingVertical: 6 },
+  chipOn: { borderColor: colors.gold, backgroundColor: 'rgba(215,182,93,0.15)' },
+  chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  chipTextOn: { color: colors.gold }
 });

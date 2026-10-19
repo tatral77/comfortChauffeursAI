@@ -11,7 +11,8 @@ import {
   UpdateMemberDto,
   PreferredChauffeurDto,
   PublishOpportunityDto,
-  DecisionDto
+  DecisionDto,
+  SubmitQuotationDto
 } from './dto/opportunities.dto';
 
 @Controller()
@@ -89,8 +90,12 @@ export class OpportunitiesController {
   @Post(['admin/opportunities/sweep', 'api/v1/admin/opportunities/sweep'])
   @Roles('admin')
   async sweep() {
-    return { expired: await this.svc.expireDue(), notified: await this.svc.notifyVisibleRecipients() };
+    return { expired: await this.svc.expireDue(), notified: await this.svc.notifyVisibleRecipients(), nominationsOverdue: await this.svc.flagOverdueNominations() };
   }
+
+  @Get(['admin/opportunities/:id/comparison', 'api/v1/admin/opportunities/:id/comparison'])
+  @Roles('admin', 'operations')
+  comparison(@Param('id', ParseIdPipe) id: string) { return this.svc.compare(id); }
 
   @Get(['admin/opportunities/:id', 'api/v1/admin/opportunities/:id'])
   @Roles('admin', 'operations')
@@ -121,6 +126,12 @@ export class OpportunitiesController {
 
   @Get(['supplier/opportunities/:id', 'api/v1/supplier/opportunities/:id'])
   one(@Param('id', ParseIdPipe) id: string, @Request() req: any) { return this.svc.detailForSupplier(req.user.id, id); }
+
+  @Get(['supplier/opportunities/:id/options', 'api/v1/supplier/opportunities/:id/options'])
+  options(@Param('id', ParseIdPipe) id: string, @Request() req: any) { return this.svc.supplierOptions(req.user.id, id); }
+
+  @Put(['supplier/opportunities/:id/quotation', 'api/v1/supplier/opportunities/:id/quotation'])
+  quote(@Param('id', ParseIdPipe) id: string, @Body() dto: SubmitQuotationDto, @Request() req: any) { return this.svc.submitQuotation(req.user.id, id, dto); }
 
   @Post(['supplier/opportunities/:id/accept', 'api/v1/supplier/opportunities/:id/accept'])
   accept(@Param('id', ParseIdPipe) id: string, @Request() req: any) { return this.svc.acceptAsSupplier(req.user.id, id); }

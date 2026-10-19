@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { getSupplierOpportunities, acceptSupplierOpportunity, withdrawSupplierResponse } from '@/lib/api';
+import { getSupplierOpportunities, acceptSupplierOpportunity, withdrawSupplierResponse, getSupplierOptions, submitSupplierQuotation } from '@/lib/api';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' });
+const lab: React.CSSProperties = { color: '#9CA3AF', fontSize: '0.8rem', display: 'grid', gap: '4px' };
+const fld: React.CSSProperties = { padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px' };
 const card: React.CSSProperties = { background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '18px' };
 
 /**
@@ -41,6 +43,57 @@ export default function SupplierOpportunities({ title }: { title: string }) {
       setNotice(r.message || 'Done.');
     } catch (e: any) {
       setError(e.message || 'Could not accept this job.');
+    } finally {
+      setBusy(null);
+      load(true);
+    }
+  }
+
+  // ---- quotation form
+  const [quoting, setQuoting] = useState<any | null>(null);
+  const [options, setOptions] = useState<any | null>(null);
+  const emptyForm = { pounds: '', vat: 'not_registered', vehicle: '', chauffeur: '', waiting: '', included: '', conditions: '', notes: '', expires: '', available: false };
+  const [form, setForm] = useState(emptyForm);
+
+  async function openQuote(o: any) {
+    setQuoting(o);
+    setForm(emptyForm);
+    setOptions(null);
+    try {
+      const opts = await getSupplierOptions(o.id);
+      setOptions(opts);
+      setForm((f) => ({ ...f, vehicle: opts.vehicles[0]?.id || '' }));
+    } catch (e: any) {
+      setError(e.message || 'Could not load your vehicles.');
+      setQuoting(null);
+    }
+  }
+
+  const netPence = form.pounds.trim() === '' ? NaN : Math.round(Number(form.pounds) * 100);
+  const vatPence = form.vat === 'registered' && Number.isFinite(netPence) ? Math.round((netPence * 20) / 100) : 0;
+
+  async function sendQuote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quoting) return;
+    setBusy(quoting.id);
+    setError('');
+    try {
+      const r = await submitSupplierQuotation(quoting.id, {
+        net_price_pence: netPence,
+        vat_status: form.vat,
+        proposed_vehicle_id: form.vehicle || undefined,
+        proposed_chauffeur_id: form.chauffeur || undefined,
+        availability_confirmed: form.available,
+        included_waiting_minutes: form.waiting === '' ? undefined : Number(form.waiting),
+        included_distance_or_hours: form.included || undefined,
+        additional_charge_conditions: form.conditions || undefined,
+        notes: form.notes || undefined,
+        expires_at: form.expires ? new Date(form.expires).toISOString() : undefined
+      });
+      setNotice(`Quotation sent: ${gbp(r.totalPricePence)} including VAT (revision ${r.revision}). You can change it until the job is awarded.`);
+      setQuoting(null);
+    } catch (err: any) {
+      setError(err.message || 'Could not send the quotation.');
     } finally {
       setBusy(null);
       load(true);
@@ -108,14 +161,79 @@ export default function SupplierOpportunities({ title }: { title: string }) {
                 )}
               </div>
             ) : (
-              <div style={{ color: '#D7B65D', marginTop: '14px' }}>
-                {o.mode === 'target_price' && o.targetPricePence != null ? `Target price ${gbp(o.targetPricePence)}. ` : ''}
-                This job needs a price quotation. Submitting quotations arrives in the next update.
+              <div style={{ marginTop: '14px' }}>
+                {o.mode === 'target_price' && o.targetPricePence != null && <div style={{ color: '#D7B65D', marginBottom: '8px' }}>Target price {gbp(o.targetPricePence)}. Other prices are welcome.</div>}
+                {o.myResponse && <div style={{ color: '#D7B65D', marginBottom: '8px' }}>Your quotation: {String(o.myResponse).replace('submitted', 'sent').replace('revised', 'revised, sent')}. You can change or withdraw it until the job is awarded.</div>}
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button disabled={busy !== null} onClick={() => openQuote(o)} style={{ background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer' }}>
+                    {o.myResponse ? 'Change my quotation' : 'Send a quotation'}
+                  </button>
+                  {o.myResponse && <button disabled={busy === o.id} onClick={() => withdraw(o)} style={{ background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', padding: '10px 16px', borderRadius: '6px', cursor: 'pointer' }}>Withdraw</button>}
+                </div>
               </div>
             )}
           </div>
         ))}
       </div>
+
+
+      {quoting && (
+        <div role="dialog" aria-modal="true" aria-label="Send a quotation" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' }}>
+          <form onSubmit={sendQuote} style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '560px', maxHeight: '92vh', overflowY: 'auto', display: 'grid', gap: '12px' }}>
+            <h3 style={{ color: '#F3F4F6', margin: 0 }}>Quotation for {quoting.reference}</h3>
+            {!options ? <div style={{ color: '#D7B65D' }}>Loading your vehicles...</div> : (
+              <>
+                <label style={lab}>Your price before VAT (£)
+                  <input required inputMode="decimal" value={form.pounds} onChange={(e) => setForm({ ...form, pounds: e.target.value })} placeholder="150.00" style={fld} />
+                </label>
+                <label style={lab}>VAT
+                  <select value={form.vat} onChange={(e) => setForm({ ...form, vat: e.target.value })} style={fld}>
+                    <option value="not_registered">I am not VAT registered</option>
+                    <option value="registered">I am VAT registered (20% added)</option>
+                  </select>
+                </label>
+                {Number.isFinite(netPence) && netPence > 0 && (
+                  <div style={{ color: '#E5E7EB' }}>Total including VAT: <strong style={{ color: '#81C784' }}>{gbp(netPence + vatPence)}</strong>{vatPence > 0 ? ` (VAT ${gbp(vatPence)})` : ''}. We compare suppliers on this total.</div>
+                )}
+                <label style={lab}>Vehicle
+                  <select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })} style={fld}>
+                    <option value="">Not decided yet</option>
+                    {options.vehicles.map((v: any) => <option key={v.id} value={v.id}>{v.registration} - {v.make} {v.model}</option>)}
+                  </select>
+                </label>
+                <label style={lab}>Driver, if known
+                  <select value={form.chauffeur} onChange={(e) => setForm({ ...form, chauffeur: e.target.value })} style={fld}>
+                    <option value="">To be named later</option>
+                    {options.chauffeurs.map((c: any) => <option key={c.id} value={c.id}>{c.callsign} - {c.name}</option>)}
+                  </select>
+                </label>
+                <label style={lab}>Waiting time included (minutes)
+                  <input type="number" min={0} value={form.waiting} onChange={(e) => setForm({ ...form, waiting: e.target.value })} style={fld} />
+                </label>
+                <label style={lab}>Miles or hours included
+                  <input value={form.included} onChange={(e) => setForm({ ...form, included: e.target.value })} placeholder="e.g. up to 40 miles" style={fld} />
+                </label>
+                <label style={lab}>Extra charges that could apply
+                  <textarea rows={2} value={form.conditions} onChange={(e) => setForm({ ...form, conditions: e.target.value })} style={fld} />
+                </label>
+                <label style={lab}>Notes
+                  <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={fld} />
+                </label>
+                <label style={lab}>Price valid until (optional)
+                  <input type="datetime-local" value={form.expires} onChange={(e) => setForm({ ...form, expires: e.target.value })} style={fld} />
+                </label>
+                <label style={{ color: '#E5E7EB', display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} /> I confirm I am available for this job
+                </label>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button type="button" onClick={() => setQuoting(null)} style={{ background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}>Cancel</button>
+                  <button type="submit" disabled={busy !== null || !form.available || !(netPence > 0)} style={{ background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', padding: '8px 18px', borderRadius: '6px', cursor: 'pointer', opacity: !form.available || !(netPence > 0) ? 0.5 : 1 }}>Send quotation</button>
+                </div>
+              </>
+            )}
+          </form>
+        </div>
+      )}
 
       {data && data.recentlyAssigned.length > 0 && (
         <>

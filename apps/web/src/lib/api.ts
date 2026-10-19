@@ -1256,3 +1256,7 @@ export const withdrawOpportunity = (id: string, reason: string) => dispatchReque
 export const getSupplierOpportunities = () => dispatchRequest('GET', '/supplier/opportunities');
 export const acceptSupplierOpportunity = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/accept`);
 export const withdrawSupplierResponse = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/withdraw-response`);
+
+export const getSupplierOptions = (id: string) => dispatchRequest('GET', `/supplier/opportunities/${id}/options`);
+export const submitSupplierQuotation = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/supplier/opportunities/${id}/quotation`, data);
+export const getOpportunityComparison = (id: string) => dispatchRequest('GET', `/admin/opportunities/${id}/comparison`);

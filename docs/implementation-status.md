@@ -391,3 +391,6 @@ See `docs/Dispatch_Phase2_Assignment.md`. Eligible-chauffeur search (preferred f
 
 ### Dispatch Phase 3: dispatch groups, preferred suppliers, opportunity marketplace (19 Oct 2026)
 See `docs/Dispatch_Phase3_Marketplace.md`. Groups with approval and suspension, preferred ranking with private notes, preferred-first publication with a head start, redacted supplier view, fixed-rate acceptance with administrator approval or first-accept, database-enforced closing on assignment/cancellation with a temporary Assigned card, supplier pages on web and mobile. Quotation submission and comparison is Phase 4. Migration `20261031000001_dispatch_marketplace.sql`; tests `tests/dispatch_marketplace.test.js` (14 checks). Screens are type-checked, not run on a device.
+
+### Dispatch Phase 4: supplier quotations and award (19 Oct 2026)
+See `docs/Dispatch_Phase4_Quotations.md`. Supplier quotations with server-calculated VAT-inclusive totals, revisions with history, staff comparison that never auto-picks, an atomic award with a recorded reason, separate agreed supplier price (customer fare untouched), unsuccessful-supplier updates, supplier-awarded-driver-pending deadline and alert. Migration `20261101000001_supplier_quotations.sql`; tests `tests/dispatch_quotations.test.js` (12 checks). Screens are type-checked, not run on a device.
