@@ -4,6 +4,7 @@ import {
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateContactDto } from './dto/create-contact.dto';
 import { ContactEnquiryResponseDto } from '@comfort-chauffeurs/contracts';
 
@@ -11,7 +12,10 @@ import { ContactEnquiryResponseDto } from '@comfort-chauffeurs/contracts';
 export class ContactService {
   private readonly logger = new Logger(ContactService.name);
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
 
   private generateReference(): string {
     const now = new Date();
@@ -169,6 +173,19 @@ export class ContactService {
     });
 
     this.logger.log(`Created contact enquiry ${reference} successfully`);
+
+    this.notifications
+      .notifyRoles(
+        {
+          title: 'New website enquiry',
+          body: `${dto.name}: ${(dto.subject || dto.message || '').replace(/\s+/g, ' ').slice(0, 140)}`,
+          category: 'alert',
+          reference,
+          route: '/(admin)/enquiries'
+        },
+        ['admin', 'operations', 'customer_support']
+      )
+      .catch(() => undefined);
 
     return {
       reference,

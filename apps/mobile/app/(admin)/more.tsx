@@ -1,100 +1,96 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { colors, layout, spacing, typography } from '../../src/theme/tokens';
-import { BrandHeader } from '../../src/components/BrandHeader';
-import { SecondaryButton } from '../../src/components/SecondaryButton';
-import { RoleSwitcher } from '../../src/components/RoleSwitcher';
 import { useAuth } from '../../src/auth/AuthContext';
+import { adminApi, canAccess, StaffFeature } from '../../src/admin/adminApi';
+import { AdminScreen, Btn, Notice, SectionTitle, useAction } from '../../src/admin/ui';
+import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
+import { colors, layout, spacing, typography } from '../../src/theme/tokens';
+
+const AREAS: Array<{ feature: StaffFeature; route: string; title: string; sub: string; glyph: string }> = [
+  { feature: 'enquiries', route: '/(admin)/enquiries', title: 'Enquiries', sub: 'Website messages and replies', glyph: '✉' },
+  { feature: 'customers', route: '/(admin)/customers', title: 'Customers', sub: 'Accounts and contact details', glyph: '👥' },
+  { feature: 'partners', route: '/(admin)/partners', title: 'Partners & Compliance', sub: 'Applications and document review', glyph: '🛡' },
+  { feature: 'finance', route: '/(admin)/finance', title: 'Finance', sub: 'Summary and supplier payables', glyph: '£' },
+  { feature: 'reviews', route: '/(admin)/reviews', title: 'Website reviews', sub: 'Publish or hide customer reviews', glyph: '★' },
+  { feature: 'audit', route: '/(admin)/audit', title: 'Audit log', sub: 'Who did what, and when', glyph: '☰' }
+];
 
 export default function AdminMoreScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const act = useAction();
 
   const handleLogout = async () => {
+    setSigningOut(true);
     try {
-      setIsLoggingOut(true);
       await logout();
-      router.replace('/(auth)/login');
-    } catch {
-      router.replace('/(auth)/login');
     } finally {
-      setIsLoggingOut(false);
+      router.replace('/(auth)/login');
+      setSigningOut(false);
     }
   };
 
+  const visible = AREAS.filter((a) => canAccess(user?.roles, a.feature));
+  const canCheck = canAccess(user?.roles, 'dispatch');
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <BrandHeader title="Staff & Operations" subtitle="Privileged administration portal" />
+    <AdminScreen title="Staff & Operations" subtitle="More tools and settings">
+      <View style={s.card}>
+        <Text style={s.pre}>SIGNED IN</Text>
+        <Text style={s.name}>{user?.fullName || 'Staff member'}</Text>
+        <Text style={s.meta}>{user?.email}</Text>
+        <Text style={s.roles}>Roles: {user?.roles?.join(', ').toUpperCase()}</Text>
+      </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.card}>
-          <Text style={styles.pre}>AUTHENTICATED STAFF MEMBER</Text>
-          <Text style={styles.name}>{user?.fullName || 'Operations Officer'}</Text>
-          <Text style={styles.meta}>{user?.email}</Text>
-          <Text style={styles.roles}>
-            Assigned Roles: {user?.roles?.join(', ').toUpperCase()}
-          </Text>
-        </View>
+      {visible.length > 0 && <SectionTitle>Areas</SectionTitle>}
+      {visible.map((a) => (
+        <TouchableOpacity key={a.route} style={s.item} onPress={() => router.push(a.route as any)} accessibilityRole="button">
+          <Text style={s.glyph}>{a.glyph}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.itemTitle}>{a.title}</Text>
+            <Text style={s.itemSub}>{a.sub}</Text>
+          </View>
+          <Text style={s.chev}>›</Text>
+        </TouchableOpacity>
+      ))}
 
-        <RoleSwitcher />
+      <SectionTitle>Notifications</SectionTitle>
+      <NotificationSettingsCard />
+      {canCheck && (
+        <>
+          {act.notice && <Notice type={act.notice.type} text={act.notice.text} />}
+          <Btn
+            title="Check expiring documents now"
+            variant="secondary"
+            loading={act.busy === 'compliance'}
+            onPress={() =>
+              act.run('compliance', async () => {
+                const r = await adminApi.complianceCheck();
+                act.setNotice({ type: 'success', text: r.sent ? `${r.sent} new expiry alert${r.sent === 1 ? '' : 's'} sent to the operations team.` : 'Nothing new to report. Every document is in date or already announced.' });
+              }, '')
+            }
+          />
+        </>
+      )}
 
-        <SecondaryButton
-          title={isLoggingOut ? "SIGNING OUT..." : "SIGN OUT"}
-          onPress={handleLogout}
-          loading={isLoggingOut}
-          disabled={isLoggingOut}
-          style={styles.logoutBtn}
-        />
-      </ScrollView>
-    </SafeAreaView>
+      <RoleSwitcher />
+      <Btn title={signingOut ? 'Signing out...' : 'Sign out'} variant="secondary" loading={signingOut} onPress={handleLogout} />
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.charcoal
-  },
-  content: {
-    padding: spacing.gutter,
-    paddingBottom: spacing.xxxl
-  },
-  card: {
-    backgroundColor: colors.charcoalCard,
-    borderRadius: layout.cardBorderRadius,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.charcoalBorder,
-    marginBottom: spacing.md
-  },
-  pre: {
-    color: colors.gold,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    marginBottom: spacing.xs
-  },
-  name: {
-    color: colors.white,
-    fontFamily: typography.fontFamily.serif,
-    fontSize: typography.fontSize.headingCompact,
-    fontWeight: '700'
-  },
-  meta: {
-    color: colors.textSecondary,
-    fontSize: typography.fontSize.body,
-    marginTop: 2
-  },
-  roles: {
-    color: colors.gold,
-    fontSize: typography.fontSize.xs,
-    fontWeight: '600',
-    marginTop: spacing.sm
-  },
-  logoutBtn: {
-    marginTop: spacing.lg
-  }
+const s = StyleSheet.create({
+  card: { backgroundColor: colors.charcoalCard, borderRadius: layout.cardBorderRadius, padding: spacing.lg, borderWidth: 1, borderColor: colors.charcoalBorder },
+  pre: { color: colors.gold, fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginBottom: spacing.xs },
+  name: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: typography.fontSize.headingCompact, fontWeight: '700' },
+  meta: { color: colors.textSecondary, fontSize: typography.fontSize.body, marginTop: 2 },
+  roles: { color: colors.gold, fontSize: typography.fontSize.xs, fontWeight: '600', marginTop: spacing.sm },
+  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.charcoalCard, borderRadius: layout.cardBorderRadius, borderWidth: 1, borderColor: colors.charcoalBorder, padding: spacing.lg, minHeight: 64 },
+  glyph: { color: colors.gold, fontSize: 20, width: 28, textAlign: 'center' },
+  itemTitle: { color: colors.white, fontSize: typography.fontSize.body, fontWeight: '600' },
+  itemSub: { color: colors.textSecondary, fontSize: typography.fontSize.xs },
+  chev: { color: colors.gold, fontSize: 22 }
 });

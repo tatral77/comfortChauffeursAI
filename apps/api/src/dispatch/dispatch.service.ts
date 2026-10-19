@@ -6,11 +6,22 @@ import {
   ForbiddenException
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AssignJobDto, ReassignJobDto, ReleaseAssignmentDto, CreateHoldDto } from './dto/dispatch.dto';
 
 @Injectable()
 export class DispatchService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
+
+  private when(value: unknown): string {
+    const d = value ? new Date(value as string) : null;
+    return d && !Number.isNaN(d.getTime())
+      ? d.toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' })
+      : 'time to be confirmed';
+  }
 
   async getOverview() {
     // 1. Unassigned jobs
@@ -331,6 +342,15 @@ export class DispatchService {
       );
 
       await client.query('COMMIT');
+      this.notifications
+        .notifyChauffeur(chauffeur.id, {
+          title: 'New job assigned',
+          body: `${job.public_reference}: pickup ${this.when(job.pickup_at)} from ${job.pickup_address}`.slice(0, 220),
+          category: 'dispatch',
+          reference: job.public_reference,
+          route: `/(chauffeur)/job/${job.id}`
+        })
+        .catch(() => undefined);
       return assignRes.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
@@ -490,6 +510,26 @@ export class DispatchService {
       );
 
       await client.query('COMMIT');
+      this.notifications
+        .notifyChauffeur(chauffeur.id, {
+          title: 'Job reassigned to you',
+          body: `${job.public_reference}: pickup ${this.when(job.pickup_at)} from ${job.pickup_address}`.slice(0, 220),
+          category: 'dispatch',
+          reference: job.public_reference,
+          route: `/(chauffeur)/job/${job.id}`
+        })
+        .catch(() => undefined);
+      if (previousChauffeurId && previousChauffeurId !== chauffeur.id) {
+        this.notifications
+          .notifyChauffeur(previousChauffeurId, {
+            title: 'Job reassigned',
+            body: `${job.public_reference} has been reassigned to another chauffeur.`,
+            category: 'dispatch',
+            reference: job.public_reference,
+            route: '/(chauffeur)/jobs'
+          })
+          .catch(() => undefined);
+      }
       return newAssign.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
@@ -541,6 +581,16 @@ export class DispatchService {
       );
 
       await client.query('COMMIT');
+      if (job.assigned_chauffeur_id) {
+        this.notifications
+          .notifyChauffeur(job.assigned_chauffeur_id, {
+            title: 'Job released',
+            body: `A job you were assigned to has been released by dispatch. ${dto.reason || ''}`.trim().slice(0, 220),
+            category: 'dispatch',
+            route: '/(chauffeur)/jobs'
+          })
+          .catch(() => undefined);
+      }
       return { success: true, message: 'Assignment released successfully.' };
     } catch (err) {
       await client.query('ROLLBACK');

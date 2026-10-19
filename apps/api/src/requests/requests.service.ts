@@ -5,6 +5,7 @@ import {
   BadRequestException
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreateChangeRequestDto,
   ChangeRequestDto,
@@ -15,7 +16,10 @@ import {
 
 @Injectable()
 export class RequestsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
 
   async createChangeRequest(
     dto: CreateChangeRequestDto,
@@ -56,6 +60,16 @@ export class RequestsService {
        VALUES ($1, 'customer', 'change_request', $2, 'create', $3)`,
       [user.id, cr.id, JSON.stringify({ bookingId: dto.bookingId, type: dto.requestType })]
     );
+
+    this.notifications
+      .notifyRoles({
+        title: 'Change request',
+        body: `${booking.public_reference}: ${String(dto.requestType).replace(/_/g, ' ')}. ${String(dto.details || '').slice(0, 120)}`,
+        category: 'booking_update',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${dto.bookingId}`
+      })
+      .catch(() => undefined);
 
     return {
       id: cr.id,
@@ -106,6 +120,16 @@ export class RequestsService {
        VALUES ($1, 'customer', 'cancellation_request', $2, 'create', $3)`,
       [user.id, can.id, JSON.stringify({ bookingId: dto.bookingId })]
     );
+
+    this.notifications
+      .notifyRoles({
+        title: 'Cancellation request',
+        body: `${booking.public_reference}: ${String(dto.reason || '').slice(0, 140)}`,
+        category: 'alert',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${dto.bookingId}`
+      })
+      .catch(() => undefined);
 
     return {
       id: can.id,

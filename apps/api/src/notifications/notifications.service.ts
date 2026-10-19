@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { PushService } from './push.service';
 
 export interface CreateNotificationDto {
   userId: string;
@@ -8,13 +9,18 @@ export interface CreateNotificationDto {
   category?: 'message' | 'booking_update' | 'quote' | 'dispatch' | 'alert' | string;
   reference?: string;
   data?: Record<string, any>;
+  /** Screen to open when the push notification is tapped, e.g. "/(admin)/booking/<id>". */
+  route?: string;
 }
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly push: PushService
+  ) {}
 
   async getUserNotifications(userId: string, limit = 50) {
     const res = await this.db.query(
@@ -23,7 +29,7 @@ export class NotificationsService {
        WHERE user_id = $1
        ORDER BY created_at DESC
        LIMIT $2`,
-      [userId, limit]
+      [userId, Math.min(Math.max(limit || 50, 1), 100)]
     );
 
     const countRes = await this.db.query(
@@ -70,79 +76,85 @@ export class NotificationsService {
     return { success: true };
   }
 
+  /** Stores an in-app notification and sends the same text as a push notification to the user's phones. */
   async createNotification(dto: CreateNotificationDto) {
     try {
+      const data = { ...(dto.data || {}), ...(dto.route ? { route: dto.route } : {}) };
       const res = await this.db.query(
         `INSERT INTO user_notifications (user_id, title, body, category, reference, data)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, user_id, title, body, category, reference, data, is_read, created_at`,
-        [
-          dto.userId,
-          dto.title,
-          dto.body,
-          dto.category || 'message',
-          dto.reference || null,
-          JSON.stringify(dto.data || {})
-        ]
+        [dto.userId, dto.title, dto.body, dto.category || 'message', dto.reference || null, JSON.stringify(data)]
       );
 
-      const notification = res.rows[0];
+      // Push is best-effort and never delays or fails the action that caused it.
+      this.push
+        .sendToUser(dto.userId, {
+          title: dto.title,
+          body: dto.body,
+          route: dto.route,
+          category: dto.category,
+          reference: dto.reference,
+          data: dto.data
+        })
+        .catch((err) => this.logger.warn(`Push dispatch failed for user ${dto.userId}: ${err.message}`));
 
-      // Dispatch Push Notification to registered devices asynchronously
-      this.dispatchPushNotification(dto).catch((err) => {
-        this.logger.warn(`Push dispatch failed for user ${dto.userId}: ${err.message}`);
-      });
-
-      return notification;
+      return res.rows[0];
     } catch (err: any) {
       this.logger.error(`Failed to create user notification: ${err.message}`);
       return null;
     }
   }
 
-  private async dispatchPushNotification(dto: CreateNotificationDto) {
-    const devicesRes = await this.db.query(
-      `SELECT device_token, platform FROM user_devices WHERE user_id = $1`,
-      [dto.userId]
-    );
-
-    if (devicesRes.rows.length === 0) return;
-
-    const messages = devicesRes.rows
-      .filter((d) => d.device_token && typeof d.device_token === 'string')
-      .map((d) => ({
-        to: d.device_token,
-        sound: 'default',
-        title: dto.title,
-        body: dto.body,
-        data: {
-          category: dto.category,
-          reference: dto.reference,
-          ...dto.data
-        }
-      }));
-
-    if (messages.length === 0) return;
-
+  /** Notifies every user holding one of the roles (default: the operations staff). Never throws. */
+  async notifyRoles(dto: Omit<CreateNotificationDto, 'userId'>, roles: string[] = ['admin', 'operations'], excludeUserId?: string) {
     try {
-      // Send to Expo Push Notifications Gateway
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Accept-encoding': 'gzip, deflate',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(messages)
-      });
-
-      if (!response.ok) {
-        this.logger.warn(`Expo push gateway returned status: ${response.status}`);
-      } else {
-        this.logger.log(`Dispatched ${messages.length} push notification(s) for user ${dto.userId}`);
+      const staff = await this.db.query(`SELECT DISTINCT user_id FROM role_memberships WHERE role = ANY($1::text[])`, [roles]);
+      for (const s of staff.rows) {
+        if (excludeUserId && s.user_id === excludeUserId) continue;
+        await this.createNotification({ ...dto, userId: s.user_id });
       }
-    } catch (pushErr: any) {
-      this.logger.warn(`Push delivery network error: ${pushErr.message}`);
+    } catch (err: any) {
+      this.logger.warn(`notifyRoles failed: ${err.message}`);
     }
+  }
+
+  /** Notifies a company chauffeur by their chauffeur record id. Never throws. */
+  async notifyChauffeur(chauffeurId: string, dto: Omit<CreateNotificationDto, 'userId'>) {
+    try {
+      const r = await this.db.query(`SELECT user_id FROM chauffeurs WHERE id = $1`, [chauffeurId]);
+      if (r.rows[0]?.user_id) await this.createNotification({ ...dto, userId: r.rows[0].user_id });
+    } catch (err: any) {
+      this.logger.warn(`notifyChauffeur failed: ${err.message}`);
+    }
+  }
+
+  async getPreferences(userId: string) {
+    const r = await this.db.query(`SELECT push_enabled FROM notification_preferences WHERE user_id = $1`, [userId]);
+    const devices = await this.db.query(`SELECT device_token FROM user_devices WHERE user_id = $1`, [userId]);
+    return {
+      pushEnabled: r.rows.length ? r.rows[0].push_enabled : true,
+      registeredDevices: devices.rows.filter((d: any) => PushService.isExpoToken(d.device_token)).length
+    };
+  }
+
+  async setPreferences(userId: string, pushEnabled: boolean) {
+    await this.db.query(
+      `INSERT INTO notification_preferences (user_id, push_enabled, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET push_enabled = $2, updated_at = NOW()`,
+      [userId, pushEnabled]
+    );
+    return this.getPreferences(userId);
+  }
+
+  /** Sends a test notification to the caller so they can confirm push works on their phone. */
+  async sendTest(userId: string) {
+    const created = await this.createNotification({
+      userId,
+      title: 'Comfort Chauffeurs test notification',
+      body: 'If you can read this on your phone, push notifications are working.',
+      category: 'alert'
+    });
+    return { sent: !!created, ...(await this.getPreferences(userId)) };
   }
 }

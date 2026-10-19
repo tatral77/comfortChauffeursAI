@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { UserProfile, UserRole, LoginDto, RegisterDto } from '@comfort-chauffeurs/contracts';
 import { api } from '../api/client';
+import { NotificationService } from '../notifications/NotificationService';
 import { authStorage } from './storage';
 
 export type WorkspaceRole = 'customer' | 'company_chauffeur' | 'admin' | 'external_chauffeur';
@@ -117,6 +118,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     try {
       // Revoke server-side first (best effort): kills access + refresh tokens on every device.
+      await NotificationService.unregister().catch(() => undefined);
       await api.logout().catch(() => undefined);
       await authStorage.clearAll();
     } catch {} finally {

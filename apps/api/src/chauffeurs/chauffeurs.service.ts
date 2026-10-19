@@ -5,6 +5,7 @@ import {
   ForbiddenException
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   JobActionDto,
   VehicleCheckDto,
@@ -28,7 +29,10 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 
 @Injectable()
 export class ChauffeursService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
 
   private async getChauffeurByUserId(userId: string) {
     const res = await this.db.query(
@@ -226,6 +230,15 @@ export class ChauffeursService {
           `Chauffeur ${chauffeur.callsign} marked passenger as no-show. Reason/notes: ${dto.notes || 'None provided'}. Dispatcher review required before any financial consequence.`
         ]
       );
+      this.notifications
+        .notifyRoles({
+          title: 'Passenger no-show',
+          body: `${job.public_reference}: ${chauffeur.callsign} marked a no-show. Review needed.`,
+          category: 'alert',
+          reference: job.public_reference,
+          route: '/(admin)/dispatch'
+        })
+        .catch(() => undefined);
     }
 
     return {
@@ -316,6 +329,15 @@ export class ChauffeursService {
       [dto.vehicle_id, chauffeur.id, dto.severity, dto.description]
     );
 
+    this.notifications
+      .notifyRoles({
+        title: dto.severity === 'critical' ? 'CRITICAL vehicle defect' : 'Vehicle defect reported',
+        body: `${chauffeur.callsign}: ${String(dto.description).slice(0, 160)}`,
+        category: 'alert',
+        route: '/(admin)/fleet'
+      })
+      .catch(() => undefined);
+
     // If critical defect, immediately place vehicle in maintenance and trigger escalation task
     if (dto.severity === 'critical') {
       await this.db.query(
@@ -376,6 +398,15 @@ export class ChauffeursService {
       RETURNING *;`,
       [chauffeur.id, dto.start_date, dto.end_date, dto.reason]
     );
+
+    this.notifications
+      .notifyRoles({
+        title: 'Leave request',
+        body: `${chauffeur.callsign}: ${dto.start_date} to ${dto.end_date}`,
+        category: 'alert',
+        route: '/(admin)/fleet'
+      })
+      .catch(() => undefined);
 
     return res.rows[0];
   }

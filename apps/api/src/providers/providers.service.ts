@@ -7,6 +7,7 @@ import {
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   ApplyPartnerDto,
   ReviewApplicationDto,
@@ -24,7 +25,10 @@ import {
 export class ProvidersService {
   private readonly logger = new Logger(ProvidersService.name);
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
 
   // 1. PUBLIC / APPLICANT JOURNEY
 
@@ -47,6 +51,7 @@ export class ProvidersService {
          RETURNING *;`,
         [dto.applicantType, status, JSON.stringify(dto), submittedAt, appId]
       );
+      this.notifySubmitted(status);
       return res.rows[0];
     }
 
@@ -57,7 +62,15 @@ export class ProvidersService {
       [userId, dto.applicantType, status, JSON.stringify(dto), submittedAt]
     );
 
+    this.notifySubmitted(status);
     return res.rows[0];
+  }
+
+  private notifySubmitted(status: string) {
+    if (status !== 'submitted') return;
+    this.notifications
+      .notifyRoles({ title: 'New partner application', body: 'A chauffeur or company has applied to work with us.', category: 'alert', route: '/(admin)/partners' })
+      .catch(() => undefined);
   }
 
   async getMyApplications(userId: string) {

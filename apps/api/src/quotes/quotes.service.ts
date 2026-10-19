@@ -674,6 +674,15 @@ export class QuotesService {
     this.emailOutboxService.processOutbox().catch((err) => {
       this.logger.warn(`Failed to immediately process outbox after quote acceptance: ${err.message}`);
     });
+    this.notificationsService
+      .notifyRoles({
+        title: 'Quotation accepted',
+        body: `${booking.public_reference}: ${user.fullName || 'The client'} accepted version ${quote.version_number}. Booking is confirmed.`,
+        category: 'quote',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${quote.booking_id}`
+      })
+      .catch(() => undefined);
     return accepted;
   }
 

@@ -6,6 +6,7 @@ import {
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
@@ -16,7 +17,8 @@ export class BookingsService {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly vehiclesService: VehiclesService
+    private readonly vehiclesService: VehiclesService,
+    private readonly notifications: NotificationsService
   ) {}
 
   private generateReference(): string {
@@ -115,6 +117,7 @@ export class BookingsService {
     }
 
     // 6. Atomic Transaction
+    let createdBookingId: string | null = null;
     await this.db.transaction(async (client) => {
       // Insert Booking
       const bookingRes = await client.query(
@@ -152,6 +155,7 @@ export class BookingsService {
       );
 
       const bookingId = bookingRes.rows[0].id;
+      createdBookingId = bookingId;
 
       // Compile airport details
       const airportDetails =
@@ -305,6 +309,17 @@ export class BookingsService {
     });
 
     this.logger.log(`Created booking request ${reference} successfully`);
+
+    // Tell the operations team straight away (in-app and push). Never blocks or fails the booking.
+    this.notifications
+      .notifyRoles({
+        title: 'New booking request',
+        body: `${reference}: ${dto.bookerName}, ${dto.pickupAddress} to ${dto.dropoffAddress}`.slice(0, 220),
+        category: 'booking_update',
+        reference,
+        route: createdBookingId ? `/(admin)/booking/${createdBookingId}` : '/(admin)/bookings'
+      })
+      .catch(() => undefined);
 
     return {
       reference,

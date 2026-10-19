@@ -13,6 +13,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 import { clearChauffeurOfflineData } from '../../src/storage/chauffeurOffline';
 
@@ -192,6 +193,7 @@ export default function ChauffeurAccountScreen() {
         </View>
 
         {/* Workspace Switcher */}
+        <NotificationSettingsCard />
         <RoleSwitcher />
 
         {/* Secure Sign Out */}

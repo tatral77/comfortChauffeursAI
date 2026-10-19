@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ProvidersService } from './providers.service';
 import { InitiateDocumentUploadDto, ReviewDocumentDto } from './dto/provider.dto';
 import {
@@ -41,7 +42,8 @@ export class DocumentsService {
     private readonly db: DatabaseService,
     private readonly providers: ProvidersService,
     private readonly scanner: ScannerService,
-    @Inject(STORAGE_ADAPTER) private readonly storage: StorageAdapter
+    @Inject(STORAGE_ADAPTER) private readonly storage: StorageAdapter,
+    private readonly notifications: NotificationsService
   ) {}
 
   /** Public projection: never expose storage keys or legacy URLs. */
@@ -206,6 +208,9 @@ export class DocumentsService {
         [documentId, nextStatus, verdict.status, verdict.engine, verdict.detail, sha256]
       );
       await this.audit(userId, roles, documentId, 'document_uploaded', { scan: verdict.status, engine: verdict.engine });
+      this.notifications
+        .notifyRoles({ title: 'Compliance document to review', body: 'A new document was uploaded and is waiting for review.', category: 'alert', route: '/(admin)/partners' })
+        .catch(() => undefined);
       return this.view(updated.rows[0]);
     } catch (err) {
       // Only roll back if we are still in the transient state (reject() already set a final one).

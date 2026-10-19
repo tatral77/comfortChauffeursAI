@@ -257,7 +257,7 @@ class ApiClient {
   }
 
   async unregisterDevice(deviceToken: string): Promise<{ success: boolean }> {
-    return this.request<{ success: boolean }>(`/api/v1/auth/devices/${deviceToken}`, {
+    return this.request<{ success: boolean }>(`/api/v1/auth/devices/${encodeURIComponent(deviceToken)}`, {
       method: 'DELETE'
     });
   }
@@ -358,6 +358,18 @@ class ApiClient {
     return this.request<{ success: boolean }>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
       method: 'PATCH'
     });
+  }
+
+  async getNotificationPreferences(): Promise<{ pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/preferences');
+  }
+
+  async setNotificationPreferences(pushEnabled: boolean): Promise<{ pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/preferences', { method: 'PUT', body: JSON.stringify({ pushEnabled }) });
+  }
+
+  async sendTestNotification(): Promise<{ sent: boolean; pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/test', { method: 'POST' });
   }
 
   async markAllNotificationsAsRead(): Promise<{ success: boolean }> {

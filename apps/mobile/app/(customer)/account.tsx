@@ -6,6 +6,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 
 export default function CustomerAccountScreen() {
@@ -100,6 +101,7 @@ export default function CustomerAccountScreen() {
         </View>
 
         {/* Multi-role workspace switcher */}
+        <NotificationSettingsCard />
         <RoleSwitcher />
 
         {/* Sign Out */}

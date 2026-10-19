@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { NotificationService } from './NotificationService';
+import { NotificationService, safeRoute } from './NotificationService';
 
 export interface AppNotification {
   id: string;
@@ -55,6 +57,24 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [token]);
 
+  // Tapping a push notification opens the screen it names (cold start included).
+  useEffect(() => {
+    if (!token) return;
+    const open = (response: Notifications.NotificationResponse | null | undefined) => {
+      const route = safeRoute(response?.notification?.request?.content?.data);
+      if (route) {
+        try {
+          router.push(route as any);
+        } catch {
+          /* navigation not ready: the notification stays in the in-app list */
+        }
+      }
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
+    return () => sub.remove();
+  }, [token]);
+
   // Load and live poll notifications
   const refreshNotifications = useCallback(async () => {
     if (!token) return;
@@ -64,7 +84,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const unread = res.unreadCount || 0;
 
       // Check for newly arrived notifications to trigger local push notification banner
-      if (initialLoadDone.current) {
+      // (Skipped when this phone already receives real remote push, otherwise each alert would show twice.)
+      if (initialLoadDone.current && !NotificationService.hasRemotePush) {
         for (const item of items) {
           if (!knownNotificationIds.current.has(item.id) && !item.isRead) {
             NotificationService.triggerLocalPushNotification(
@@ -82,6 +103,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       setNotifications(items);
       setUnreadCount(unread);
+      NotificationService.setBadge(unread).catch(() => undefined);
     } catch {
       // Silently handle background polling failures
     }

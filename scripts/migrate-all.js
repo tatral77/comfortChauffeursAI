@@ -27,7 +27,8 @@ const path = require('path');
       ['20261024000001_user_notifications', 'user_notifications', 'is_read'],
       ['20261025000001_testimonials_and_stats', 'testimonials', 'consent_confirmed'],
       ['20261026000001_vehicle_specs_and_feature_groups', 'vehicles', 'feature_groups'],
-      ['20261027000001_team_values_and_legal_pages', 'team_members', 'photo_key']
+      ['20261027000001_team_values_and_legal_pages', 'team_members', 'photo_key'],
+      ['20261028000001_notification_preferences', 'notification_preferences', 'push_enabled']
     ];
     console.log(`Target database host: ${new URL(process.env.DATABASE_URL).host}`);
     let pending = 0;
