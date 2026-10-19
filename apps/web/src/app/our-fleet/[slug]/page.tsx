@@ -1,10 +1,10 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { getVehicleBySlug, getVehicles } from '../../../lib/api';
 import { money } from '../../../lib/siteConfig';
+import VehicleGallery from '../../../components/VehicleGallery';
 import {
   Users,
   Briefcase,
@@ -31,8 +31,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!vehicle) return { title: 'Vehicle Not Found' };
 
   return {
-    title: `${vehicle.displayName} Chauffeuring London — Rates & Specs`,
-    description: `${vehicle.shortDescription} Book the ${vehicle.displayName} with Comfort Chauffeurs London. Hourly, daily, and airport transfer rates.`
+    title: vehicle.seoTitle || `${vehicle.displayName} Chauffeuring London — Rates & Specs`,
+    description:
+      vehicle.seoDescription ||
+      `${vehicle.shortDescription} Book the ${vehicle.displayName} with Comfort Chauffeurs London. Hourly, daily, and airport transfer rates.`
   };
 }
 
@@ -44,11 +46,16 @@ export default async function VehicleDetailPage({ params }: Props) {
   const allVehicles = await getVehicles();
   const others = allVehicles.filter((v) => v.slug !== vehicle.slug);
   // Use cases come from the source site's own descriptions of each model.
-  const bestFor = vehicle.slug.includes('v-class')
+  const fallbackBestFor = vehicle.slug.includes('v-class')
     ? ['Group travel', 'Family outings', 'Business trips', 'Corporate events', 'Airport transfers']
     : vehicle.slug.includes('e-class')
       ? ['Business trips', 'Airport transfers', 'Premium everyday travel']
       : ['Business transfers', 'Special occasions', 'Premium travel'];
+  const bestFor = vehicle.bestFor && vehicle.bestFor.length > 0 ? vehicle.bestFor : fallbackBestFor;
+  const gallery =
+    vehicle.images && vehicle.images.length > 0
+      ? vehicle.images
+      : [{ id: 'primary', url: vehicle.publicImagePath, altText: vehicle.displayName }];
 
   const hourlyFormatted = `£${(vehicle.publishedHourlyRatePence / 100).toFixed(0)}`;
   const dayFormatted = `£${(vehicle.priceSchedule.tenHourDayPence / 100).toFixed(0)}`;
@@ -89,42 +96,7 @@ export default async function VehicleDetailPage({ params }: Props) {
           >
             {/* Left: Vehicle Image & Badges */}
             <div>
-              <div
-                style={{
-                  position: 'relative',
-                  backgroundColor: '#0E1215',
-                  border: '1px solid #232B32',
-                  aspectRatio: '800/402',
-                  overflow: 'hidden',
-                  marginBottom: '24px'
-                }}
-              >
-                <Image
-                  src={vehicle.publicImagePath}
-                  alt={vehicle.displayName}
-                  fill
-                  priority
-                  sizes="(max-width: 768px) 100vw, 640px"
-                  quality={80}
-                  style={{ objectFit: 'cover' }}
-                />
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '16px',
-                    left: '16px',
-                    backgroundColor: 'rgba(14, 18, 21, 0.9)',
-                    border: '1px solid var(--color-gold-border)',
-                    padding: '6px 14px',
-                    color: 'var(--color-gold)',
-                    fontFamily: 'var(--font-serif)',
-                    textTransform: 'uppercase',
-                    fontSize: '0.85rem'
-                  }}
-                >
-                  {vehicle.category}
-                </div>
-              </div>
+              <VehicleGallery images={gallery} name={vehicle.displayName} category={vehicle.category} />
 
               {/* Quick Spec Matrix */}
               <div

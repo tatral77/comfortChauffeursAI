@@ -29,7 +29,8 @@ const path = require('path');
       ['20261020000001_security_hardening', 'profiles', 'token_version'],
       ['20261020000001_security_hardening', 'email_outbox', 'locked_until'],
       ['20261021000001_document_storage', 'compliance_documents', 'storage_key'],
-      ['20261022000001_idempotency_state', 'submission_idempotency', 'status']
+      ['20261022000001_idempotency_state', 'submission_idempotency', 'status'],
+      ['20261023000001_fleet_management', 'vehicle_images', 'is_primary']
     ];
     console.log(`Target database host: ${new URL(process.env.DATABASE_URL).host}`);
     let pending = 0;

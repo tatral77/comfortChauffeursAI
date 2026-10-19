@@ -39,7 +39,7 @@ async function bootstrap() {
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
   // Compliance document uploads arrive as raw bytes (PDF/JPEG/PNG), capped at 10 MB.
-  app.useBodyParser('raw', { type: ['application/pdf', 'image/jpeg', 'image/png'], limit: '10mb' });
+  app.useBodyParser('raw', { type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], limit: '10mb' });
 
   // Request logging: path only, because query strings may contain one-time tokens.
   app.use((req: any, res: any, next: any) => {

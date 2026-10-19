@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { withCalendarDates } from '../vehicles/fleet-admin.service';
 import {
   CreatePhysicalVehicleDto,
   UpdatePhysicalVehicleDto,
@@ -19,7 +20,7 @@ export class ResourcesService {
        LEFT JOIN vehicles v ON v.id = pv.marketing_vehicle_id
        ORDER BY pv.created_at DESC;`
     );
-    return res.rows;
+    return res.rows.map(withCalendarDates);
   }
 
   async getVehicleById(id: string) {

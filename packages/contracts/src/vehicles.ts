@@ -10,6 +10,15 @@ export interface VehiclePriceSchedule {
   };
 }
 
+export interface VehicleImage {
+  id: string;
+  /** Site-relative URL: a static file under /images or an uploaded image served from /vehicle-media/<id>. */
+  url: string;
+  altText: string;
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
 export interface Vehicle {
   id: string;
   slug: string;
@@ -29,6 +38,12 @@ export interface Vehicle {
   operationalReviewRequired: boolean;
   active: boolean;
   priceSchedule: VehiclePriceSchedule;
+  /** Gallery, primary image first. publicImagePath always equals the primary image URL. */
+  images?: VehicleImage[];
+  bestFor?: string[];
+  displayOrder?: number;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 }
 
 export const SEED_VEHICLES: Vehicle[] = [

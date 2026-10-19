@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   getAdminVehicles,
-  createAdminVehicle,
   getAdminChauffeurs,
   createAdminChauffeur,
   getAdminLeaveRequests,
@@ -11,6 +11,7 @@ import {
   getAdminDefectReports,
   resolveAdminDefectReport
 } from '@/lib/api';
+import { AdminListing, listListings } from '@/lib/fleetAdmin';
 
 export default function AdminResourcesPage() {
   const [activeTab, setActiveTab] = useState<'vehicles' | 'chauffeurs' | 'leave_defects'>('vehicles');
@@ -21,18 +22,7 @@ export default function AdminResourcesPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // New Vehicle Modal State
-  const [showVehicleModal, setShowVehicleModal] = useState(false);
-  const [newPlate, setNewPlate] = useState('');
-  const [newMake, setNewMake] = useState('Mercedes-Benz');
-  const [newModel, setNewModel] = useState('');
-  const [newYear, setNewYear] = useState('2025');
-  const [newColour, setNewColour] = useState('Black');
-  const [newSeats, setNewSeats] = useState('3');
-  const [newMotExp, setNewMotExp] = useState('2027-10-15');
-  const [newInsExp, setNewInsExp] = useState('2027-10-15');
-  const [newPhvExp, setNewPhvExp] = useState('2027-10-15');
-  const [newPhvNum, setNewPhvNum] = useState('PHV-LON-9001');
+  const [listings, setListings] = useState<AdminListing[]>([]);
 
   // New Chauffeur Modal State
   const [showChauffeurModal, setShowChauffeurModal] = useState(false);
@@ -49,12 +39,14 @@ export default function AdminResourcesPage() {
 
   async function loadAll() {
     try {
-      const [v, c, lr, d] = await Promise.all([
+      const [v, c, lr, d, ls] = await Promise.all([
         getAdminVehicles().catch(() => []),
         getAdminChauffeurs().catch(() => []),
         getAdminLeaveRequests().catch(() => []),
-        getAdminDefectReports().catch(() => [])
+        getAdminDefectReports().catch(() => []),
+        listListings().catch(() => [])
       ]);
+      setListings(ls);
       setVehicles(v);
       setChauffeurs(c);
       setLeaveRequests(lr);
@@ -69,31 +61,6 @@ export default function AdminResourcesPage() {
   useEffect(() => {
     loadAll();
   }, []);
-
-  async function handleCreateVehicle(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await createAdminVehicle({
-        registration_plate: newPlate,
-        make: newMake,
-        model: newModel,
-        year: parseInt(newYear, 10),
-        colour: newColour,
-        seating_capacity: parseInt(newSeats, 10),
-        mot_expiry_date: newMotExp,
-        insurance_expiry_date: newInsExp,
-        phv_licence_expiry_date: newPhvExp,
-        phv_licence_number: newPhvNum
-      });
-      setMessage({ type: 'success', text: `Vehicle ${newPlate} created successfully.` });
-      setShowVehicleModal(false);
-      setNewPlate('');
-      setNewModel('');
-      await loadAll();
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.message || 'Failed to create vehicle.' });
-    }
-  }
 
   async function handleCreateChauffeur(e: React.FormEvent) {
     e.preventDefault();
@@ -201,70 +168,126 @@ export default function AdminResourcesPage() {
 
       {/* TAB 1: FLEET VEHICLES */}
       {activeTab === 'vehicles' && (
-        <div style={{ background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 style={{ fontSize: '1.2rem', color: '#F3F4F6', margin: 0 }}>Company Physical Vehicles</h2>
-            <button
-              onClick={() => setShowVehicleModal(true)}
-              style={{
-                background: '#D7B65D',
-                color: '#0E1217',
-                padding: '8px 16px',
-                borderRadius: '6px',
-                fontWeight: 700,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '0.85rem'
-              }}
-            >
-              + Add Physical Vehicle
-            </button>
+        <>
+          <div style={{ background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '20px', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', color: '#F3F4F6', margin: 0 }}>Fleet vehicles</h2>
+                <p style={{ color: '#9CA3AF', fontSize: '0.8rem', margin: '2px 0 0' }}>Each car, with its MOT, insurance and licensing records.</p>
+              </div>
+              <Link href="/admin/resources/vehicles/new" style={{ background: '#D7B65D', color: '#0E1217', padding: '8px 16px', borderRadius: '6px', fontWeight: 700, fontSize: '0.85rem' }}>
+                + Add vehicle
+              </Link>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #28313E', color: '#9CA3AF' }}>
+                    <th style={{ padding: '12px 8px' }}>Registration</th>
+                    <th style={{ padding: '12px 8px' }}>Make & Model</th>
+                    <th style={{ padding: '12px 8px' }}>Website listing</th>
+                    <th style={{ padding: '12px 8px' }}>Status</th>
+                    <th style={{ padding: '12px 8px' }}>MOT Expiry</th>
+                    <th style={{ padding: '12px 8px' }}>Insurance Expiry</th>
+                    <th style={{ padding: '12px 8px' }}>Next Service</th>
+                    <th style={{ padding: '12px 8px' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vehicles.length === 0 && (
+                    <tr><td colSpan={8} style={{ padding: '20px 8px', color: '#9CA3AF' }}>No vehicles yet. Add the first one.</td></tr>
+                  )}
+                  {vehicles.map((v) => {
+                    const motExp = new Date(v.mot_expiry_date) < new Date();
+                    const insExp = new Date(v.insurance_expiry_date) < new Date();
+                    return (
+                      <tr key={v.id} style={{ borderBottom: '1px solid #1F2937' }}>
+                        <td style={{ padding: '12px 8px', fontWeight: 700, color: '#D7B65D' }}>{v.registration_plate}</td>
+                        <td style={{ padding: '12px 8px', color: '#F3F4F6' }}>{v.make} {v.model} ({v.year}, {v.colour})</td>
+                        <td style={{ padding: '12px 8px', color: v.marketing_vehicle_name ? '#E5E7EB' : '#F59E0B' }}>{v.marketing_vehicle_name || 'Not linked'}</td>
+                        <td style={{ padding: '12px 8px' }}>
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            background: v.operating_status === 'active' ? '#064E3B' : '#7F1D1D',
+                            color: v.operating_status === 'active' ? '#34D399' : '#F87171'
+                          }}>
+                            {v.operating_status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td style={{ padding: '12px 8px', color: motExp ? '#EF4444' : '#10B981' }}>{String(v.mot_expiry_date).slice(0, 10)}</td>
+                        <td style={{ padding: '12px 8px', color: insExp ? '#EF4444' : '#10B981' }}>{String(v.insurance_expiry_date).slice(0, 10)}</td>
+                        <td style={{ padding: '12px 8px', color: '#9CA3AF' }}>{v.next_service_due_date ? String(v.next_service_due_date).slice(0, 10) : '-'}</td>
+                        <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                          <Link href={`/admin/resources/vehicles/${v.id}`} style={{ color: '#D7B65D', fontWeight: 700 }}>Edit</Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #28313E', color: '#9CA3AF' }}>
-                  <th style={{ padding: '12px 8px' }}>Registration</th>
-                  <th style={{ padding: '12px 8px' }}>Make & Model</th>
-                  <th style={{ padding: '12px 8px' }}>Seats</th>
-                  <th style={{ padding: '12px 8px' }}>Status</th>
-                  <th style={{ padding: '12px 8px' }}>MOT Expiry</th>
-                  <th style={{ padding: '12px 8px' }}>Insurance Expiry</th>
-                  <th style={{ padding: '12px 8px' }}>PHV Licence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vehicles.map((v) => {
-                  const motExp = new Date(v.mot_expiry_date) < new Date();
-                  const insExp = new Date(v.insurance_expiry_date) < new Date();
-                  return (
-                    <tr key={v.id} style={{ borderBottom: '1px solid #1F2937' }}>
-                      <td style={{ padding: '12px 8px', fontWeight: 700, color: '#D7B65D' }}>{v.registration_plate}</td>
-                      <td style={{ padding: '12px 8px', color: '#F3F4F6' }}>{v.make} {v.model} ({v.year}, {v.colour})</td>
-                      <td style={{ padding: '12px 8px', color: '#E5E7EB' }}>{v.seating_capacity} seats</td>
+          <div style={{ background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', color: '#F3F4F6', margin: 0 }}>Website listings</h2>
+                <p style={{ color: '#9CA3AF', fontSize: '0.8rem', margin: '2px 0 0' }}>What customers see on the fleet page, with photos and rates.</p>
+              </div>
+              <Link href="/admin/resources/listings/new" style={{ border: '1px solid #D7B65D', color: '#D7B65D', padding: '8px 16px', borderRadius: '6px', fontWeight: 700, fontSize: '0.85rem' }}>
+                + Add listing
+              </Link>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #28313E', color: '#9CA3AF' }}>
+                    <th style={{ padding: '12px 8px' }}>Photo</th>
+                    <th style={{ padding: '12px 8px' }}>Name</th>
+                    <th style={{ padding: '12px 8px' }}>Category</th>
+                    <th style={{ padding: '12px 8px' }}>Hourly</th>
+                    <th style={{ padding: '12px 8px' }}>Photos</th>
+                    <th style={{ padding: '12px 8px' }}>Cars</th>
+                    <th style={{ padding: '12px 8px' }}>Website</th>
+                    <th style={{ padding: '12px 8px' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listings.map((l) => (
+                    <tr key={l.id} style={{ borderBottom: '1px solid #1F2937' }}>
+                      <td style={{ padding: '8px' }}>
+                        {l.publicImagePath ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={l.publicImagePath} alt="" style={{ width: 72, height: 36, objectFit: 'cover', borderRadius: 4, display: 'block', background: '#0E1215' }} />
+                        ) : (
+                          <span style={{ color: '#6B7280' }}>none</span>
+                        )}
+                      </td>
+                      <td style={{ padding: '12px 8px', color: '#F3F4F6', fontWeight: 600 }}>{l.displayName}</td>
+                      <td style={{ padding: '12px 8px', color: '#E5E7EB' }}>{l.category}</td>
+                      <td style={{ padding: '12px 8px', color: '#E5E7EB' }}>£{(l.publishedHourlyRatePence / 100).toFixed(0)}</td>
+                      <td style={{ padding: '12px 8px', color: '#E5E7EB' }}>{l.imageCount ?? l.images?.length ?? 0}</td>
+                      <td style={{ padding: '12px 8px', color: '#E5E7EB' }}>{l.fleetCount ?? 0}</td>
                       <td style={{ padding: '12px 8px' }}>
-                        <span style={{
-                          padding: '2px 8px',
-                          borderRadius: '4px',
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          background: v.operating_status === 'active' ? '#064E3B' : '#7F1D1D',
-                          color: v.operating_status === 'active' ? '#34D399' : '#F87171'
-                        }}>
-                          {v.operating_status.toUpperCase()}
+                        <span style={{ padding: '2px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 700, background: l.active ? '#064E3B' : '#374151', color: l.active ? '#34D399' : '#D1D5DB' }}>
+                          {l.active ? 'PUBLISHED' : 'HIDDEN'}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 8px', color: motExp ? '#EF4444' : '#10B981' }}>{v.mot_expiry_date}</td>
-                      <td style={{ padding: '12px 8px', color: insExp ? '#EF4444' : '#10B981' }}>{v.insurance_expiry_date}</td>
-                      <td style={{ padding: '12px 8px', color: '#9CA3AF' }}>{v.phv_licence_number}</td>
+                      <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                        <Link href={`/admin/resources/listings/${l.id}`} style={{ color: '#D7B65D', fontWeight: 700 }}>Edit</Link>
+                      </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* TAB 2: COMPANY CHAUFFEURS */}
@@ -424,113 +447,6 @@ export default function AdminResourcesPage() {
                 ))}
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* CREATE VEHICLE MODAL */}
-      {showVehicleModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '480px' }}>
-            <h3 style={{ color: '#F3F4F6', margin: '0 0 16px 0' }}>Add Physical Vehicle to Fleet</h3>
-            <form onSubmit={handleCreateVehicle} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Plate</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. CC26 VIP"
-                    value={newPlate}
-                    onChange={(e) => setNewPlate(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Model</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. S-Class S 580e L"
-                    value={newModel}
-                    onChange={(e) => setNewModel(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Seats</label>
-                  <input
-                    type="number"
-                    required
-                    value={newSeats}
-                    onChange={(e) => setNewSeats(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Year</label>
-                  <input
-                    type="number"
-                    required
-                    value={newYear}
-                    onChange={(e) => setNewYear(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Colour</label>
-                  <input
-                    type="text"
-                    required
-                    value={newColour}
-                    onChange={(e) => setNewColour(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>MOT Expiry Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={newMotExp}
-                    onChange={(e) => setNewMotExp(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Insurance Expiry Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={newInsExp}
-                    onChange={(e) => setNewInsExp(e.target.value)}
-                    style={{ width: '100%', padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', marginTop: '4px' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowVehicleModal(false)}
-                  style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', borderRadius: '6px', cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  style={{ padding: '8px 18px', background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', borderRadius: '6px', cursor: 'pointer' }}
-                >
-                  Save Vehicle
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

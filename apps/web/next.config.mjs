@@ -36,6 +36,11 @@ const nextConfig = {
     deviceSizes: [360, 640, 828, 1080, 1280, 1600, 1920],
     minimumCacheTTL: 31536000
   },
+  // Uploaded vehicle photos are stored privately by the API and served to the public through this path.
+  async rewrites() {
+    const api = (process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+    return [{ source: '/vehicle-media/:id', destination: `${api}/api/v1/vehicles/media/:id` }];
+  },
   async redirects() {
     return [
       {
