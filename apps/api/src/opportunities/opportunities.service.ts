@@ -10,6 +10,7 @@ import { randomBytes } from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { approximateLocation } from '../common/location';
+import { supplierRouteFor, supplierRoute } from '../common/routes';
 import { percentOfPence } from '../common/money';
 import {
   CreateGroupDto,
@@ -104,7 +105,7 @@ export class OpportunitiesService {
 
   private async supplierFor(db: Db, userId: string) {
     const res = await db.query(
-      `SELECT pm.provider_id, p.type AS provider_type, p.status AS provider_status, p.business_name
+      `SELECT pm.provider_id, pm.role AS member_role, p.type AS provider_type, p.status AS provider_status, p.business_name
        FROM provider_memberships pm JOIN providers p ON p.id = pm.provider_id
        WHERE pm.user_id = $1 AND pm.status = 'active' LIMIT 1`,
       [userId]
@@ -115,7 +116,7 @@ export class OpportunitiesService {
     if (res.rows[0].provider_status !== 'active') {
       throw new ForbiddenException(`Provider account is ${res.rows[0].provider_status}. Operations access blocked.`);
     }
-    return res.rows[0] as { provider_id: string; provider_type: string; business_name: string };
+    return res.rows[0] as { provider_id: string; provider_type: string; business_name: string; member_role: string };
   }
 
   // ===============================================================================================
@@ -433,8 +434,8 @@ export class OpportunitiesService {
   /** Sends a notification to every recipient whose window has opened and who has not been told yet. */
   async notifyVisibleRecipients(opportunityId?: string): Promise<number> {
     const rows = await this.db.query(
-      `SELECT r.id, r.provider_id, o.id AS opportunity_id, o.short_code, o.mode, o.offered_supplier_price_pence, o.public_summary
-       FROM opportunity_recipients r JOIN opportunities o ON o.id = r.opportunity_id
+      `SELECT r.id, r.provider_id, pr.type AS provider_type, o.id AS opportunity_id, o.short_code, o.mode, o.offered_supplier_price_pence, o.public_summary
+       FROM opportunity_recipients r JOIN opportunities o ON o.id = r.opportunity_id JOIN providers pr ON pr.id = r.provider_id
        WHERE o.status = 'open' AND r.notified_at IS NULL AND r.visible_from <= NOW()
          AND ($1::uuid IS NULL OR o.id = $1::uuid)
        LIMIT 200`,
@@ -454,7 +455,7 @@ export class OpportunitiesService {
           body: `${s.vehicle?.name || s.vehicle?.category || 'Chauffeur job'}: ${s.pickupArea} to ${s.destinationArea}.${price}`.slice(0, 220),
           category: 'dispatch',
           reference: r.short_code,
-          route: `/(external-chauffeur)/opportunities`,
+          route: supplierRouteFor(r.provider_type),
           data: { opportunityId: r.opportunity_id }
         });
       }
@@ -656,10 +657,11 @@ export class OpportunitiesService {
       [actorId, actorId ? 'operations' : 'supplier', opp.id, JSON.stringify({ jobId: opp.job_id, providerId: quotation.provider_id, pricePence: quotation.total_price_pence, reason })]
     );
     const winnerUsers = await client.query(`SELECT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [quotation.provider_id]);
+    const winnerRoute = await supplierRoute(client, quotation.provider_id, '/jobs');
     const job = await client.query(`SELECT j.pickup_at, j.booking_id, b.public_reference FROM booking_jobs j JOIN bookings b ON b.id = j.booking_id WHERE j.id = $1`, [opp.job_id]);
     // Notifications are sent after commit by the caller's microtask; they never block or fail the award.
     const losers = await client.query(
-      `SELECT DISTINCT pm.user_id FROM supplier_quotations q JOIN provider_memberships pm ON pm.provider_id = q.provider_id AND pm.status = 'active'
+      `SELECT DISTINCT pm.user_id, pr.type AS provider_type FROM supplier_quotations q JOIN provider_memberships pm ON pm.provider_id = q.provider_id AND pm.status = 'active' JOIN providers pr ON pr.id = q.provider_id
        WHERE q.opportunity_id = $1 AND q.status = 'rejected' AND q.provider_id <> $2`,
       [opp.id, quotation.provider_id]
     );
@@ -673,7 +675,7 @@ export class OpportunitiesService {
             body: `${opp.short_code}: another supplier was chosen for this job. Thank you for quoting.`.slice(0, 220),
             category: 'dispatch',
             reference: opp.short_code,
-            route: '/(external-chauffeur)'
+            route: supplierRouteFor(u.provider_type)
           })
           .catch(() => undefined);
       }
@@ -685,7 +687,7 @@ export class OpportunitiesService {
             body: `${job.rows[0]?.public_reference}: you have the job.${nominationDue ? ' Please name your driver and vehicle before ' + new Date(nominationDue).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : ''} Open My jobs for the full details.`.slice(0, 220),
             category: 'dispatch',
             reference: job.rows[0]?.public_reference,
-            route: '/(external-chauffeur)/jobs'
+            route: winnerRoute
           })
           .catch(() => undefined);
       }
@@ -700,6 +702,13 @@ export class OpportunitiesService {
         .catch(() => undefined);
     });
     return { opportunityId: opp.id, jobId: opp.job_id, status: 'awarded', providerId: quotation.provider_id, commitmentStatus: commitment, driverPending: commitment === 'awaiting_named_resources', nominationDueAt: nominationDue };
+  }
+
+  /** Accepting or quoting commits the whole company: only its coordinator may do that (a company driver may look). */
+  private mustCommit(sup: { provider_type: string; member_role: string }) {
+    if (sup.provider_type === 'company' && sup.member_role !== 'coordinator') {
+      throw new ForbiddenException('Only your company coordinator can accept jobs or send quotations for the company.');
+    }
   }
 
   // ===============================================================================================
@@ -831,6 +840,7 @@ export class OpportunitiesService {
   /** A supplier submits or revises a priced quotation. Revisions are kept; nothing is overwritten without a record. */
   async submitQuotation(userId: string, id: string, dto: SubmitQuotationDto) {
     const sup = await this.supplierFor(this.db, userId);
+    this.mustCommit(sup);
     if (!dto.availability_confirmed) throw new BadRequestException('Confirm that you are available for the job before quoting.');
     if (!Number.isSafeInteger(dto.net_price_pence) || dto.net_price_pence <= 0) throw new BadRequestException('Enter the price in whole pence.');
     // VAT is calculated here, in whole pence, so every quotation is comparable on the same VAT-inclusive total.
@@ -1078,7 +1088,7 @@ export class OpportunitiesService {
           body: `${ref.rows[0]?.public_reference}: the deadline to name a driver and vehicle has passed.`.slice(0, 220),
           category: 'alert',
           reference: ref.rows[0]?.public_reference,
-          route: '/(external-chauffeur)/jobs'
+          route: supplierRouteFor('company', '/jobs')
         });
       }
     }
@@ -1088,6 +1098,7 @@ export class OpportunitiesService {
   /** A supplier accepts a fixed-rate opportunity. Needs a live connection: nothing is queued for later. */
   async acceptAsSupplier(userId: string, id: string) {
     const sup = await this.supplierFor(this.db, userId);
+    this.mustCommit(sup);
     return this.db.transaction(async (client) => {
       const o0 = await client.query(`SELECT job_id FROM opportunities WHERE id = $1`, [id]);
       if (o0.rows.length === 0) throw new NotFoundException('Opportunity not found.');

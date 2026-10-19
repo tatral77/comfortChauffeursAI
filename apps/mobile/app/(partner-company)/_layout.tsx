@@ -1,0 +1,36 @@
+import React, { useEffect } from 'react';
+import { Text } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
+import { useAuth } from '../../src/auth/AuthContext';
+import { colors, typography } from '../../src/theme/tokens';
+
+/** Workspace for the people who run an external company: opportunities, driver and vehicle nomination, statements. */
+export default function PartnerCompanyTabsLayout() {
+  const { isAuthenticated, availableWorkspaces, isLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isAuthenticated) {
+      router.replace('/(auth)/login');
+    } else if (!availableWorkspaces.includes('partner_company')) {
+      router.replace('/(auth)/role-select');
+    }
+  }, [isAuthenticated, availableWorkspaces, isLoading, router]);
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: { backgroundColor: colors.charcoalCard, borderTopColor: colors.charcoalBorder, borderTopWidth: 1, height: 60, paddingBottom: 8, paddingTop: 6 },
+        tabBarActiveTintColor: colors.gold,
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarLabelStyle: { fontFamily: typography.fontFamily.sans, fontSize: 11, fontWeight: '600' }
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: 'Available', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>✦</Text> }} />
+      <Tabs.Screen name="jobs" options={{ title: 'Jobs', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📋</Text> }} />
+      <Tabs.Screen name="earnings" options={{ title: 'Account', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>£</Text> }} />
+    </Tabs>
+  );
+}

@@ -241,7 +241,7 @@ export class DispatchService {
     return issues;
   }
 
-  private static readonly CHAUFFEUR_SELECT = `
+  static readonly CHAUFFEUR_SELECT = `
     SELECT c.*, p.status AS profile_status,
            l.provider_id AS provider_id, pr.status AS provider_status, pr.business_name AS provider_name
     FROM chauffeurs c
@@ -679,6 +679,31 @@ export class DispatchService {
        VALUES ('vehicle', $1, $3, $4, $5, $6, $7, $8), ('chauffeur', $2, $3, $4, $5, $6, $7, $9);`,
       [vehicleId, chauffeurId, jobId, start.toISOString(), end.toISOString(), before, after, vehStatus, chStatus]
     );
+  }
+
+  /**
+   * After staff change a job's time or load: check the assigned chauffeur and vehicle can still do it, then move their
+   * reservation to the new window. Throws (and changes nothing) if they cannot, so staff can reassign deliberately.
+   * The chauffeur must confirm again.
+   */
+  async revalidateAndRebook(client: { query: (sql: string, params?: unknown[]) => Promise<any> }, jobId: string, actorId: string | null) {
+    const job = (await client.query(`SELECT bj.*, b.public_reference FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id WHERE bj.id = $1`, [jobId])).rows[0];
+    if (!job?.assigned_chauffeur_id || !job.assigned_vehicle_id) return { rebooked: false };
+    const vehicle = (await client.query(`SELECT * FROM physical_vehicles WHERE id = $1`, [job.assigned_vehicle_id])).rows[0];
+    const chauffeur = (await client.query(`${DispatchService.CHAUFFEUR_SELECT} WHERE c.id = $1`, [job.assigned_chauffeur_id])).rows[0];
+    const settings = await this.getSettings(client);
+    const issues = await this.checkCandidate(client, job, vehicle, chauffeur, { before: settings.bufferBeforeMinutes, after: settings.bufferAfterMinutes });
+    if (issues.length) {
+      throw new ConflictException(`The assigned chauffeur or vehicle cannot do the changed journey: ${issues.map((i) => i.message).join(' ')} Release or reassign the job first.`);
+    }
+    const start = new Date(new Date(job.pickup_at).getTime() - settings.bufferBeforeMinutes * 60000);
+    const end = new Date(new Date(job.requested_dropoff_at).getTime() + settings.bufferAfterMinutes * 60000);
+    await client.query(`UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1 AND status <> 'released'`, [jobId]);
+    await this.insertReservations(client, jobId, vehicle.id, chauffeur.id, start, end, settings.bufferBeforeMinutes, settings.bufferAfterMinutes, []);
+    const ackDue = this.ackDeadline(settings.acknowledgementMinutes, job.pickup_at);
+    await client.query(`UPDATE assignments SET status = 'assigned', acknowledged_at = NULL, acknowledgement_due_at = $2, updated_at = NOW() WHERE job_id = $1 AND status IN ('assigned', 'acknowledged')`, [jobId, ackDue]);
+    await client.query(`UPDATE booking_jobs SET acknowledgement_due_at = $2, service_status = 'planned' WHERE id = $1`, [jobId, ackDue]);
+    return { rebooked: true, acknowledgementDueAt: ackDue };
   }
 
   private ackDeadline(minutes: number, pickupAt: unknown): string {

@@ -140,6 +140,18 @@ export default function ChauffeurAccountScreen() {
 
           <TouchableOpacity
             style={styles.menuItem}
+            onPress={() => router.push('/(chauffeur)/reviews' as any)}
+          >
+            <Text style={styles.menuItemIcon}>★</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuItemLabel}>My ratings</Text>
+              <Text style={styles.menuItemSub}>What customers said about your journeys</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
             onPress={() => router.push('/(chauffeur)/vehicle-check')}
           >
             <Text style={styles.menuItemIcon}>📋</Text>

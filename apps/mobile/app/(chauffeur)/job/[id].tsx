@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ConversationCard } from '../../../src/components/ConversationCard';
 import {
   View,
   Text,
@@ -580,6 +581,8 @@ export default function ChauffeurJobDetailScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        {!!job?.id && <ConversationCard jobId={job.id} title="MESSAGES WITH THE CUSTOMER AND DISPATCH" />}
 
         {/* Recorded Service Milestones */}
         {job.events && job.events.length > 0 && (

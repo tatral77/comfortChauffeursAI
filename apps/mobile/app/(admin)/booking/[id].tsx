@@ -8,6 +8,7 @@ import {
   fmtDateTime, label, money, statusTone, useAction, useLoad
 } from '../../../src/admin/ui';
 import { colors, spacing } from '../../../src/theme/tokens';
+import { BookingOps } from '../../../src/admin/BookingOps';
 
 type Line = { description: string; amount: string; qty: string };
 
@@ -199,6 +200,8 @@ export default function AdminBookingDetail() {
               onPress={() => act.run('msg', async () => { await adminApi.sendMessage(d.id, msg.trim(), vis); setMsg(''); }, vis === 'customer' ? 'Message sent. The client is notified.' : 'Internal note added.')}
             />
           </Card>
+
+          <BookingOps bookingId={d.id} roles={user?.roles || []} onChanged={b.reload} />
         </>
       )}
 

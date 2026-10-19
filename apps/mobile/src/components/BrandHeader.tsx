@@ -41,7 +41,8 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
         customer: 'Private Client',
         company_chauffeur: 'Chauffeur Cockpit',
         admin: 'Dispatch & Ops',
-        external_chauffeur: 'Partner Network'
+        external_chauffeur: 'Partner Network',
+        partner_company: 'Partner Company'
       }[activeRole]
     : null;
 

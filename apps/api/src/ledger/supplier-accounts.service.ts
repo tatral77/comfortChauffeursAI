@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { LedgerService, ACC, Db, PostingInput } from './ledger.service';
+import { supplierRoute } from '../common/routes';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 
@@ -244,10 +245,11 @@ export class SupplierAccountsService {
 
       if (dto.direction === 'supplier_pays_company') {
         const users = (await client.query(`SELECT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [providerId])).rows;
+        const route = await supplierRoute(client, providerId, '/earnings');
         setImmediate(() => {
           for (const u of users) {
             this.notifications
-              .createNotification({ userId: u.user_id, title: 'Please send money to Comfort Chauffeurs', body: `${reference}: ${gbp(dto.amount_pence)} collected from customers is due${due ? ` by ${due.toLocaleDateString('en-GB')}` : ''}.`.slice(0, 220), category: 'alert', reference, route: '/(external-chauffeur)/earnings' })
+              .createNotification({ userId: u.user_id, title: 'Please send money to Comfort Chauffeurs', body: `${reference}: ${gbp(dto.amount_pence)} collected from customers is due${due ? ` by ${due.toLocaleDateString('en-GB')}` : ''}.`.slice(0, 220), category: 'alert', reference, route })
               .catch(() => undefined);
           }
         });
@@ -339,9 +341,10 @@ export class SupplierAccountsService {
       }
       await this.ledger.audit(client, actorId, 'supplier', providerId, 'supplier.account_hold_placed', { rule, reason: reason.trim() });
       const users = (await client.query(`SELECT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [providerId])).rows;
+      const holdRoute = await supplierRoute(client, providerId, '/earnings');
       setImmediate(() => {
         for (const u of users) {
-          this.notifications.createNotification({ userId: u.user_id, title: 'Account on hold', body: 'New jobs are paused until your account balance is settled. Contact Comfort Chauffeurs.', category: 'alert', route: '/(external-chauffeur)/earnings' }).catch(() => undefined);
+          this.notifications.createNotification({ userId: u.user_id, title: 'Account on hold', body: 'New jobs are paused until your account balance is settled. Contact Comfort Chauffeurs.', category: 'alert', route: holdRoute }).catch(() => undefined);
         }
       });
       return { alreadyOnHold: false, hold: ins.rows[0] };
@@ -398,7 +401,7 @@ export class SupplierAccountsService {
     if (!m) throw new ForbiddenException('No active supplier account for this user.');
     const summary = await this.ledger.accountSummary(m.provider_id);
     const statement = await this.ledger.statement(m.provider_id);
-    const pending = (await this.db.query(`SELECT reference, amount_pence, due_at, direction FROM supplier_settlements WHERE provider_id = $1 AND status = 'pending' ORDER BY created_at`, [m.provider_id])).rows;
-    return { ...summary, statement, pendingRequests: pending.map((p: any) => ({ reference: p.reference, amountPence: p.amount_pence, dueAt: p.due_at, direction: p.direction === 'supplier_pays_company' ? 'Please send to Comfort Chauffeurs' : 'Payment to you' })) };
+    const pending = (await this.db.query(`SELECT reference, amount_pence, due_at, direction, payment_link_url FROM supplier_settlements WHERE provider_id = $1 AND status = 'pending' ORDER BY created_at`, [m.provider_id])).rows;
+    return { ...summary, statement, pendingRequests: pending.map((p: any) => ({ reference: p.reference, amountPence: p.amount_pence, dueAt: p.due_at, direction: p.direction === 'supplier_pays_company' ? 'Please send to Comfort Chauffeurs' : 'Payment to you', paymentLinkUrl: p.direction === 'supplier_pays_company' ? p.payment_link_url : null })) };
   }
 }

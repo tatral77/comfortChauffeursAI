@@ -35,6 +35,9 @@ Existing `offers` keep working and will be treated as fixed-rate opportunities i
 | Record cash, reconcile, create payment links | yes | links only | links only | yes | no | no | no | no |
 | Override a schedule conflict (audited, reason required) | yes | no | no | no | no | no | no | no |
 | Change own availability / decline an assignment | no | no | no | no | yes | yes | no | no |
+| Take, edit, add a vehicle to or cancel a booking on the phone | yes | yes (customer_support may only create) | create only | no | no | no | no | no |
+| Message the customer or chauffeur about a job (booking conversation) | yes | yes | yes | no | assigned jobs | assigned jobs | no (never before assignment) | own assigned jobs |
+| Nominate driver and vehicle, substitute, monitor jobs for a company | no | no | no | no | no | no (freelancers have no company management) | yes, own company, coordinator role only | no |
 | Rate a completed ride | no | no | no | no | no | no | no | own rides |
 
 Boundaries covered by `tests/dispatch_foundation.test.js`: customers cannot reach dispatch, supplier finance or provider administration; a company chauffeur cannot use staff dispatch, finance or provider endpoints; customer-facing responses never contain supplier prices, margins or settlement data. Cross-supplier isolation for the new tables is tested when those endpoints exist (Phases 3 and 4).

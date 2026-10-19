@@ -41,7 +41,7 @@ export class MessagesService {
     let query = `
       SELECT id, booking_id, sender_name, message, visibility, created_at
       FROM booking_messages
-      WHERE booking_id = $1
+      WHERE booking_id = $1 AND channel = 'booking'
     `;
     const params: any[] = [bookingId];
 

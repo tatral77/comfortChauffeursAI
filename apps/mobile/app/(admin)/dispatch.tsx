@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { adminApi } from '../../src/admin/adminApi';
-import { AdminScreen, Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, fmtDateTime, label, statusTone, useAction, useLoad } from '../../src/admin/ui';
+import { AdminScreen, Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, fmtDateTime, label, money, statusTone, useAction, useLoad } from '../../src/admin/ui';
 import { colors, spacing } from '../../src/theme/tokens';
 
 type Mode = 'assign' | 'reassign';
@@ -11,7 +12,17 @@ export default function AdminDispatchScreen() {
   const act = useAction(dispatch.reload);
   const d = dispatch.data;
 
-  const [tab, setTab] = useState<'unassigned' | 'scheduled' | 'tasks'>('unassigned');
+  const router = useRouter();
+  const board = useLoad(() => adminApi.board());
+  const opps = useLoad(() => adminApi.opportunities('open'));
+  const [tab, setTab] = useState<'unassigned' | 'scheduled' | 'live' | 'chauffeurs' | 'offered' | 'tasks'>('unassigned');
+  const [pub, setPub] = useState<string | null>(null);
+  const [groups, setGroups] = useState<any[]>([]);
+  const [pf, setPf] = useState({ mode: 'fixed_rate', group: '', pounds: '', hours: '6', head: '15', method: 'admin_approval', instructions: '' });
+  const [cmp, setCmp] = useState<Record<string, any>>({});
+  const [award, setAward] = useState<null | { oppId: string; qid: string; name: string }>(null);
+  const [withdraw, setWithdraw] = useState<string | null>(null);
+  const [unavail, setUnavail] = useState<string | null>(null);
   const [open, setOpen] = useState<{ jobId: string; mode: Mode } | null>(null);
   const [chauffeur, setChauffeur] = useState('');
   const [vehicle, setVehicle] = useState('');
@@ -26,6 +37,37 @@ export default function AdminDispatchScreen() {
   const unassigned = d?.unassigned_jobs || [];
   const scheduled = d?.timeline_jobs || [];
   const tasks = (d?.escalation_tasks || []).filter((t: any) => t.status !== 'resolved');
+
+  const openPublish = async (jobId: string) => {
+    setPub(jobId);
+    setPf({ mode: 'fixed_rate', group: '', pounds: '', hours: '6', head: '15', method: 'admin_approval', instructions: '' });
+    try { setGroups((await adminApi.groups()).filter((g: any) => g.is_active)); } catch { setGroups([]); }
+  };
+
+  const submitPublish = () =>
+    act.run(
+      'publish',
+      async () => {
+        const pence = pf.pounds.trim() ? Math.round(Number(pf.pounds) * 100) : undefined;
+        await adminApi.publish(pub!, {
+          mode: pf.mode,
+          group_id: pf.group || undefined,
+          offered_supplier_price_pence: pf.mode === 'fixed_rate' ? pence : undefined,
+          target_price_pence: pf.mode === 'target_price' ? pence : undefined,
+          quotation_deadline: pf.mode === 'fixed_rate' ? undefined : new Date(Date.now() + Number(pf.hours || 6) * 3600000).toISOString(),
+          preferred_invite_minutes: Number(pf.head) || 0,
+          acceptance_method: pf.mode === 'fixed_rate' ? pf.method : 'admin_approval',
+          instructions: pf.instructions.trim() || undefined
+        });
+        setPub(null);
+        opps.reload();
+      },
+      'Published to suppliers. Customer details stay hidden until you award it.'
+    );
+
+  const compare = async (id: string) => {
+    try { setCmp({ ...cmp, [id]: await adminApi.comparison(id) }); } catch (e: any) { act.setNotice({ type: 'error', text: e?.message || 'Could not load the comparison.' }); }
+  };
 
   const startPanel = (jobId: string, mode: Mode) => {
     setOpen({ jobId, mode });
@@ -124,12 +166,15 @@ export default function AdminDispatchScreen() {
   );
 
   return (
-    <AdminScreen title="Dispatch" subtitle="Allocate chauffeurs and vehicles" onRefresh={dispatch.pull} refreshing={dispatch.refreshing} loading={dispatch.loading && !d} error={dispatch.error} onRetry={dispatch.reload}>
+    <AdminScreen title="Dispatch" subtitle="Allocate chauffeurs and vehicles" onRefresh={() => { dispatch.pull(); board.reload(); opps.reload(); }} refreshing={dispatch.refreshing} loading={dispatch.loading && !d} error={dispatch.error} onRetry={dispatch.reload}>
       {act.notice && <Notice type={act.notice.type} text={act.notice.text} />}
       <Chips
         options={[
           { value: 'unassigned', label: `Unassigned (${unassigned.length})` },
           { value: 'scheduled', label: `Scheduled (${scheduled.length})` },
+          { value: 'live', label: `Live (${(board.data?.in_progress || []).length})` },
+          { value: 'offered', label: `Offered (${(opps.data || []).length})` },
+          { value: 'chauffeurs', label: 'Chauffeurs' },
           { value: 'tasks', label: `Escalations (${tasks.length})` }
         ]}
         value={tab}
@@ -155,7 +200,29 @@ export default function AdminDispatchScreen() {
               <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={2}>{j.pickup_address} to {j.dropoff_address}</Text>
               <Row k="Vehicle asked for" v={j.requested_vehicle_name} />
               <Row k="Passengers" v={String(j.passengers)} />
-              {open !== null && open.jobId === j.id && open.mode === 'assign' ? panel(j.id, 'assign') : <Btn title="Assign chauffeur" small onPress={() => startPanel(j.id, 'assign')} />}
+              {open !== null && open.jobId === j.id && open.mode === 'assign' ? panel(j.id, 'assign') : (
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Btn title="Assign chauffeur" small onPress={() => startPanel(j.id, 'assign')} />
+                  <Btn title="Publish to suppliers" small variant="secondary" onPress={() => openPublish(j.id)} />
+                </View>
+              )}
+              {pub === j.id && (
+                <View style={{ gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.charcoalBorder, paddingTop: spacing.md }}>
+                  <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>HOW SUPPLIERS RESPOND</Text>
+                  <Chips options={[{ value: 'fixed_rate', label: 'Fixed rate' }, { value: 'request_for_quotation', label: 'Ask for quotes' }, { value: 'target_price', label: 'Target price' }]} value={pf.mode} onChange={(v) => setPf({ ...pf, mode: v })} />
+                  <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>DISPATCH GROUP</Text>
+                  <Chips options={[{ value: '', label: 'Best match' }, ...groups.map((g: any) => ({ value: g.id, label: g.name }))]} value={pf.group} onChange={(v) => setPf({ ...pf, group: v })} />
+                  {pf.mode !== 'request_for_quotation' && <Field label={pf.mode === 'fixed_rate' ? 'Price you will pay (£) *' : 'Target price (£) *'} value={pf.pounds} onChangeText={(v) => setPf({ ...pf, pounds: v })} keyboardType="decimal-pad" />}
+                  {pf.mode !== 'fixed_rate' && <Field label="Quotes close in (hours)" value={pf.hours} onChangeText={(v) => setPf({ ...pf, hours: v })} keyboardType="number-pad" />}
+                  <Field label="Preferred suppliers first for (minutes)" value={pf.head} onChangeText={(v) => setPf({ ...pf, head: v })} keyboardType="number-pad" />
+                  {pf.mode === 'fixed_rate' && <Chips options={[{ value: 'admin_approval', label: 'I approve who gets it' }, { value: 'first_accept', label: 'First to accept wins' }]} value={pf.method} onChange={(v) => setPf({ ...pf, method: v })} />}
+                  <Field label="Instructions suppliers may see (no customer details)" value={pf.instructions} onChangeText={(v) => setPf({ ...pf, instructions: v })} multiline />
+                  <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                    <Btn title="Publish" loading={act.busy === 'publish'} disabled={pf.mode !== 'request_for_quotation' && !(Number(pf.pounds) > 0)} onPress={submitPublish} />
+                    <Btn title="Cancel" variant="secondary" onPress={() => setPub(null)} />
+                  </View>
+                </View>
+              )}
             </Card>
           ))}
           {unassigned.length > 40 && <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>Showing the 40 soonest of {unassigned.length}.</Text>}
@@ -189,6 +256,92 @@ export default function AdminDispatchScreen() {
         </>
       )}
 
+      {tab === 'live' && (
+        <>
+          {(board.data?.in_progress || []).length === 0 && <Empty text="No journeys in progress right now." />}
+          {(board.data?.in_progress || []).map((j: any) => (
+            <Card key={j.id} accent="#38BDF8" onPress={() => router.push(`/(admin)/booking/${j.booking_id}` as any)}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: colors.gold, fontWeight: '700' }}>{j.booking_reference}</Text>
+                <Pill text={label(j.service_status)} tone="good" />
+              </View>
+              <Row k="Chauffeur" v={j.chauffeur_callsign || j.supplier_name || '-'} />
+              <Row k="Pickup" v={fmtDateTime(j.pickup_at)} />
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={2}>{j.pickup_address} to {j.dropoff_address}</Text>
+            </Card>
+          ))}
+          <SectionTitle>Awaiting a reply from the chauffeur</SectionTitle>
+          {(board.data?.assigned || []).filter((j: any) => j.assignment_status === 'assigned').length === 0 && <Empty text="Everyone has confirmed." />}
+          {(board.data?.assigned || []).filter((j: any) => j.assignment_status === 'assigned').map((j: any) => (
+            <Card key={j.id} accent="#FBBF24" onPress={() => router.push(`/(admin)/booking/${j.booking_id}` as any)}>
+              <Text style={{ color: colors.gold, fontWeight: '700' }}>{j.booking_reference} • {j.chauffeur_callsign}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Due {j.acknowledgement_due_at ? fmtDateTime(j.acknowledgement_due_at) : '-'} • pickup {fmtDateTime(j.pickup_at)}</Text>
+            </Card>
+          ))}
+          <Btn title="Refresh" variant="secondary" onPress={() => board.reload()} />
+        </>
+      )}
+
+      {tab === 'chauffeurs' && (
+        <>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Being signed in does not make someone available. Jobs are only offered to chauffeurs who are free, in date and not on leave.</Text>
+          {(d?.chauffeurs || []).map((c: any) => (
+            <Card key={c.id} accent={c.availability_status === 'unavailable' ? '#FBBF24' : '#34D399'}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: colors.white, fontWeight: '700' }}>{c.callsign} <Text style={{ color: colors.textSecondary, fontWeight: '400' }}>{c.full_name}</Text></Text>
+                <Pill text={c.availability_status === 'unavailable' ? 'Unavailable' : 'Available'} tone={c.availability_status === 'unavailable' ? 'warn' : 'good'} />
+              </View>
+              {!!c.availability_note && <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{c.availability_note}</Text>}
+              <Btn title={c.availability_status === 'unavailable' ? 'Mark available' : 'Mark unavailable'} small variant="secondary" loading={act.busy === `v${c.id}`}
+                onPress={() => (c.availability_status === 'unavailable' ? act.run(`v${c.id}`, () => adminApi.setAvailability(c.id, { availability_status: 'available' }), 'Marked available.') : setUnavail(c.id))} />
+            </Card>
+          ))}
+          <Btn title="Preferred suppliers and groups" variant="secondary" onPress={() => router.push('/(admin)/marketplace' as any)} />
+        </>
+      )}
+
+      {tab === 'offered' && (
+        <>
+          {(opps.data || []).length === 0 && <Empty text="Nothing is published to suppliers right now." />}
+          {(opps.data || []).map((o: any) => {
+            const c = cmp[o.id];
+            return (
+              <Card key={o.id} accent="#38BDF8">
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: colors.gold, fontWeight: '700' }}>{o.short_code} • {o.booking_reference}</Text>
+                  <Pill text={label(o.mode)} tone="neutral" />
+                </View>
+                <Row k="Group" v={o.group_name} />
+                <Row k="Suppliers" v={`${o.recipients} sent, ${o.viewed} viewed, ${o.pending_responses} replied`} />
+                {o.offered_supplier_price_pence ? <Row k="Offered" v={money(o.offered_supplier_price_pence)} /> : null}
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Btn title={o.mode === 'fixed_rate' ? 'See replies' : 'Compare quotes'} small variant="secondary" onPress={() => compare(o.id)} />
+                  <Btn title="Withdraw" small variant="danger" onPress={() => setWithdraw(o.id)} />
+                </View>
+                {c && c.quotations.length === 0 && <Text style={{ color: colors.textSecondary }}>No replies yet.</Text>}
+                {c && c.quotations.map((q: any) => (
+                  <View key={q.quotationId} style={{ borderTopWidth: 1, borderTopColor: colors.charcoalBorder, paddingTop: spacing.sm, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ color: colors.white, fontWeight: '700' }}>{q.supplier}{q.preferred ? ' ★' : ''}</Text>
+                      <Text style={{ color: q.isLowest ? '#34D399' : colors.white, fontWeight: '700' }}>{money(q.totalPricePence)}{q.isLowest ? ' (lowest)' : ''}</Text>
+                    </View>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{q.vatNote}. {q.vehicle ? `${q.vehicle.name}, ${q.vehicle.seats} seats${q.vehicle.fitsPassengers ? '' : ' (too small)'}` : 'Vehicle not named'}. {q.rating.reviews ? `${q.rating.average}/5 from ${q.rating.reviews} reviews` : 'No reviews'}; {q.completedJobs} done, {q.cancelledJobs} cancelled.</Text>
+                    {!!q.conditions.additionalChargeConditions && <Text style={{ color: '#FBBF24', fontSize: 12 }}>{q.conditions.additionalChargeConditions}</Text>}
+                    {q.canAward && (
+                      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                        <Btn title="Award" small variant="good" onPress={() => setAward({ oppId: o.id, qid: q.quotationId, name: q.supplier })} />
+                        <Btn title="Reject" small variant="secondary" onPress={() => act.run(`x${q.quotationId}`, async () => { await adminApi.rejectResponse(o.id, q.quotationId, 'Not selected'); await compare(o.id); }, 'Rejected.')} />
+                      </View>
+                    )}
+                  </View>
+                ))}
+                {c && <Text style={{ color: colors.textSecondary, fontSize: 11 }}>{c.note}</Text>}
+              </Card>
+            );
+          })}
+        </>
+      )}
+
       {d && tab === 'tasks' && (
         <>
           {tasks.length === 0 && <Empty text="No open escalations." />}
@@ -202,6 +355,13 @@ export default function AdminDispatchScreen() {
           ))}
         </>
       )}
+
+      <PromptModal visible={!!award} title={award ? `Award to ${award.name}?` : ''} message="Say why this is the best overall choice. It is kept on record." inputLabel="Reason" required confirmLabel="Award" onCancel={() => setAward(null)}
+        onConfirm={async (t) => { const a = award!; setAward(null); await act.run('award', async () => { await adminApi.award(a.oppId, a.qid, t); opps.reload(); dispatch.reload(); }, 'Awarded. The winner and the other suppliers have been told.'); }} />
+      <PromptModal visible={!!withdraw} title="Withdraw from suppliers?" message="Suppliers stop seeing it at once." inputLabel="Reason" required confirmLabel="Withdraw" danger onCancel={() => setWithdraw(null)}
+        onConfirm={async (t) => { const id = withdraw!; setWithdraw(null); await act.run('withdraw', async () => { await adminApi.withdrawOpportunity(id, t); opps.reload(); }, 'Withdrawn.'); }} />
+      <PromptModal visible={!!unavail} title="Mark unavailable" inputLabel="Reason (optional)" confirmLabel="Mark unavailable" onCancel={() => setUnavail(null)}
+        onConfirm={async (t) => { const id = unavail!; setUnavail(null); await act.run(`v${id}`, () => adminApi.setAvailability(id, { availability_status: 'unavailable', availability_note: t || undefined }), 'Marked unavailable.'); }} />
 
       <PromptModal
         visible={!!release}

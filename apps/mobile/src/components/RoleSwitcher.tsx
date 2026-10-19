@@ -36,6 +36,12 @@ export const RoleSwitcher: React.FC = () => {
       subtitle: 'Affiliate offers, earnings & statements',
       route: '/(external-chauffeur)',
       badge: 'Partner'
+    },
+    partner_company: {
+      title: 'Partner Company',
+      subtitle: 'Opportunities, driver nomination & statements',
+      route: '/(partner-company)',
+      badge: 'Company'
     }
   };
 

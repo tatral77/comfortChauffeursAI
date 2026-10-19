@@ -24,6 +24,7 @@ import { SecondaryButton } from '../../../src/components/SecondaryButton';
 import { ItineraryTimeline } from '../../../src/components/ItineraryTimeline';
 import { api } from '../../../src/api/client';
 import { RideReviewCard } from '../../../src/components/RideReviewCard';
+import { ConversationCard } from '../../../src/components/ConversationCard';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
 
@@ -493,6 +494,7 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        {!!booking?.job?.id && <ConversationCard jobId={booking.job.id} title="MESSAGES WITH YOUR CHAUFFEUR" />}
         {!!reference && <RideReviewCard reference={reference} />}
       </ScrollView>
 

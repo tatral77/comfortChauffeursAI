@@ -1,0 +1,31 @@
+import { IsString, IsOptional, IsInt, Min, Max, IsIn, IsISO8601, MaxLength, IsBoolean } from 'class-validator';
+import { CreateBookingDto } from '../bookings/dto/create-booking.dto';
+
+/** A booking taken by staff for a customer who phoned, emailed or walked in. */
+export class StaffCreateBookingDto extends CreateBookingDto {
+  @IsIn(['phone', 'email', 'whatsapp', 'walk_in', 'other']) enquirySource!: string;
+}
+
+export class EditJobDto {
+  @IsString() @MaxLength(500) reason!: string;
+  @IsOptional() @IsString() @MaxLength(500) pickup_address?: string;
+  @IsOptional() @IsString() @MaxLength(500) dropoff_address?: string;
+  @IsOptional() @IsISO8601() pickup_at?: string;
+  @IsOptional() @IsISO8601() requested_dropoff_at?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(60) passengers?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(60) large_suitcases?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(60) cabin_bags?: number;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+export class AddVehicleDto {
+  @IsString() @MaxLength(100) vehicle_slug!: string;
+  @IsOptional() @IsInt() @Min(1) @Max(60) passengers?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(60) large_suitcases?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(60) cabin_bags?: number;
+  @IsString() @MaxLength(500) reason!: string;
+}
+
+export class CancelJobDto {
+  @IsString() @MaxLength(500) reason!: string;
+}

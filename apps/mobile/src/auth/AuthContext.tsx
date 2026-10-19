@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { NotificationService } from '../notifications/NotificationService';
 import { authStorage } from './storage';
 
-export type WorkspaceRole = 'customer' | 'company_chauffeur' | 'admin' | 'external_chauffeur';
+export type WorkspaceRole = 'customer' | 'company_chauffeur' | 'admin' | 'external_chauffeur' | 'partner_company';
 
 export interface AuthContextType {
   user: UserProfile | null;
@@ -29,6 +29,7 @@ function mapRolesToWorkspaces(roles: UserRole[]): WorkspaceRole[] {
     if (r === 'customer') ws.add('customer');
     if (r === 'company_chauffeur') ws.add('company_chauffeur');
     if (r === 'external_chauffeur') ws.add('external_chauffeur');
+    if (typeof r === 'string' && r.startsWith('partner_company')) ws.add('partner_company');
     if (['admin', 'operations', 'dispatcher', 'finance', 'customer_support', 'content_editor'].includes(r)) {
       ws.add('admin');
     }

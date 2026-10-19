@@ -299,6 +299,18 @@ export class ProvidersService {
     };
   }
 
+  /**
+   * Fleet, driver and named-resource management belongs to the coordinator of an external COMPANY. A freelance chauffeur
+   * (even with an approved account) and a company's ordinary drivers cannot do it.
+   */
+  async requireCompanyCoordinator(userId: string): Promise<{ providerId: string; providerType: string; role: string }> {
+    const p = await this.getProviderForUser(userId);
+    if (p.providerType !== 'company' || p.role !== 'coordinator') {
+      throw new ForbiddenException('Only the coordinator of an external company can manage its drivers, vehicles and job allocations.');
+    }
+    return p;
+  }
+
   // 4. COMPLIANCE DOCUMENTS: see DocumentsService (secure storage, scanning, signed downloads)
 
   // 5. OFFERS & CONCURRENCY-SAFE ATOMIC ACCEPTANCE
@@ -585,7 +597,8 @@ export class ProvidersService {
     const res = await this.db.query(
       `SELECT j.id, j.booking_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases, j.cabin_bags,
-              j.provider_commitment_status,
+              j.provider_commitment_status, j.service_status, j.nomination_due_at, j.agreed_supplier_price_pence,
+              j.is_cancelled, ch.callsign AS driver_callsign, pv.registration_plate AS vehicle_registration,
               b.booker_name, b.booker_phone, b.is_passenger_booker, b.passenger_name, b.passenger_phone,
               v.category as vehicle_category, v.display_name as vehicle_name,
               o.supplier_fee_pence
@@ -593,6 +606,8 @@ export class ProvidersService {
        JOIN bookings b ON j.booking_id = b.id
        JOIN vehicles v ON j.vehicle_id = v.id
        LEFT JOIN offers o ON j.accepted_offer_id = o.id
+       LEFT JOIN chauffeurs ch ON ch.id = j.assigned_chauffeur_id
+       LEFT JOIN physical_vehicles pv ON pv.id = j.assigned_vehicle_id
        WHERE j.assigned_provider_id = $1
        ORDER BY j.pickup_at ASC;`,
       [providerId]
@@ -617,29 +632,18 @@ export class ProvidersService {
       },
       vehicleCategory: row.vehicle_category,
       vehicleName: row.vehicle_name,
-      agreedSupplierFeePence: row.supplier_fee_pence
+      agreedSupplierFeePence: row.agreed_supplier_price_pence ?? row.supplier_fee_pence,
+      rideStatus: row.service_status,
+      nominationDueAt: row.nomination_due_at,
+      driver: row.driver_callsign || null,
+      vehicleRegistration: row.vehicle_registration || null,
+      cancelled: row.is_cancelled
     }));
   }
 
-  async allocateCompanyResources(userId: string, jobId: string, dto: AllocateResourcesDto) {
-    const { providerId, providerType } = await this.getProviderForUser(userId);
-
-    if (providerType !== 'company') {
-      throw new BadRequestException('Named resource allocation is managed by company coordinators.');
-    }
-
-    return this.db.transaction(async (client) => {
-      // 1. Verify job is assigned to this provider
-      const jobRes = await client.query(
-        `SELECT * FROM booking_jobs WHERE id = $1 AND assigned_provider_id = $2 FOR UPDATE;`,
-        [jobId, providerId]
-      );
-      if (jobRes.rows.length === 0) {
-        throw new NotFoundException('Committed job not found for your company.');
-      }
-      const job = jobRes.rows[0];
-
-      // 2. Verify chauffeur compliance
+  /** The named chauffeur and vehicle must belong to the company's approved fleet and be in date for the job. */
+  private async assertNamedResources(client: any, providerId: string, job: any, dto: { chauffeurId: string; vehicleId: string }) {
+      // Chauffeur compliance
       const chRes = await client.query(
         `SELECT c.* FROM chauffeurs c
          JOIN provider_resource_links prl ON prl.chauffeur_id = c.id
@@ -661,7 +665,7 @@ export class ProvidersService {
         throw new BadRequestException('Chauffeur PHV driver licence expires before or on the scheduled service date.');
       }
 
-      // 3. Verify vehicle compliance
+      // Vehicle compliance
       const vehRes = await client.query(
         `SELECT v.* FROM physical_vehicles v
          JOIN provider_resource_links prl ON prl.vehicle_id = v.id
@@ -687,6 +691,25 @@ export class ProvidersService {
         throw new BadRequestException('Vehicle PHV licence expires before or on the scheduled service date.');
       }
 
+      return { chauffeur, vehicle };
+  }
+
+  async allocateCompanyResources(userId: string, jobId: string, dto: AllocateResourcesDto) {
+    const { providerId } = await this.requireCompanyCoordinator(userId);
+
+    return this.db.transaction(async (client) => {
+      // 1. Verify job is assigned to this provider
+      const jobRes = await client.query(
+        `SELECT * FROM booking_jobs WHERE id = $1 AND assigned_provider_id = $2 FOR UPDATE;`,
+        [jobId, providerId]
+      );
+      if (jobRes.rows.length === 0) {
+        throw new NotFoundException('Committed job not found for your company.');
+      }
+      const job = jobRes.rows[0];
+
+      await this.assertNamedResources(client, providerId, job, dto);
+
       // 4. Create or update assignment
       await client.query(
         `INSERT INTO assignments (job_id, vehicle_id, chauffeur_id, status, assigned_by, provider_id)
@@ -699,9 +722,9 @@ export class ProvidersService {
       // 5. Update job status to resources_allocated
       await client.query(
         `UPDATE booking_jobs
-         SET provider_commitment_status = 'resources_allocated'
+         SET provider_commitment_status = 'resources_allocated', assigned_chauffeur_id = $2, assigned_vehicle_id = $3, nomination_due_at = NULL
          WHERE id = $1;`,
-        [jobId]
+        [jobId, dto.chauffeurId, dto.vehicleId]
       );
 
       // 6. Record reservation to avoid double booking
@@ -733,7 +756,7 @@ export class ProvidersService {
   }
 
   async substituteCompanyResources(userId: string, jobId: string, dto: SubstituteResourcesDto) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     return this.db.transaction(async (client) => {
       const assignRes = await client.query(
@@ -744,6 +767,8 @@ export class ProvidersService {
         throw new NotFoundException('Active assignment not found for this job.');
       }
       const existing = assignRes.rows[0];
+      const jobRow = (await client.query(`SELECT * FROM booking_jobs WHERE id = $1 FOR UPDATE`, [jobId])).rows[0];
+      await this.assertNamedResources(client, providerId, jobRow, { chauffeurId: dto.newChauffeurId, vehicleId: dto.newVehicleId });
 
       // Record substitution in assignment history
       await client.query(
@@ -772,6 +797,14 @@ export class ProvidersService {
         [dto.newVehicleId, dto.newChauffeurId, dto.reason, existing.id]
       );
 
+      // The job and the calendar follow the substitution, so the new driver can work the job and the old one is freed.
+      await client.query(`UPDATE booking_jobs SET assigned_chauffeur_id = $2, assigned_vehicle_id = $3 WHERE id = $1`, [jobId, dto.newChauffeurId, dto.newVehicleId]);
+      await client.query(`UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1 AND status <> 'released'`, [jobId]);
+      const start = new Date(new Date(jobRow.pickup_at).getTime() - 45 * 60 * 1000).toISOString();
+      const end = new Date(new Date(jobRow.requested_dropoff_at).getTime() + 45 * 60 * 1000).toISOString();
+      for (const [type, rid] of [['chauffeur', dto.newChauffeurId], ['vehicle', dto.newVehicleId]] as const) {
+        await client.query(`INSERT INTO resource_reservations (resource_type, resource_id, job_id, start_time, end_time, status) VALUES ($1, $2, $3, $4, $5, 'committed') ON CONFLICT DO NOTHING`, [type, rid, jobId, start, end]);
+      }
       return updated.rows[0];
     });
   }
@@ -779,7 +812,7 @@ export class ProvidersService {
   // 7. COMPANY FLEET & DRIVER MEMBERSHIPS MANAGEMENT
 
   async getCompanyChauffeurs(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `SELECT c.*, prl.status as link_status
@@ -792,7 +825,7 @@ export class ProvidersService {
   }
 
   async linkCompanyChauffeur(userId: string, chauffeurId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `INSERT INTO provider_resource_links (provider_id, chauffeur_id, status)
@@ -805,7 +838,7 @@ export class ProvidersService {
   }
 
   async getCompanyVehicles(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `SELECT v.*, prl.status as link_status
@@ -818,7 +851,7 @@ export class ProvidersService {
   }
 
   async linkCompanyVehicle(userId: string, vehicleId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `INSERT INTO provider_resource_links (provider_id, vehicle_id, status)

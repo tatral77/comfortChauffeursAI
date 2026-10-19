@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { setPendingRoute, takePendingRoute } from './pendingLink';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { api } from '../api/client';
@@ -57,22 +58,39 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [token]);
 
-  // Tapping a push notification opens the screen it names (cold start included).
+  // Tapping a push notification opens the screen it names (cold start included). Signed out: remember it, open it after sign-in.
   useEffect(() => {
-    if (!token) return;
     const open = (response: Notifications.NotificationResponse | null | undefined) => {
       const route = safeRoute(response?.notification?.request?.content?.data);
-      if (route) {
-        try {
-          router.push(route as any);
-        } catch {
-          /* navigation not ready: the notification stays in the in-app list */
-        }
+      if (!route) return;
+      if (!token) {
+        setPendingRoute(route);
+        return;
+      }
+      try {
+        router.push(route as any);
+      } catch {
+        /* navigation not ready: the notification stays in the in-app list */
       }
     };
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
     return () => sub.remove();
+  }, [token]);
+
+  // After signing in, open the screen the person originally tapped (a moment later, so the sign-in navigation finishes first).
+  useEffect(() => {
+    if (!token) return;
+    const route = takePendingRoute();
+    if (!route) return;
+    const t = setTimeout(() => {
+      try {
+        router.push(route as any);
+      } catch {
+        /* ignore */
+      }
+    }, 700);
+    return () => clearTimeout(t);
   }, [token]);
 
   // Load and live poll notifications

@@ -98,6 +98,51 @@ export const adminApi = {
   reviewPayable: (id: string, action: 'approve' | 'hold', holdReason?: string) =>
     api.request<any>(`/admin/finance/payables/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ action, holdReason }) }),
 
+  // live board, availability, marketplace
+  board: (filters: Record<string, string | undefined> = {}) => api.request<any>(`/admin/dispatch/board${qs(filters)}`),
+  setAvailability: (chauffeurId: string, body: Record<string, unknown>) =>
+    api.request<any>(`/admin/resources/chauffeurs/${encodeURIComponent(chauffeurId)}/availability`, { method: 'PUT', body: j(body) }),
+  groups: () => listReq('/admin/dispatch-groups'),
+  groupMembers: (id: string) => api.request<any>(`/admin/dispatch-groups/${encodeURIComponent(id)}/members`),
+  syncGroup: (id: string) => api.request<any>(`/admin/dispatch-groups/${encodeURIComponent(id)}/sync-eligibility`, { method: 'POST' }),
+  updateGroupMember: (groupId: string, providerId: string, body: Record<string, unknown>) =>
+    api.request<any>(`/admin/dispatch-groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(providerId)}`, { method: 'PUT', body: j(body) }),
+  publish: (jobId: string, body: Record<string, unknown>) => api.request<any>(`/admin/jobs/${encodeURIComponent(jobId)}/opportunities`, { method: 'POST', body: j(body) }),
+  opportunities: (status?: string) => listReq(`/admin/opportunities${qs({ status })}`),
+  comparison: (id: string) => api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/comparison`),
+  opportunity: (id: string) => api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}`),
+  award: (id: string, quotationId: string, reason: string) =>
+    api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/approve`, { method: 'POST', body: j({ quotation_id: quotationId, reason }) }),
+  rejectResponse: (id: string, quotationId: string, reason: string) =>
+    api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/reject`, { method: 'POST', body: j({ quotation_id: quotationId, reason }) }),
+  withdrawOpportunity: (id: string, reason: string) =>
+    api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: j({ reason }) }),
+
+  // booking operations
+  createStaffBooking: (data: Record<string, unknown>) => api.request<any>('/admin/staff-bookings', { method: 'POST', body: j(data) }),
+  editJob: (jobId: string, data: Record<string, unknown>) => api.request<any>(`/admin/jobs/${encodeURIComponent(jobId)}`, { method: 'PATCH', body: j(data) }),
+  addVehicle: (bookingId: string, data: Record<string, unknown>) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/jobs`, { method: 'POST', body: j(data) }),
+  cancelJob: (jobId: string, reason: string) => api.request<any>(`/admin/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', body: j({ reason }) }),
+  waiting: (bookingId: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/waiting`),
+  waitingDecision: (sessionId: string, action: 'approve' | 'dispute' | 'adjust', body: Record<string, unknown> = {}) =>
+    api.request<any>(`/admin/waiting-sessions/${encodeURIComponent(sessionId)}/${action}`, { method: 'POST', body: j(body) }),
+  paymentSources: (bookingId: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/payments`),
+  createPaymentLink: (data: Record<string, unknown>) => api.request<any>('/admin/payments/links', { method: 'POST', body: j(data) }),
+  recordCash: (data: Record<string, unknown>) => api.request<any>('/admin/payments/cash', { method: 'POST', body: j(data) }),
+  vehicleOptions: () => api.request<any[]>('/vehicles'),
+
+  // supplier accounts
+  supplierAccounts: () => listReq('/admin/finance/suppliers'),
+  supplierAccount: (id: string) => api.request<any>(`/admin/finance/suppliers/${encodeURIComponent(id)}/account`),
+  supplierStatement: (id: string) => api.request<any>(`/admin/finance/suppliers/${encodeURIComponent(id)}/statement`),
+  supplierCollections: (id: string) => api.request<any[]>(`/admin/finance/collections?provider_id=${encodeURIComponent(id)}`),
+  decideCollection: (id: string, action: 'verify' | 'reject' | 'dispute', text?: string) =>
+    api.request<any>(`/admin/finance/collections/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: j(action === 'verify' ? { note: text } : { reason: text }) }),
+  supplierSettlements: (id: string) => api.request<any[]>(`/admin/finance/suppliers/${encodeURIComponent(id)}/settlements`),
+  createSettlement: (id: string, data: Record<string, unknown>) => api.request<any>(`/admin/finance/suppliers/${encodeURIComponent(id)}/settlements`, { method: 'POST', body: j(data) }),
+  completeSettlement: (id: string, data: Record<string, unknown>) => api.request<any>(`/admin/finance/settlements/${encodeURIComponent(id)}/complete`, { method: 'POST', body: j(data) }),
+  remittanceLink: (settlementId: string) => api.request<any>(`/admin/finance/settlements/${encodeURIComponent(settlementId)}/payment-link`, { method: 'POST' }),
+
   // refunds
   refunds: () => listReq('/admin/refunds'),
   refundSources: (bookingId: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/payments`),
@@ -118,7 +163,7 @@ export const adminApi = {
 };
 
 export type StaffFeature =
-  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'reviews' | 'audit';
+  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'marketplace' | 'supplierAccounts' | 'newBooking' | 'reviews' | 'audit';
 
 /** Which roles may open each area (mirrors the API's own role rules). */
 const ACCESS: Record<StaffFeature, string[]> = {
@@ -130,6 +175,9 @@ const ACCESS: Record<StaffFeature, string[]> = {
   partners: ['admin', 'operations'],
   finance: ['admin', 'finance'],
   refunds: ['admin', 'finance', 'operations'],
+  marketplace: ['admin', 'operations'],
+  supplierAccounts: ['admin', 'finance'],
+  newBooking: ['admin', 'operations', 'customer_support'],
   reviews: ['admin', 'operations', 'content_editor'],
   audit: ['admin']
 };

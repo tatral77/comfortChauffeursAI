@@ -78,6 +78,13 @@ export default function ChauffeurTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="reviews"
+        options={{
+          href: null,
+          title: 'My ratings'
+        }}
+      />
+      <Tabs.Screen
         name="vehicle-check"
         options={{
           href: null,

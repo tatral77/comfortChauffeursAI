@@ -18,7 +18,7 @@ Notifications.setNotificationHandler({
 const TOKEN_KEY = 'cc_push_token';
 
 /** Screens a notification may open. Anything else is ignored, so a notification can never navigate to an arbitrary route. */
-const ROUTE_PATTERN = /^\/\((admin|customer|chauffeur|external-chauffeur)\)(\/[A-Za-z0-9_\-]+)*$/;
+const ROUTE_PATTERN = /^\/\((admin|customer|chauffeur|external-chauffeur|partner-company)\)(\/[A-Za-z0-9_\-]+)*$/;
 
 export function safeRoute(data: unknown): string | null {
   const route = (data as { route?: unknown } | null | undefined)?.route;

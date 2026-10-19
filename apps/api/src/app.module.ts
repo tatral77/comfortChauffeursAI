@@ -22,6 +22,7 @@ import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { RideModule } from './ride/ride.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { LedgerModule } from './ledger/ledger.module';
+import { StaffBookingsModule } from './staff-bookings/staff-bookings.module';
 import { ChauffeursModule } from './chauffeurs/chauffeurs.module';
 import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
@@ -61,6 +62,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     RideModule,
     ReviewsModule,
     LedgerModule,
+    StaffBookingsModule,
     ChauffeursModule,
     ProvidersModule,
     ComprehensiveModule,

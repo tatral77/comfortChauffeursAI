@@ -47,8 +47,9 @@ export default function LoginScreen() {
       const hasChauffeur = roles.includes('company_chauffeur');
       const hasCustomer = roles.includes('customer');
       const hasExternal = roles.includes('external_chauffeur');
+      const hasCompany = roles.some((r: string) => r.startsWith('partner_company'));
 
-      const count = (hasStaff ? 1 : 0) + (hasChauffeur ? 1 : 0) + (hasCustomer ? 1 : 0) + (hasExternal ? 1 : 0);
+      const count = (hasStaff ? 1 : 0) + (hasChauffeur ? 1 : 0) + (hasCustomer ? 1 : 0) + (hasExternal ? 1 : 0) + (hasCompany ? 1 : 0);
 
       if (count > 1) {
         // Multi-role user: present authorized workspace selector
@@ -59,6 +60,8 @@ export default function LoginScreen() {
         router.replace('/(chauffeur)');
       } else if (hasExternal) {
         router.replace('/(external-chauffeur)');
+      } else if (hasCompany) {
+        router.replace('/(partner-company)' as any);
       } else {
         router.replace('/(customer)');
       }

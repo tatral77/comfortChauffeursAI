@@ -1,0 +1,160 @@
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { BookingsService } from '../bookings/bookings.service';
+import { DispatchService } from '../dispatch/dispatch.service';
+import { supplierRoute } from '../common/routes';
+import { StaffCreateBookingDto, EditJobDto, AddVehicleDto } from './staff-bookings.dto';
+
+const STARTED = ['en_route', 'arrived', 'passenger_onboard', 'in_progress', 'completed', 'no_show'];
+const reasonOk = (r: string) => (r || '').trim().length >= 5;
+
+/**
+ * Bookings handled by staff: taking a booking for a customer, changing a job, adding or cancelling a vehicle.
+ * Every change needs a reason and is audited. Nothing here sends a price to the customer: quotations stay separate.
+ */
+@Injectable()
+export class StaffBookingsService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly bookings: BookingsService,
+    private readonly dispatch: DispatchService,
+    private readonly notifications: NotificationsService
+  ) {}
+
+  /** A booking for a customer who contacted us another way. The customer confirms the terms with staff; that is recorded. */
+  async createForCustomer(actor: any, dto: StaffCreateBookingDto) {
+    const { enquirySource, ...rest } = dto as any;
+    if (!dto.termsAccepted) throw new BadRequestException('Confirm that the customer has accepted the terms and privacy notice.');
+    const res: any = await this.bookings.createBooking(rest, undefined);
+    const ref = res.reference || res.publicReference;
+    await this.db.query(
+      `UPDATE bookings SET internal_notes = COALESCE(internal_notes || E'\n', '') || $2 WHERE public_reference = $1`,
+      [ref, `Taken by ${actor.fullName || 'staff'} on behalf of the customer (${enquirySource}). The customer accepted the terms with staff.`]
+    );
+    await this.audit(actor.id, 'booking', ref, 'booking.created_by_staff', { enquirySource });
+    return res;
+  }
+
+  async editJob(actor: any, jobId: string, dto: EditJobDto) {
+    if (!reasonOk(dto.reason)) throw new BadRequestException('Give a reason for the change (at least 5 characters).');
+    const fields = ['pickup_address', 'dropoff_address', 'pickup_at', 'requested_dropoff_at', 'passengers', 'large_suitcases', 'cabin_bags', 'notes'] as const;
+    if (!fields.some((f) => (dto as any)[f] !== undefined)) throw new BadRequestException('Nothing to change.');
+    const notify: { chauffeurId?: string; providerId?: string; ref: string; bookingId: string } = { ref: '', bookingId: '' };
+    let result: any;
+    await this.db.transaction(async (client) => {
+      const job = (await client.query(
+        `SELECT bj.*, b.public_reference, b.status AS booking_status FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id WHERE bj.id = $1 FOR UPDATE OF bj`, [jobId]
+      )).rows[0];
+      if (!job) throw new NotFoundException('Job not found.');
+      if (job.is_cancelled || job.booking_status === 'cancelled') throw new ConflictException('This job is cancelled.');
+      if (STARTED.includes(job.service_status)) throw new ConflictException('The journey has already started or finished, so it can no longer be edited.');
+
+      const next: any = { ...job };
+      for (const f of fields) if ((dto as any)[f] !== undefined) next[f] = (dto as any)[f];
+      if (dto.pickup_at && new Date(dto.pickup_at).getTime() < Date.now() - 5 * 60000) throw new BadRequestException('The new pickup time is in the past.');
+      if (new Date(next.requested_dropoff_at) <= new Date(next.pickup_at)) throw new BadRequestException('The drop-off must be after the pickup.');
+
+      const timeChanged = dto.pickup_at !== undefined || dto.requested_dropoff_at !== undefined;
+      const loadChanged = (dto.passengers !== undefined && dto.passengers > job.passengers) || (dto.large_suitcases !== undefined && dto.large_suitcases > (job.large_suitcases || 0));
+      const placeChanged = dto.pickup_address !== undefined || dto.dropoff_address !== undefined;
+
+      await client.query(
+        `UPDATE booking_jobs SET pickup_address = $2, dropoff_address = $3, pickup_at = $4, requested_dropoff_at = $5, passengers = $6, large_suitcases = $7, cabin_bags = $8, notes = $9 WHERE id = $1`,
+        [jobId, next.pickup_address, next.dropoff_address, next.pickup_at, next.requested_dropoff_at, next.passengers, next.large_suitcases, next.cabin_bags, next.notes]
+      );
+
+      // The chauffeur and vehicle must still be able to do the changed journey; if not, nothing changes.
+      let rebooked: any = { rebooked: false };
+      if (job.assigned_chauffeur_id && (timeChanged || loadChanged)) {
+        rebooked = await this.dispatch.revalidateAndRebook(client, jobId, actor.id);
+      }
+      // A published opportunity describes the old journey: take it down so suppliers never act on stale details.
+      let withdrawn = 0;
+      if (timeChanged || placeChanged || loadChanged) {
+        const w = await client.query(
+          `UPDATE opportunities SET status = 'withdrawn', withdrawn_reason = 'The journey details changed. Publish it again.', updated_at = NOW() WHERE job_id = $1 AND status IN ('draft', 'open') RETURNING id`, [jobId]
+        );
+        withdrawn = w.rows.length;
+      }
+      const before: any = {}, after: any = {};
+      for (const f of fields) if ((dto as any)[f] !== undefined) { before[f] = job[f]; after[f] = (dto as any)[f]; }
+      await client.query(
+        `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations','booking_job',$2,'job.edited_by_staff',$3)`,
+        [actor.id, jobId, JSON.stringify({ reason: dto.reason.trim(), before, after, rebooked: rebooked.rebooked, opportunitiesWithdrawn: withdrawn })]
+      );
+      notify.chauffeurId = job.assigned_chauffeur_id || undefined;
+      notify.providerId = job.assigned_provider_id || undefined;
+      notify.ref = job.public_reference;
+      notify.bookingId = job.booking_id;
+      result = { jobId, changed: Object.keys(after), chauffeurMustReconfirm: rebooked.rebooked, opportunitiesWithdrawn: withdrawn, reminder: 'The customer quotation is not changed by this edit. Issue a revised quotation if the price changes.' };
+    });
+    // Tell the people doing the job. Best effort: a failed notification never undoes the change.
+    if (notify.chauffeurId) {
+      this.notifications.notifyChauffeur(notify.chauffeurId, { title: 'Journey changed', body: `${notify.ref}: details were changed by dispatch${result.chauffeurMustReconfirm ? '. Please confirm again.' : '.'}`, category: 'dispatch', reference: notify.ref, route: `/(chauffeur)/job/${jobId}` }).catch(() => undefined);
+    }
+    if (notify.providerId) await this.notifyProvider(notify.providerId, 'Journey changed', `${notify.ref}: details were changed by dispatch. Check My jobs.`, notify.ref);
+    return result;
+  }
+
+  /** Adds another vehicle to a booking, copying the journey. The customer needs a revised quotation for it. */
+  async addVehicle(actor: any, bookingId: string, dto: AddVehicleDto) {
+    if (!reasonOk(dto.reason)) throw new BadRequestException('Give a reason (at least 5 characters).');
+    return this.db.transaction(async (client) => {
+      const b = (await client.query(`SELECT id, status, public_reference FROM bookings WHERE id = $1 FOR UPDATE`, [bookingId])).rows[0];
+      if (!b) throw new NotFoundException('Booking not found.');
+      if (b.status === 'cancelled') throw new ConflictException('This booking is cancelled.');
+      const v = (await client.query(`SELECT id FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
+      if (!v) throw new BadRequestException('That vehicle is not available.');
+      const base = (await client.query(`SELECT * FROM booking_jobs WHERE booking_id = $1 AND NOT is_cancelled ORDER BY job_sequence NULLS LAST, created_at LIMIT 1`, [bookingId])).rows[0];
+      if (!base) throw new ConflictException('This booking has no active journey to copy.');
+      if (STARTED.includes(base.service_status)) throw new ConflictException('The first journey has already started.');
+      const seq = Number((await client.query(`SELECT COALESCE(MAX(job_sequence), 0) + 1 AS n FROM booking_jobs WHERE booking_id = $1`, [bookingId])).rows[0].n);
+      const ins = (await client.query(
+        `INSERT INTO booking_jobs (booking_id, vehicle_id, service_type, pickup_address, dropoff_address, local_timezone, pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags, hourly_hours, notes, airport_details, job_sequence)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        [bookingId, v.id, base.service_type, base.pickup_address, base.dropoff_address, base.local_timezone, base.pickup_at, base.requested_dropoff_at, dto.passengers ?? base.passengers, dto.large_suitcases ?? base.large_suitcases, dto.cabin_bags ?? base.cabin_bags, base.hourly_hours, base.notes, base.airport_details, seq]
+      )).rows[0];
+      await this.audit(actor.id, 'booking', b.public_reference, 'booking.vehicle_added', { jobId: ins.id, vehicle: dto.vehicle_slug, reason: dto.reason.trim() }, client);
+      return { jobId: ins.id, jobSequence: seq, reminder: 'The customer quotation does not include this vehicle yet. Issue a revised quotation.' };
+    });
+  }
+
+  /** Cancels one vehicle's journey. Frees the chauffeur and vehicle, withdraws any supplier opportunity and tells everyone involved. */
+  async cancelJob(actor: any, jobId: string, reason: string) {
+    if (!reasonOk(reason)) throw new BadRequestException('Give a reason for the cancellation (at least 5 characters).');
+    let info: any;
+    await this.db.transaction(async (client) => {
+      const job = (await client.query(
+        `SELECT bj.*, b.public_reference FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id WHERE bj.id = $1 FOR UPDATE OF bj`, [jobId]
+      )).rows[0];
+      if (!job) throw new NotFoundException('Job not found.');
+      if (job.is_cancelled) throw new ConflictException('This journey is already cancelled.');
+      if (STARTED.includes(job.service_status)) throw new ConflictException('The journey has already started or finished.');
+      await client.query(`UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1 AND status <> 'released'`, [jobId]);
+      await client.query(`UPDATE assignments SET status = 'released', released_at = NOW(), updated_at = NOW(), decline_reason = COALESCE(decline_reason, $2) WHERE job_id = $1 AND status IN ('assigned', 'acknowledged')`, [jobId, `Journey cancelled: ${reason.trim()}`]);
+      await client.query(
+        `INSERT INTO assignment_history (job_id, action, previous_vehicle_id, previous_chauffeur_id, reason, actor_id) SELECT $1, 'released', assigned_vehicle_id, assigned_chauffeur_id, $2, $3 FROM booking_jobs WHERE id = $1 AND assigned_chauffeur_id IS NOT NULL`,
+        [jobId, `Journey cancelled: ${reason.trim()}`, actor.id]
+      );
+      // The closing trigger withdraws any live opportunity when is_cancelled turns true.
+      await client.query(`UPDATE booking_jobs SET is_cancelled = TRUE, cancellation_reason = $2, assigned_chauffeur_id = NULL, assigned_vehicle_id = NULL, assigned_status = 'unassigned', acknowledgement_due_at = NULL WHERE id = $1`, [jobId, reason.trim()]);
+      await this.audit(actor.id, 'booking_job', jobId, 'job.cancelled_by_staff', { reason: reason.trim(), booking: job.public_reference }, client);
+      info = { chauffeurId: job.assigned_chauffeur_id, providerId: job.assigned_provider_id, ref: job.public_reference, bookingId: job.booking_id };
+    });
+    if (info.chauffeurId) this.notifications.notifyChauffeur(info.chauffeurId, { title: 'Journey cancelled', body: `${info.ref} has been cancelled.`, category: 'dispatch', reference: info.ref, route: '/(chauffeur)/jobs' }).catch(() => undefined);
+    if (info.providerId) await this.notifyProvider(info.providerId, 'Journey cancelled', `${info.ref} has been cancelled.`, info.ref);
+    const booking = (await this.db.query(`SELECT status, payment_status FROM bookings WHERE id = $1`, [info.bookingId])).rows[0];
+    return { jobId, cancelled: true, bookingStatus: booking.status, reminder: 'Any refund or cancellation fee is handled separately in Payments and Refunds.' };
+  }
+
+  private async notifyProvider(providerId: string, title: string, body: string, ref: string) {
+    const users = (await this.db.query(`SELECT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [providerId])).rows;
+    const route = await supplierRoute(this.db, providerId, '/jobs');
+    for (const u of users) this.notifications.createNotification({ userId: u.user_id, title, body, category: 'dispatch', reference: ref, route }).catch(() => undefined);
+  }
+
+  private async audit(actorId: string, entityType: string, entityId: string, action: string, metadata: Record<string, unknown>, db: { query: (s: string, p?: unknown[]) => Promise<any> } = this.db) {
+    await db.query(`INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations',$2,$3,$4,$5)`, [actorId, entityType, entityId, action, JSON.stringify(metadata)]);
+  }
+}
