@@ -29,6 +29,8 @@ Existing `offers` keep working and will be treated as fixed-rate opportunities i
 | Run own assigned jobs | yes | yes | no | no | yes | yes | company drivers | no |
 | Manage dispatch groups / approve suppliers / publish and award opportunities | yes | yes (groups: create is admin only) | no | no | no | no | no | no |
 | See and accept published opportunities (redacted) | no | no | no | no | no | own supplier account | own supplier account | no |
+| Verify collections, post settlements/adjustments, place holds | yes | no | no | yes | no | no | no | no |
+| Opening balance, offset terms, account rules | yes | no | no | no | no | no | no | no |
 | Override a schedule conflict (audited, reason required) | yes | no | no | no | no | no | no | no |
 | Change own availability / decline an assignment | no | no | no | no | yes | yes | no | no |
 | Rate a completed ride | no | no | no | no | no | no | no | own rides |

@@ -7,6 +7,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { WaitingService } from '../ride/waiting.service';
+import { LedgerService } from '../ledger/ledger.service';
 import {
   JobActionDto,
   VehicleCheckDto,
@@ -33,7 +34,8 @@ export class ChauffeursService {
   constructor(
     private readonly db: DatabaseService,
     private readonly notifications: NotificationsService,
-    private readonly waiting: WaitingService
+    private readonly waiting: WaitingService,
+    private readonly ledger: LedgerService
   ) {}
 
   private async getChauffeurByUserId(userId: string) {
@@ -232,6 +234,8 @@ export class ChauffeursService {
 
     // If completed, release reservations and update parent booking if applicable
     if (action === 'completed') {
+      // A supplier's earnings become real when the journey is completed. Best effort: finance can also post them by hand.
+      this.ledger.recogniseJob(jobId, null).catch(() => undefined);
       await this.db.query(
         `UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1;`,
         [jobId]

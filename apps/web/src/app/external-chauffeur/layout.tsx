@@ -41,6 +41,7 @@ export default function ExternalChauffeurLayout({ children }: { children: React.
   const navLinks = [
     { href: '/external-chauffeur/dashboard', label: 'Dashboard' },
     { href: '/external-chauffeur/opportunities', label: 'Available Jobs' },
+    { href: '/external-chauffeur/account', label: 'My Account' },
     { href: '/external-chauffeur/offers', label: 'Job Offers' },
     { href: '/external-chauffeur/jobs', label: 'Committed Jobs' },
     { href: '/external-chauffeur/documents', label: 'Compliance Documents' },

@@ -70,6 +70,9 @@ export class OpportunitiesService {
     const provider = prov.rows[0];
     if (provider.status !== 'active') reasons.push(`Supplier account is ${provider.status}`);
 
+    const hold = await db.query(`SELECT reason FROM supplier_account_holds WHERE provider_id = $1 AND released_at IS NULL`, [providerId]);
+    if (hold.rows.length) reasons.push('Supplier account is on hold until its balance is settled');
+
     const expired = await db.query(
       `SELECT document_type FROM compliance_documents WHERE provider_id = $1 AND expiry_date < CURRENT_DATE AND status = 'approved' LIMIT 3`,
       [providerId]

@@ -42,6 +42,7 @@ export default function PartnerCompanyLayout({ children }: { children: React.Rea
   const navLinks = [
     { href: '/partner-company/dashboard', label: 'Dashboard' },
     { href: '/partner-company/opportunities', label: 'Available Jobs' },
+    { href: '/partner-company/account', label: 'My Account' },
     { href: '/partner-company/offers', label: 'Job Offers' },
     { href: '/partner-company/jobs', label: 'Company Jobs' },
     { href: '/partner-company/chauffeurs', label: 'Chauffeurs' },
