@@ -18,6 +18,7 @@ const AREAS: Array<{ feature: StaffFeature; route: string; title: string; sub: s
   { feature: 'supplierAccounts', route: '/(admin)/supplier-accounts', title: 'Supplier accounts', sub: 'Balances, collections, settlements', glyph: '⚖' },
   { feature: 'refunds', route: '/(admin)/refunds', title: 'Refunds', sub: 'Create, approve and track refunds', glyph: '↩' },
   { feature: 'reviews', route: '/(admin)/reviews', title: 'Website reviews', sub: 'Publish or hide customer reviews', glyph: '★' },
+  { feature: 'reports', route: '/(admin)/reports', title: 'Reports', sub: 'Assignments, quotes, money, ratings, exports', glyph: '▤' },
   { feature: 'audit', route: '/(admin)/audit', title: 'Audit log', sub: 'Who did what, and when', glyph: '☰' }
 ];
 

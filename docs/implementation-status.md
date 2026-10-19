@@ -409,3 +409,7 @@ See `docs/Dispatch_Phase8_Payments_Refunds.md` (includes the provider capability
 
 ### Dispatch Phase 9: mobile booking management and communication (19 Oct 2026)
 See `docs/Dispatch_Phase9_Mobile_Workspace.md`. Admin/dispatcher mobile workspace (take a booking for a customer, edit, add a vehicle, cancel, availability, groups and preferred suppliers, publish/compare/award, supplier accounts, refunds), booking conversations between customer, assigned chauffeur and dispatch with unread counts, a partner-company workspace for external companies (coordinator-only nomination, substitution and monitoring), chauffeur ratings, and notification deep links that work signed in or out. Migration `20261106000001_mobile_workspace.sql`; tests `tests/dispatch_mobile.test.js` (13 checks). Screens are type-checked, not run on a device.
+
+### Dispatch Phase 10: reporting, security, testing and rollout (19 Oct 2026)
+See `docs/Dispatch_Phase10_Reporting_Security_Rollout.md`. Twelve reports with stated calculations, filters, role limits, audited CSV export and a mobile Reports screen; append-only audit events; location retention; rollout feature flags that bite when `FEATURE_FLAGS_ENFORCED=true`; route-protection scan; the 15 required tests mapped to suites; the 16-step final acceptance scenario with a full reconciliation. Migration `20261107000001_phase10_hardening.sql`; tests `tests/dispatch_acceptance.test.js`, `tests/dispatch_security.test.js`. No live payment provider yet; screens not run on a device.
+

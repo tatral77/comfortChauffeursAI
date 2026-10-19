@@ -130,6 +130,11 @@ export const adminApi = {
   createPaymentLink: (data: Record<string, unknown>) => api.request<any>('/admin/payments/links', { method: 'POST', body: j(data) }),
   recordCash: (data: Record<string, unknown>) => api.request<any>('/admin/payments/cash', { method: 'POST', body: j(data) }),
   vehicleOptions: () => api.request<any[]>('/vehicles'),
+  reportList: () => api.request<Array<{ name: string; kind: string }>>('/admin/reports'),
+  report: (name: string, params: Record<string, string | undefined> = {}) => {
+    const qs = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+    return api.request<any>(`/admin/reports/${encodeURIComponent(name)}${qs ? `?${qs}` : ''}`);
+  },
 
   // supplier accounts
   supplierAccounts: () => listReq('/admin/finance/suppliers'),
@@ -163,7 +168,7 @@ export const adminApi = {
 };
 
 export type StaffFeature =
-  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'marketplace' | 'supplierAccounts' | 'newBooking' | 'reviews' | 'audit';
+  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'marketplace' | 'supplierAccounts' | 'newBooking' | 'reviews' | 'audit' | 'reports';
 
 /** Which roles may open each area (mirrors the API's own role rules). */
 const ACCESS: Record<StaffFeature, string[]> = {
@@ -179,7 +184,8 @@ const ACCESS: Record<StaffFeature, string[]> = {
   supplierAccounts: ['admin', 'finance'],
   newBooking: ['admin', 'operations', 'customer_support'],
   reviews: ['admin', 'operations', 'content_editor'],
-  audit: ['admin']
+  audit: ['admin'],
+  reports: ['admin', 'operations', 'finance']
 };
 
 export const canAccess = (roles: string[] | undefined, feature: StaffFeature): boolean =>
