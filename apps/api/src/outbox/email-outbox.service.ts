@@ -480,22 +480,22 @@ export class EmailOutboxService implements OnModuleInit {
 
     const cellBase = `padding:11px 10px;border-bottom:1px solid ${THEME.border};font-family:Mulish,Arial,sans-serif;font-size:13px;`;
     const head = (label: string, align = 'left') =>
-      `<th align="${align}" style="padding:11px 10px;background-color:${THEME.header};color:${THEME.muted};font-family:Mulish,Arial,sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;text-align:${align};">${label}</th>`;
+      `<th align="${align}" style="padding:11px 10px;background-color:${THEME.head};color:${THEME.muted};font-family:Mulish,Arial,sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;text-align:${align};">${label}</th>`;
 
     const lineRows = lines.length
       ? lines.map((l: any) => {
           const unit = l.unitPricePence !== undefined ? gbp(l.unitPricePence) : '-';
           const amount = l.totalPricePence !== undefined ? gbp(l.totalPricePence) : unit;
           return `<tr>
-  <td style="${cellBase}color:${THEME.white};">${esc(l.description || 'Chauffeur service')}</td>
+  <td style="${cellBase}color:${THEME.strong};">${esc(l.description || 'Chauffeur service')}</td>
   <td align="center" style="${cellBase}color:${THEME.muted};">${esc(l.quantity || 1)}</td>
   <td align="right" style="${cellBase}color:${THEME.muted};">${unit}</td>
   <td align="right" style="${cellBase}color:${THEME.gold};font-weight:700;">${amount}</td>
 </tr>`;
         }).join('')
-      : `<tr><td colspan="3" style="${cellBase}color:${THEME.white};">Chauffeur service${itinerary.vehicle ? ` (${esc(itinerary.vehicle)})` : ''}</td><td align="right" style="${cellBase}color:${THEME.gold};font-weight:700;">${esc(totalText)}</td></tr>`;
+      : `<tr><td colspan="3" style="${cellBase}color:${THEME.strong};">Chauffeur service${itinerary.vehicle ? ` (${esc(itinerary.vehicle)})` : ''}</td><td align="right" style="${cellBase}color:${THEME.gold};font-weight:700;">${esc(totalText)}</td></tr>`;
 
-    const sumRow = (label: string, value: string, color: string = THEME.white) =>
+    const sumRow = (label: string, value: string, color: string = THEME.strong) =>
       `<tr><td colspan="3" align="right" style="padding:8px 14px;color:${THEME.muted};font-family:Mulish,Arial,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:1px;">${label}</td><td align="right" style="padding:8px 14px;color:${color};font-family:Mulish,Arial,sans-serif;font-size:13px;font-weight:700;">${value}</td></tr>`;
 
     const priceTable = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${THEME.panel}" style="width:100%;border-collapse:collapse;background-color:${THEME.panel};border:1px solid ${THEME.border};">
@@ -503,7 +503,7 @@ export class EmailOutboxService implements OnModuleInit {
 ${lineRows}
 ${subtotalPence ? sumRow('Subtotal', gbp(subtotalPence)) : ''}
 ${vatPence > 0 ? sumRow('VAT', gbp(vatPence)) : ''}
-${discountPence > 0 ? sumRow('Discount', `-${gbp(discountPence)}`, '#4ADE80') : ''}
+${discountPence > 0 ? sumRow('Discount', `-${gbp(discountPence)}`, THEME.positive) : ''}
 <tr><td colspan="3" align="right" bgcolor="${THEME.goldTint}" style="padding:14px;background-color:${THEME.goldTint};border-top:1px solid ${THEME.gold};color:${THEME.gold};font-family:Mulish,Arial,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;">Total (GBP)</td><td align="right" bgcolor="${THEME.goldTint}" style="padding:14px;background-color:${THEME.goldTint};border-top:1px solid ${THEME.gold};color:${THEME.gold};font-family:Taviraj,Georgia,serif;font-size:20px;font-weight:700;">${esc(totalText)}</td></tr>
 </table>`;
 
