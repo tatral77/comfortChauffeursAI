@@ -18,6 +18,7 @@ import { AdminModule } from './admin/admin.module';
 import { CmsModule } from './cms/cms.module';
 import { ResourcesModule } from './resources/resources.module';
 import { DispatchModule } from './dispatch/dispatch.module';
+import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { ChauffeursModule } from './chauffeurs/chauffeurs.module';
 import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
@@ -53,6 +54,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     CmsModule,
     ResourcesModule,
     DispatchModule,
+    OpportunitiesModule,
     ChauffeursModule,
     ProvidersModule,
     ComprehensiveModule,

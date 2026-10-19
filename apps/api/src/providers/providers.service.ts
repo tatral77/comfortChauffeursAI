@@ -6,6 +6,7 @@ import {
   ConflictException,
   Logger
 } from '@nestjs/common';
+import { approximateLocation } from '../common/location';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -322,8 +323,9 @@ export class ProvidersService {
     // Snapshot terms WITHOUT leaking customer selling price or customer contact details!
     const termsSnapshot = {
       serviceType: job.service_type,
-      pickupAddress: job.pickup_address,
-      dropoffAddress: job.dropoff_address,
+      // Approximate areas only until the job is awarded: suppliers must not see a private street address beforehand.
+      pickupAddress: approximateLocation(job.pickup_address),
+      dropoffAddress: approximateLocation(job.dropoff_address),
       pickupAt: job.pickup_at,
       requestedDropoffAt: job.requested_dropoff_at,
       passengers: job.passengers,

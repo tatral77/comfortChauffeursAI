@@ -100,19 +100,24 @@ export class DispatchService {
     return {
       acknowledgementMinutes: num(v.acknowledgementMinutes, 30),
       bufferBeforeMinutes: num(v.bufferBeforeMinutes, 45),
-      bufferAfterMinutes: num(v.bufferAfterMinutes, 45)
+      bufferAfterMinutes: num(v.bufferAfterMinutes, 45),
+      awardedCardMinutes: num(v.awardedCardMinutes, 5)
     };
   }
 
-  async updateSettings(dto: { acknowledgementMinutes?: number; bufferBeforeMinutes?: number; bufferAfterMinutes?: number }, actorId: string) {
-    const current = await this.getSettings();
-    const next = { ...current, ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) };
+  async updateSettings(
+    dto: { acknowledgementMinutes?: number; bufferBeforeMinutes?: number; bufferAfterMinutes?: number; awardedCardMinutes?: number },
+    actorId: string
+  ) {
+    // Merge into the stored value so settings this method does not know about (for example other phases) are kept.
+    const stored = (await this.db.query(`SELECT value FROM business_settings WHERE key = 'dispatch'`)).rows[0]?.value || {};
+    const next = { ...stored, ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) };
     await this.db.query(
       `INSERT INTO business_settings (key, value, updated_by_user_id, updated_at) VALUES ('dispatch', $1, $2, NOW())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by_user_id = EXCLUDED.updated_by_user_id, updated_at = NOW()`,
       [JSON.stringify(next), actorId]
     );
-    return next;
+    return this.getSettings();
   }
 
   /**
@@ -428,7 +433,7 @@ export class DispatchService {
                 WHEN bj.is_cancelled OR b.status = 'cancelled' THEN 'cancelled'
                 WHEN bj.service_status IN ('completed') THEN 'completed'
                 WHEN bj.service_status IN ('en_route','arrived','passenger_onboard','in_progress','on_board','started') THEN 'in_progress'
-                WHEN bj.dispatch_state = 'assigned' THEN 'assigned'
+                WHEN bj.dispatch_state = 'assigned' OR bj.assigned_provider_id IS NOT NULL THEN 'assigned'
                 WHEN bj.dispatch_state = 'offered_externally' THEN 'offered_externally'
                 ELSE 'unassigned'
               END AS board_group

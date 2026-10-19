@@ -41,14 +41,14 @@ export default function ExternalChauffeurTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Offers',
+          title: 'Available',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>✦</Text>
         }}
       />
       <Tabs.Screen
         name="jobs"
         options={{
-          title: 'Jobs',
+          title: 'My jobs',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📋</Text>
         }}
       />

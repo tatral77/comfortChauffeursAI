@@ -9,6 +9,8 @@ import {
   setChauffeurAvailability,
   assignJob,
   reassignJob,
+  publishOpportunity,
+  listDispatchGroups,
   releaseAssignment,
   resolveDispatchTask,
   resolveAllDispatchTasks
@@ -53,6 +55,48 @@ export default function AdminDispatchPage() {
   const [compType, setCompType] = useState('none');
   const [compPounds, setCompPounds] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+
+  // Publish to external suppliers
+  const [pub, setPub] = useState<any | null>(null);
+  const [groupsList, setGroupsList] = useState<any[]>([]);
+  const [pubForm, setPubForm] = useState({
+    mode: 'fixed_rate', group_id: '', pounds: '', deadline: '', head_start: '15', method: 'admin_approval', collector: 'company', instructions: ''
+  });
+
+  const openPublish = async (job: any) => {
+    setPub(job);
+    setPubForm({ mode: 'fixed_rate', group_id: '', pounds: '', deadline: '', head_start: '15', method: 'admin_approval', collector: 'company', instructions: '' });
+    try { setGroupsList((await listDispatchGroups()).filter((g: any) => g.is_active)); } catch { setGroupsList([]); }
+  };
+
+  async function submitPublish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pub) return;
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const pence = pubForm.pounds.trim() === '' ? undefined : Math.round(Number(pubForm.pounds) * 100);
+      if (pence !== undefined && !Number.isFinite(pence)) throw new Error('Enter the price in pounds, for example 180.00.');
+      const r = await publishOpportunity(pub.id, {
+        mode: pubForm.mode,
+        group_id: pubForm.group_id || undefined,
+        offered_supplier_price_pence: pubForm.mode === 'fixed_rate' ? pence : undefined,
+        target_price_pence: pubForm.mode === 'target_price' ? pence : undefined,
+        quotation_deadline: pubForm.deadline ? new Date(pubForm.deadline).toISOString() : undefined,
+        preferred_invite_minutes: Number(pubForm.head_start) || 0,
+        acceptance_method: pubForm.mode === 'fixed_rate' ? pubForm.method : 'admin_approval',
+        customer_payment_collector: pubForm.collector,
+        instructions: pubForm.instructions || undefined
+      });
+      setMessage({ type: 'success', text: `${pub.booking_reference} published to ${r.recipients} supplier(s) (${r.preferred_recipients} preferred). Track it under Supplier Marketplace.` });
+      setPub(null);
+      await load(filters);
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Could not publish.' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const load = useCallback(async (f = filters) => {
     try {
@@ -293,6 +337,14 @@ export default function AdminDispatchPage() {
                       {needsAction ? 'Choose another chauffeur' : 'Choose chauffeur'}
                     </button>
                   )}
+                  {group === 'unassigned' && (
+                    <button onClick={() => openPublish(job)} style={{ padding: '8px 14px', background: '#1F2937', border: '1px solid #D7B65D', color: '#D7B65D', borderRadius: '6px', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
+                      Publish to suppliers
+                    </button>
+                  )}
+                  {group === 'offered_externally' && (
+                    <a href="/admin/marketplace" style={{ padding: '8px 14px', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.8rem', textDecoration: 'none' }}>View responses</a>
+                  )}
                   {group === 'assigned' && (
                     <>
                       <button onClick={() => openAlloc(job, 'reassign')} style={{ padding: '6px 12px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' }}>Reassign</button>
@@ -329,6 +381,77 @@ export default function AdminDispatchPage() {
           ))}
         </div>
       </div>
+
+
+      {/* Publish dialog */}
+      {pub && (
+        <div role="dialog" aria-modal="true" aria-label="Publish to suppliers" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' }}>
+          <div style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '560px', maxHeight: '92vh', overflowY: 'auto' }}>
+            <h3 style={{ color: '#F3F4F6', margin: '0 0 4px 0' }}>Publish to suppliers &bull; {pub.booking_reference}</h3>
+            <p style={{ color: '#9CA3AF', fontSize: '0.85rem', margin: '0 0 14px 0' }}>
+              Suppliers see only an approximate area, the time, vehicle and passenger numbers. Customer details and exact addresses stay hidden until the job is awarded.
+            </p>
+            <form onSubmit={submitPublish} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label htmlFor="pub-mode" style={label}>How suppliers respond</label>
+                <select id="pub-mode" value={pubForm.mode} onChange={(e) => setPubForm({ ...pubForm, mode: e.target.value })} style={field}>
+                  <option value="fixed_rate">Fixed rate: suppliers accept your price</option>
+                  <option value="request_for_quotation">Request for quotations: suppliers send a price</option>
+                  <option value="target_price">Target price: show a target, allow other quotes</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="pub-group" style={label}>Dispatch group</label>
+                <select id="pub-group" value={pubForm.group_id} onChange={(e) => setPubForm({ ...pubForm, group_id: e.target.value })} style={field}>
+                  <option value="">Best match for this vehicle</option>
+                  {groupsList.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.approved_members} approved)</option>)}
+                </select>
+              </div>
+              {pubForm.mode !== 'request_for_quotation' && (
+                <div>
+                  <label htmlFor="pub-price" style={label}>{pubForm.mode === 'fixed_rate' ? 'Price you will pay the supplier (£)' : 'Target price (£)'}</label>
+                  <input id="pub-price" required inputMode="decimal" value={pubForm.pounds} onChange={(e) => setPubForm({ ...pubForm, pounds: e.target.value })} placeholder="180.00" style={field} />
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label htmlFor="pub-deadline" style={label}>{pubForm.mode === 'fixed_rate' ? 'Closes (optional)' : 'Quotation deadline'}</label>
+                  <input id="pub-deadline" type="datetime-local" required={pubForm.mode !== 'fixed_rate'} value={pubForm.deadline} onChange={(e) => setPubForm({ ...pubForm, deadline: e.target.value })} style={field} />
+                </div>
+                <div>
+                  <label htmlFor="pub-head" style={label}>Preferred suppliers first for (minutes)</label>
+                  <input id="pub-head" type="number" min={0} max={1440} value={pubForm.head_start} onChange={(e) => setPubForm({ ...pubForm, head_start: e.target.value })} style={field} />
+                </div>
+              </div>
+              {pubForm.mode === 'fixed_rate' && (
+                <div>
+                  <label htmlFor="pub-method" style={label}>Who gets the job</label>
+                  <select id="pub-method" value={pubForm.method} onChange={(e) => setPubForm({ ...pubForm, method: e.target.value })} style={field}>
+                    <option value="admin_approval">An administrator approves the supplier (recommended)</option>
+                    <option value="first_accept">The first eligible supplier to accept gets it automatically</option>
+                  </select>
+                </div>
+              )}
+              <div>
+                <label htmlFor="pub-collector" style={label}>Who collects payment from the customer</label>
+                <select id="pub-collector" value={pubForm.collector} onChange={(e) => setPubForm({ ...pubForm, collector: e.target.value })} style={field}>
+                  <option value="company">Comfort Chauffeurs</option><option value="supplier">The supplier</option><option value="mixed">Part each</option><option value="to_be_confirmed">To be confirmed</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="pub-instr" style={label}>Instructions suppliers may see (do not include customer details)</label>
+                <textarea id="pub-instr" rows={2} value={pubForm.instructions} onChange={(e) => setPubForm({ ...pubForm, instructions: e.target.value })} style={field} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button type="button" onClick={() => setPub(null)} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', borderRadius: '6px', cursor: 'pointer' }}>Cancel</button>
+                <button type="submit" disabled={submitting} style={{ padding: '8px 18px', background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', borderRadius: '6px', cursor: submitting ? 'not-allowed' : 'pointer' }}>
+                  {submitting ? 'Publishing...' : 'Publish'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Allocation dialog */}
       {alloc && (

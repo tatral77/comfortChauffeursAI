@@ -200,7 +200,7 @@ const login = async (email, password) => JSON.parse((await call('POST', '/api/v1
   });
 
   await check('existing jobs all have a valid dispatch state consistent with their assignment', async () => {
-    const bad = await q(`SELECT count(*)::int n FROM booking_jobs WHERE (assigned_status = 'assigned' AND dispatch_state <> 'assigned') OR (assigned_status <> 'assigned' AND dispatch_state = 'assigned')`);
+    const bad = await q(`SELECT count(*)::int n FROM booking_jobs WHERE (assigned_status = 'assigned' AND dispatch_state <> 'assigned') OR (assigned_status <> 'assigned' AND assigned_provider_id IS NULL AND dispatch_state = 'assigned')`);
     assert.strictEqual(bad[0].n, 0);
   });
 

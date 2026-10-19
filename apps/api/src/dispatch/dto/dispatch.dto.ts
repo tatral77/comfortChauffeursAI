@@ -148,4 +148,6 @@ export class DispatchSettingsDto {
   @IsOptional() @IsInt() @Min(1) acknowledgementMinutes?: number;
   @IsOptional() @IsInt() @Min(0) bufferBeforeMinutes?: number;
   @IsOptional() @IsInt() @Min(0) bufferAfterMinutes?: number;
+  /** How long suppliers keep seeing the Assigned card after a job is awarded. */
+  @IsOptional() @IsInt() @Min(0) awardedCardMinutes?: number;
 }

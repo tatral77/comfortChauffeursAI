@@ -58,6 +58,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const navItems = [
     { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'operations', 'finance', 'customer_support'] },
     { href: '/admin/dispatch', label: 'Dispatch Console', icon: Calendar, roles: ['admin', 'operations'] },
+    { href: '/admin/marketplace', label: 'Supplier Marketplace', icon: Users, roles: ['admin', 'operations'] },
     { href: '/admin/resources', label: 'Fleet & Chauffeurs', icon: Users, roles: ['admin', 'operations'] },
     { href: '/admin/providers', label: 'Partners & Compliance', icon: Users, roles: ['admin', 'operations', 'finance'] },
     { href: '/admin/bookings', label: 'Bookings', icon: Calendar, roles: ['admin', 'operations', 'customer_support'] },

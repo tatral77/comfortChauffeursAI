@@ -301,6 +301,7 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     assert.strictEqual((await call('PUT', '/api/v1/admin/dispatch/settings', admin, { acknowledgementMinutes: 0 })).status, 400);
     const up = await call('PUT', '/api/v1/admin/dispatch/settings', admin, { acknowledgementMinutes: 12 });
     assert.strictEqual(up.status, 200, msg(up));
+    assert.strictEqual(up.body.awardedCardMinutes, before.awardedCardMinutes, 'other dispatch settings survive an update');
     const job = await newJob();
     const a = await assign(admin, job, ch1, lux);
     assert(Math.abs(new Date(a.body.acknowledgement_due_at).getTime() - (Date.now() + 12 * 60000)) < 60000);

@@ -1234,3 +1234,25 @@ export const setChauffeurAvailability = (
   chauffeurId: string,
   data: { availability_status?: string; availability_note?: string; unavailable_until?: string | null; service_areas?: string[] }
 ) => dispatchRequest('PUT', `/admin/resources/chauffeurs/${chauffeurId}/availability`, data);
+
+// ---- Dispatch groups, opportunities and the supplier marketplace ---------------------------------
+
+export const listDispatchGroups = () => dispatchRequest('GET', '/admin/dispatch-groups');
+export const createDispatchGroup = (data: Record<string, unknown>) => dispatchRequest('POST', '/admin/dispatch-groups', data);
+export const updateDispatchGroup = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/admin/dispatch-groups/${id}`, data);
+export const getGroupMembers = (id: string) => dispatchRequest('GET', `/admin/dispatch-groups/${id}/members`);
+export const syncGroupEligibility = (id: string) => dispatchRequest('POST', `/admin/dispatch-groups/${id}/sync-eligibility`);
+export const updateGroupMember = (groupId: string, providerId: string, data: Record<string, unknown>) =>
+  dispatchRequest('PUT', `/admin/dispatch-groups/${groupId}/members/${providerId}`, data);
+export const publishOpportunity = (jobId: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/jobs/${jobId}/opportunities`, data);
+export const listOpportunities = (status?: string) => dispatchRequest('GET', `/admin/opportunities${status ? `?status=${status}` : ''}`);
+export const getOpportunity = (id: string) => dispatchRequest('GET', `/admin/opportunities/${id}`);
+export const approveOpportunityResponse = (id: string, quotationId: string, reason?: string) =>
+  dispatchRequest('POST', `/admin/opportunities/${id}/approve`, { quotation_id: quotationId, reason });
+export const rejectOpportunityResponse = (id: string, quotationId: string, reason: string) =>
+  dispatchRequest('POST', `/admin/opportunities/${id}/reject`, { quotation_id: quotationId, reason });
+export const withdrawOpportunity = (id: string, reason: string) => dispatchRequest('POST', `/admin/opportunities/${id}/withdraw`, { reason });
+
+export const getSupplierOpportunities = () => dispatchRequest('GET', '/supplier/opportunities');
+export const acceptSupplierOpportunity = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/accept`);
+export const withdrawSupplierResponse = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/withdraw-response`);

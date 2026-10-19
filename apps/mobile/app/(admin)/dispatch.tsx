@@ -145,6 +145,9 @@ export default function AdminDispatchScreen() {
                 <Text style={{ color: colors.gold, fontWeight: '700' }}>{j.booking_reference}</Text>
                 <Text style={{ color: colors.white }}>{fmtDateTime(j.pickup_at)}</Text>
               </View>
+              {j.dispatch_state === 'offered_externally' && (
+                <Text style={{ color: '#38BDF8', fontWeight: '700', fontSize: 12 }}>Offered to suppliers. Approve or withdraw it on the website (Supplier Marketplace).</Text>
+              )}
               {j.dispatch_state === 'reassignment_required' && (
                 <Text style={{ color: '#F87171', fontWeight: '700', fontSize: 12 }}>Declined or not acknowledged: choose another chauffeur.</Text>
               )}
