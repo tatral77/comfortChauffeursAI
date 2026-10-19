@@ -8,9 +8,9 @@ import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
  * (no gradients, shadows, flexbox or web-font downloads) and web-safe font fallbacks.
  */
 export const THEME = {
-  page: '#0E1215',
+  page: '#0A0D10',
   card: '#141A1F',
-  header: '#11161B',
+  header: '#0E1215',
   panel: '#182026',
   border: '#232B32',
   gold: '#D7B65D',
@@ -18,7 +18,7 @@ export const THEME = {
   goldTint: '#1F1D17', // gold at ~8% on the card colour
   white: '#FFFFFF',
   text: '#E2E8F0',
-  muted: '#9AA7B2',
+  muted: '#8E9BA6',
   charcoal: '#192026'
 } as const;
 
@@ -81,6 +81,14 @@ export interface LayoutOptions {
 
 const hoursText = BUSINESS_INFO.operatingHours;
 
+/**
+ * Mail apps (Gmail, Outlook, Apple Mail) re-colour emails when the device switches between light and dark.
+ * A background-image is left alone by those engines, so every solid background also gets an identical
+ * one-colour gradient. Combined with the dark-only colour-scheme declaration this keeps the palette fixed.
+ */
+const lockBackgrounds = (html: string): string =>
+  html.replace(/background-color:\s*(#[0-9A-Fa-f]{6});/g, (_m, c) => `background-color:${c};background-image:linear-gradient(${c},${c});`);
+
 export function emailLayout(o: LayoutOptions): string {
   const year = new Date().getFullYear();
   const site = o.webBaseUrl.replace(/\/$/, '');
@@ -97,15 +105,15 @@ export function emailLayout(o: LayoutOptions): string {
         }${o.reference && o.dateLine ? '<span style="margin:0 8px;">&bull;</span>' : ''}${o.dateLine ? `<span>${esc(o.dateLine)}</span>` : ''}</div>`
       : '';
 
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="dark light">
-<meta name="supported-color-schemes" content="dark light">
+<meta name="color-scheme" content="dark only">
+<meta name="supported-color-schemes" content="dark only">
 <title>${esc(o.title)}</title>
-<style>@media only screen and (max-width:480px){.cc-pad{padding:24px 14px !important;}.cc-outer{padding:12px 6px !important;}}</style>
+<style>:root{color-scheme:dark only;supported-color-schemes:dark only;}@media only screen and (max-width:480px){.cc-pad{padding:24px 14px !important;}.cc-outer{padding:12px 6px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background-color:${THEME.page};-webkit-text-size-adjust:100%;">
 ${o.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${THEME.page};font-size:1px;line-height:1px;">${esc(o.preheader)}</div>` : ''}
@@ -141,6 +149,7 @@ ${o.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
 </table>
 </body>
 </html>`;
+  return lockBackgrounds(html);
 }
 
 /** Plain-text footer shared by every email. */
