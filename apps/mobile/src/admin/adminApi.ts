@@ -5,6 +5,18 @@ import { api } from '../api/client';
  * so permissions are enforced by the API (a role that may not do something gets a 403, shown as a message).
  */
 const j = (data: unknown) => JSON.stringify(data);
+
+/** The same record can come back twice (for example a job joined to several assignments); lists must show each id once. */
+export const uniq = <T extends { id?: unknown }>(rows: T[] | null | undefined): T[] => {
+  const seen = new Set<unknown>();
+  return (rows || []).filter((r) => {
+    if (r?.id === undefined || r?.id === null) return true;
+    if (seen.has(r.id)) return false;
+    seen.add(r.id);
+    return true;
+  });
+};
+const listReq = (path: string) => api.request<any[]>(path).then((r) => uniq(r));
 const qs = (o: Record<string, string | number | undefined>) => {
   const p = Object.entries(o).filter(([, v]) => v !== undefined && v !== '');
   return p.length ? `?${p.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')}` : '';
@@ -12,14 +24,14 @@ const qs = (o: Record<string, string | number | undefined>) => {
 
 export const adminApi = {
   // overview
-  dashboard: () => api.request<any>('/admin/dashboard'),
+  dashboard: () => api.request<any>('/admin/dashboard').then((d) => ({ ...d, recentBookings: uniq(d?.recentBookings) })),
 
   // bookings
-  bookings: (status?: string, search?: string) => api.request<any[]>(`/admin/bookings${qs({ status, search })}`),
+  bookings: (status?: string, search?: string) => listReq(`/admin/bookings${qs({ status, search })}`),
   booking: (id: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(id)}`),
   saveNotes: (id: string, internalNotes: string) =>
     api.request<any>(`/admin/bookings/${encodeURIComponent(id)}/notes`, { method: 'PATCH', body: j({ internalNotes }) }),
-  quotesForBooking: (bookingId: string) => api.request<any[]>(`/admin/bookings/${encodeURIComponent(bookingId)}/quotes`),
+  quotesForBooking: (bookingId: string) => listReq(`/admin/bookings/${encodeURIComponent(bookingId)}/quotes`),
   createDraftQuote: (data: unknown) => api.request<any>('/quotes/draft', { method: 'POST', body: j(data) }),
   issueQuote: (id: string) => api.request<any>(`/quotes/${encodeURIComponent(id)}/issue`, { method: 'POST' }),
   sendQuoteEmail: (id: string) => api.request<any>(`/quotes/${encodeURIComponent(id)}/send-email`, { method: 'POST' }),
@@ -30,13 +42,21 @@ export const adminApi = {
       method: 'PATCH',
       body: j({ approve, staffNotes, ...(cancellationFeePence !== undefined ? { cancellationFeePence } : {}) })
     }),
-  messages: (bookingId: string) => api.request<any[]>(`/messages/booking/${encodeURIComponent(bookingId)}`),
+  messages: (bookingId: string) => listReq(`/messages/booking/${encodeURIComponent(bookingId)}`),
   sendMessage: (bookingId: string, message: string, visibility: 'customer' | 'internal') =>
     api.request<any>(`/messages/booking/${encodeURIComponent(bookingId)}`, { method: 'POST', body: j({ message, visibility }) }),
-  allQuotes: (status?: string) => api.request<any[]>(`/admin/quotes${qs({ status })}`),
+  allQuotes: (status?: string) => listReq(`/admin/quotes${qs({ status })}`),
 
   // dispatch
-  dispatch: () => api.request<any>('/admin/dispatch'),
+  dispatch: () =>
+    api.request<any>('/admin/dispatch').then((d) => ({
+      ...d,
+      unassigned_jobs: uniq(d?.unassigned_jobs),
+      timeline_jobs: uniq(d?.timeline_jobs),
+      vehicles: uniq(d?.vehicles),
+      chauffeurs: uniq(d?.chauffeurs),
+      escalation_tasks: uniq(d?.escalation_tasks)
+    })),
   assign: (data: { job_id: string; vehicle_id: string; chauffeur_id: string; notes?: string }) =>
     api.request<any>('/admin/assignments', { method: 'POST', body: j(data) }),
   reassign: (jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string }) =>
@@ -47,43 +67,43 @@ export const adminApi = {
   resolveAllTasks: () => api.request<any>('/admin/dispatch/tasks/resolve-all', { method: 'POST' }),
 
   // fleet and chauffeurs
-  vehicles: () => api.request<any[]>('/admin/resources/vehicles'),
+  vehicles: () => listReq('/admin/resources/vehicles'),
   updateVehicle: (id: string, data: Record<string, unknown>) =>
     api.request<any>(`/admin/fleet/vehicles/${encodeURIComponent(id)}`, { method: 'PUT', body: j(data) }),
-  chauffeurs: () => api.request<any[]>('/admin/resources/chauffeurs'),
-  leaveRequests: () => api.request<any[]>('/admin/resources/leave-requests'),
+  chauffeurs: () => listReq('/admin/resources/chauffeurs'),
+  leaveRequests: () => listReq('/admin/resources/leave-requests'),
   reviewLeave: (id: string, status: 'approved' | 'rejected', notes?: string) =>
     api.request<any>(`/admin/resources/leave-requests/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ status, notes }) }),
-  defects: () => api.request<any[]>('/admin/resources/defects'),
+  defects: () => listReq('/admin/resources/defects'),
   resolveDefect: (id: string, action_taken: string) =>
     api.request<any>(`/admin/resources/defects/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: j({ action_taken }) }),
 
   // enquiries and customers
-  enquiries: () => api.request<any[]>('/admin/enquiries'),
+  enquiries: () => listReq('/admin/enquiries'),
   resendEnquiry: (id: string) => api.request<any>(`/admin/enquiries/${encodeURIComponent(id)}/resend`, { method: 'POST' }),
-  customers: () => api.request<any[]>('/admin/customers'),
+  customers: () => listReq('/admin/customers'),
 
   // partners and compliance
-  applications: (status?: string) => api.request<any[]>(`/admin/providers/applications${qs({ status })}`),
+  applications: (status?: string) => listReq(`/admin/providers/applications${qs({ status })}`),
   reviewApplication: (id: string, data: { action: 'approve' | 'reject' | 'request_information'; notes?: string; rejectionReason?: string }) =>
     api.request<any>(`/admin/providers/applications/${encodeURIComponent(id)}/review`, { method: 'POST', body: j(data) }),
-  documents: (status?: string) => api.request<any[]>(`/admin/providers/documents${qs({ status })}`),
+  documents: (status?: string) => listReq(`/admin/providers/documents${qs({ status })}`),
   reviewDocument: (id: string, action: 'approved' | 'rejected' | 'flagged', notes?: string) =>
     api.request<any>(`/admin/providers/documents/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ action, notes }) }),
 
   // finance
   financeSummary: () => api.request<any>('/finance/reports/summary'),
-  payables: () => api.request<any[]>('/admin/finance/payables'),
+  payables: () => listReq('/admin/finance/payables'),
   reviewPayable: (id: string, action: 'approve' | 'hold', holdReason?: string) =>
     api.request<any>(`/admin/finance/payables/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ action, holdReason }) }),
 
   // website content
-  testimonials: () => api.request<any[]>('/admin/site/testimonials'),
+  testimonials: () => listReq('/admin/site/testimonials'),
   updateTestimonial: (id: string, data: Record<string, unknown>) =>
     api.request<any>(`/admin/site/testimonials/${encodeURIComponent(id)}`, { method: 'PUT', body: j(data) }),
 
   // audit and notifications
-  audit: (limit = 50) => api.request<any[]>(`/admin/audit${qs({ limit })}`),
+  audit: (limit = 50) => listReq(`/admin/audit${qs({ limit })}`),
   complianceCheck: () => api.request<{ sent: number }>('/api/v1/notifications/compliance-check', { method: 'POST' })
 };
 
