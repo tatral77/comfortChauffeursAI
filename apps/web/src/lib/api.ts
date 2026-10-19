@@ -11,7 +11,9 @@ import {
   CancellationRequestDto,
   BookingMessageDto,
   CmsPageDto,
-  UpdateCmsPageDto
+  UpdateCmsPageDto,
+  Testimonial,
+  SiteStat
 } from '@comfort-chauffeurs/contracts';
 import { authHeader } from './auth';
 
@@ -31,6 +33,24 @@ export async function getVehicles(): Promise<Vehicle[]> {
     }
   } catch (err) {}
   return SEED_VEHICLES.filter((v) => v.active);
+}
+
+/** Published customer reviews for the home page. Empty when none are published (or the API is unreachable). */
+export async function getTestimonials(): Promise<Testimonial[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/testimonials`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** Published headline figures for the home page. */
+export async function getSiteStats(): Promise<SiteStat[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/site-stats`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
 }
 
 export async function getVehicleBySlug(slug: string): Promise<Vehicle | null> {

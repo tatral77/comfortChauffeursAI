@@ -31,7 +31,7 @@ The new site already uses the same colours and fonts as tokens; only the light/d
 |---|---|---|---|
 | 1 | Hero, 4 slides (Business, Airport, Events, Weddings) | Hero with 4 slides plus call/book buttons | Done (better) |
 | 2 | Popular Vehicles: 4 cards, rate, 6-hour minimum, "Book Now" | Popular Vehicles with primary photos and rates | Done; needs light styling |
-| 3 | "High comfort / Elegant journey" photo band with quote call-to-action | Not present (closest: bottom "Ready to schedule your journey?") | **Missing** |
+| 3 | "High comfort / Elegant journey" photo band with quote call-to-action | Present ("High comfort. Elegant journey." band with Book and Call buttons) | Done |
 | 4 | Message from CEO (portrait) | Message from CEO | Done |
 | 5 | Premium Chauffeuring Service: 6 features (safety, rates, professional chauffeurs, luxury fleet, 24/7, on-time) | "Why Comfort Chauffeurs" 4 points, "We care about your comfort & safety" | Partly; reworded on purpose (no 24/7 claim) |
 | 6 | Testimonials: 6 reviews with avatars | None | **Missing** |
@@ -98,7 +98,7 @@ Effort is in working days for one developer, rough.
 - Restyle homepage, fleet, services, about, contact and legal pages to the mapping in section 6.
 - Visual checks at desktop and phone widths; axe contrast run.
 
-**Phase B: missing homepage sections (3-4 days)**
+**Phase B: missing homepage sections (3-4 days) — DONE 19 Oct 2026** (the photo band already existed; see implementation-status.md)
 - Testimonials component and admin-managed reviews (name, text, source, date, approved flag); schema markup only for genuine reviews.
 - "High comfort / Elegant journey" photo band with quote call-to-action.
 - Statistics band driven by real figures edited in the admin (years trading, journeys, rating).

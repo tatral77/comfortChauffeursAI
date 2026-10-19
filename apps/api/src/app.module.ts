@@ -24,6 +24,7 @@ import { ComprehensiveModule } from './comprehensive/comprehensive.module';
 import { FinanceModule } from './finance/finance.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { StorageModule } from './storage/storage.module';
+import { SiteContentModule } from './site-content/site-content.module';
 
 @Module({
   imports: [
@@ -56,7 +57,8 @@ import { StorageModule } from './storage/storage.module';
     ProvidersModule,
     ComprehensiveModule,
     FinanceModule,
-    NotificationsModule
+    NotificationsModule,
+    SiteContentModule
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]

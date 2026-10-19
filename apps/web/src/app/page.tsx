@@ -3,15 +3,15 @@ import Link from 'next/link';
 import { Hero } from '../components/Hero';
 import { VehicleCard } from '../components/VehicleCard';
 import { ServiceCard } from '../components/ServiceCard';
-import { getVehicles } from '../lib/api';
+import { getVehicles, getTestimonials, getSiteStats } from '../lib/api';
 import { QuickQuote } from '../components/QuickQuote';
-import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection } from '../components/HomeSections';
+import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, StatsBand } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { Phone, Calendar, Check } from 'lucide-react';
 
 /**
  * Home page. Sections alternate tone so the page has a rhythm like the original site:
- * dark hero > white > grey > white > charcoal > grey > dark photo band > white > charcoal > white > grey > dark.
+ * dark hero > white > grey > white > charcoal > grey > dark photo band > white > grey reviews > gold figures > charcoal > white > grey > dark.
  * Copy is limited to facts the owner's site and the booking system support (see HomeSections).
  */
 const BENEFITS = [
@@ -24,7 +24,7 @@ const BENEFITS = [
 ];
 
 export default async function HomePage() {
-  const vehicles = await getVehicles();
+  const [vehicles, testimonials, siteStats] = await Promise.all([getVehicles(), getTestimonials(), getSiteStats()]);
 
   return (
     <>
@@ -225,6 +225,10 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 5b. Reviews (grey) and headline figures (gold): each is hidden until staff publish content */}
+      <TestimonialsSection items={testimonials} />
+      <StatsBand items={siteStats} />
 
       {/* 6. Airport transfers (charcoal) */}
       <section className="section tone-charcoal">

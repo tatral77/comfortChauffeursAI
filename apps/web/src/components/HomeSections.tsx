@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { UserCheck, Car, Clock, Wrench, ClipboardList, BadgePoundSterling, Plane, Headset, ArrowRight } from 'lucide-react';
-import { Vehicle } from '@comfort-chauffeurs/contracts';
+import { SiteStat, Testimonial, Vehicle } from '@comfort-chauffeurs/contracts';
 import { money } from '../lib/siteConfig';
 
 /**
@@ -193,3 +193,69 @@ export const FaqSection: React.FC = () => (
     />
   </section>
 );
+
+const SOURCE_NAMES: Record<string, string> = {
+  google: 'Google review',
+  trustpilot: 'Trustpilot review',
+  tripadvisor: 'Tripadvisor review',
+  email: 'Email'
+};
+
+/** Customer reviews. Renders nothing until staff have published at least one (see Admin > Reviews & Figures). */
+export const TestimonialsSection: React.FC<{ items: Testimonial[] }> = ({ items }) => {
+  if (items.length === 0) return null;
+  return (
+    <section className="section tone-gray" aria-labelledby="reviews-title" id="reviews">
+      <div className="container">
+        <div className="section-head">
+          <span className="badge-gold" style={{ marginBottom: '12px' }}>Customer reviews</span>
+          <h2 id="reviews-title">What Our Customers Say</h2>
+        </div>
+        <ul className="review-grid">
+          {items.slice(0, 6).map((t) => (
+            <li key={t.id} className="review-card">
+              <span className="review-mark" aria-hidden="true">&ldquo;</span>
+              {t.rating ? (
+                <div className="review-stars" role="img" aria-label={`Rated ${t.rating} out of 5`}>
+                  {'★'.repeat(t.rating)}
+                  <span aria-hidden="true" style={{ opacity: 0.25 }}>{'★'.repeat(5 - t.rating)}</span>
+                </div>
+              ) : null}
+              <blockquote>{t.body}</blockquote>
+              <footer>
+                <strong>{t.authorName}</strong>
+                {t.authorDetail && <span>{t.authorDetail}</span>}
+                {SOURCE_NAMES[t.source] &&
+                  (t.sourceUrl ? (
+                    <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className="link-accent">
+                      {SOURCE_NAMES[t.source]}
+                    </a>
+                  ) : (
+                    <span>{SOURCE_NAMES[t.source]}</span>
+                  ))}
+              </footer>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+};
+
+/** Gold band of headline figures. Renders nothing until staff have published at least one. */
+export const StatsBand: React.FC<{ items: SiteStat[] }> = ({ items }) => {
+  if (items.length === 0) return null;
+  return (
+    <section className="tone-gold stats-band" aria-label="Comfort Chauffeurs in numbers">
+      <ul className="container stats-list">
+        {items.slice(0, 4).map((s) => (
+          <li key={s.id}>
+            <span className="stat-value">{s.value}</span>
+            <span className="stat-label">{s.label}</span>
+            {s.note && <span className="stat-note">{s.note}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
