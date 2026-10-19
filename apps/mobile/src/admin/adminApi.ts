@@ -57,9 +57,10 @@ export const adminApi = {
       chauffeurs: uniq(d?.chauffeurs),
       escalation_tasks: uniq(d?.escalation_tasks)
     })),
-  assign: (data: { job_id: string; vehicle_id: string; chauffeur_id: string; notes?: string }) =>
+  eligible: (jobId: string) => api.request<any>(`/admin/dispatch/jobs/${encodeURIComponent(jobId)}/eligible`),
+  assign: (data: { job_id: string; vehicle_id: string; chauffeur_id: string; notes?: string; override_reason?: string; compensation_type?: string; compensation_pence?: number }) =>
     api.request<any>('/admin/assignments', { method: 'POST', body: j(data) }),
-  reassign: (jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string }) =>
+  reassign: (jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string; override_reason?: string }) =>
     api.request<any>(`/admin/assignments/${encodeURIComponent(jobId)}/reassign`, { method: 'POST', body: j(data) }),
   release: (jobId: string, reason: string) =>
     api.request<any>(`/admin/assignments/${encodeURIComponent(jobId)}/release`, { method: 'POST', body: j({ reason }) }),

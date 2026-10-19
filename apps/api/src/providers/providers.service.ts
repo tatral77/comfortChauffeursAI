@@ -689,7 +689,7 @@ export class ProvidersService {
       await client.query(
         `INSERT INTO assignments (job_id, vehicle_id, chauffeur_id, status, assigned_by, provider_id)
          VALUES ($1, $2, $3, 'assigned', $4, $5)
-         ON CONFLICT (job_id, status) DO UPDATE
+         ON CONFLICT (job_id) WHERE status IN ('assigned', 'acknowledged') DO UPDATE
          SET vehicle_id = $2, chauffeur_id = $3, assigned_by = $4, provider_id = $5, updated_at = NOW();`,
         [jobId, dto.vehicleId, dto.chauffeurId, userId, providerId]
       );

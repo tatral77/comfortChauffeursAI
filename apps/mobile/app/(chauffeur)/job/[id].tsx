@@ -43,6 +43,10 @@ export default function ChauffeurJobDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
+  // Decline Modal (only before the transfer is acknowledged)
+  const [declineVisible, setDeclineVisible] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+
   // No-Show Modal
   const [noShowModalVisible, setNoShowModalVisible] = useState(false);
   const [noShowNotes, setNoShowNotes] = useState('');
@@ -113,6 +117,35 @@ export default function ChauffeurJobDetailScreen() {
         `Network unavailable. '${nextAction.replace('_', ' ').toUpperCase()}' will automatically sync once connectivity returns.`
       );
       setJob({ ...job, service_status: nextAction });
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleDecline = async () => {
+    if (!job || !token) return;
+    if (declineReason.trim().length < 3) {
+      Alert.alert('Reason needed', 'Please tell dispatch why you cannot take this transfer.');
+      return;
+    }
+    setIsActionLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/decline`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reason: declineReason.trim() })
+      });
+      if (res.ok) {
+        setDeclineVisible(false);
+        setDeclineReason('');
+        Alert.alert('Declined', 'Dispatch has been told and will choose another chauffeur.');
+        router.replace('/(chauffeur)');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Notice', err?.error?.message || err?.message || 'Could not decline this transfer.');
+      }
+    } catch {
+      Alert.alert('Network Error', 'Could not reach the server. Try again when you have a connection.');
     } finally {
       setIsActionLoading(false);
     }
@@ -263,6 +296,14 @@ export default function ChauffeurJobDetailScreen() {
                 : '✓ TRANSFER COMPLETED'}
             </Text>
           </View>
+        )}
+
+        {job.service_status === 'planned' && (
+          <SecondaryButton
+            title="I CANNOT TAKE THIS TRANSFER"
+            onPress={() => setDeclineVisible(true)}
+            style={{ marginBottom: spacing.md }}
+          />
         )}
 
         {/* External Navigation Handoff */}
@@ -428,6 +469,30 @@ export default function ChauffeurJobDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Decline Modal */}
+      <Modal visible={declineVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Decline this transfer</Text>
+            <Text style={styles.modalDesc}>
+              Dispatch is told straight away and chooses another chauffeur. Please say why.
+            </Text>
+            <Text style={styles.inputLabel}>REASON</Text>
+            <TextInput
+              style={styles.textInput}
+              value={declineReason}
+              onChangeText={setDeclineReason}
+              placeholder="e.g. Vehicle problem, cannot make the pickup time"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              numberOfLines={3}
+            />
+            <PrimaryButton title="DECLINE TRANSFER" onPress={handleDecline} disabled={isActionLoading} style={{ marginTop: spacing.md, backgroundColor: colors.error }} />
+            <SecondaryButton title="KEEP THIS TRANSFER" onPress={() => { setDeclineVisible(false); setDeclineReason(''); }} style={{ marginTop: spacing.sm }} />
+          </View>
+        </View>
+      </Modal>
 
       {/* No-Show Review Modal */}
       <Modal visible={noShowModalVisible} transparent animationType="slide">

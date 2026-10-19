@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { adminApi } from '../../src/admin/adminApi';
 import { AdminScreen, Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, fmtDateTime, label, statusTone, useAction, useLoad } from '../../src/admin/ui';
@@ -16,6 +16,9 @@ export default function AdminDispatchScreen() {
   const [chauffeur, setChauffeur] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [reason, setReason] = useState('');
+  const [override, setOverride] = useState('');
+  const [eligible, setEligible] = useState<any | null>(null);
+  const [eligibleError, setEligibleError] = useState('');
   const [release, setRelease] = useState<string | null>(null);
 
   const chauffeurs = (d?.chauffeurs || []).filter((c: any) => (c.employment_status || 'active') === 'active' && (c.account_status || 'active') === 'active');
@@ -29,33 +32,89 @@ export default function AdminDispatchScreen() {
     setChauffeur('');
     setVehicle('');
     setReason('');
+    setOverride('');
+    setEligible(null);
+    setEligibleError('');
   };
+
+  // Who can actually take the job: preferred first, then free, then those with a conflict.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    adminApi
+      .eligible(open.jobId)
+      .then((e) => {
+        if (!alive) return;
+        setEligible(e);
+        const first = e.chauffeurs.find((c: any) => c.eligible) || e.chauffeurs[0];
+        if (first) {
+          setChauffeur(first.chauffeur_id);
+          setVehicle(first.suggested_vehicle_id || e.vehicles.find((v: any) => v.eligible)?.id || '');
+        }
+      })
+      .catch((err: any) => alive && setEligibleError(err?.message || 'Could not check who is free.'));
+    return () => {
+      alive = false;
+    };
+  }, [open?.jobId, open?.mode]);
+
+  const pick = eligible?.chauffeurs?.find((c: any) => c.chauffeur_id === chauffeur);
+  const pickVehicle = eligible?.vehicles?.find((v: any) => v.id === vehicle);
+  const problems = [...(pick?.issues || []), ...(pickVehicle?.issues || [])];
+  const hardStop = problems.some((i: any) => !i.overridable);
+  const needsOverride = problems.length > 0 && !hardStop;
 
   const panel = (jobId: string, mode: Mode) => (
     <View style={{ gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.charcoalBorder, paddingTop: spacing.md }}>
-      <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>CHAUFFEUR</Text>
-      {chauffeurs.length === 0 ? <Text style={{ color: colors.textSecondary }}>No active chauffeurs.</Text> : (
-        <Chips options={chauffeurs.map((c: any) => ({ value: c.id, label: c.callsign }))} value={chauffeur} onChange={setChauffeur} />
+      <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>CHAUFFEUR (PREFERRED AND FREE FIRST)</Text>
+      {eligibleError ? <Text style={{ color: '#F87171' }}>{eligibleError}</Text> : !eligible ? <Text style={{ color: colors.textSecondary }}>Checking who is free...</Text> : eligible.chauffeurs.length === 0 ? (
+        <Text style={{ color: colors.textSecondary }}>No chauffeurs found.</Text>
+      ) : (
+        <Chips
+          options={eligible.chauffeurs.map((c: any) => ({
+            value: c.chauffeur_id,
+            label: `${c.preferred ? '★ ' : ''}${c.callsign}${c.eligible ? '' : c.can_override ? ' (conflict)' : ' (not eligible)'}`
+          }))}
+          value={chauffeur}
+          onChange={(id: string) => {
+            setChauffeur(id);
+            const c = eligible.chauffeurs.find((x: any) => x.chauffeur_id === id);
+            if (c?.suggested_vehicle_id) setVehicle(c.suggested_vehicle_id);
+          }}
+        />
       )}
       <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>VEHICLE</Text>
-      {vehicles.length === 0 ? <Text style={{ color: colors.textSecondary }}>No active vehicles.</Text> : (
-        <Chips options={vehicles.map((v: any) => ({ value: v.id, label: v.registration_plate }))} value={vehicle} onChange={setVehicle} />
+      {eligible && (
+        <Chips
+          options={eligible.vehicles.map((v: any) => ({ value: v.id, label: `${v.registration_plate}${v.eligible ? '' : ' (issue)'}` }))}
+          value={vehicle}
+          onChange={setVehicle}
+        />
+      )}
+      {problems.map((i: any) => (
+        <Text key={i.code} style={{ color: i.overridable ? '#FBBF24' : '#F87171', fontSize: 12 }}>{i.message}</Text>
+      ))}
+      {pick?.outside_working_hours && <Text style={{ color: '#FBBF24', fontSize: 12 }}>Outside their usual working hours.</Text>}
+      {hardStop && <Text style={{ color: '#F87171', fontSize: 12 }}>This choice cannot be assigned and cannot be overridden.</Text>}
+      {needsOverride && (
+        <Field label="Administrator override: why is this acceptable? *" value={override} onChangeText={setOverride} multiline />
       )}
       <Field label={mode === 'reassign' ? 'Reason for the change *' : 'Note for the chauffeur (optional)'} value={reason} onChangeText={setReason} multiline />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Btn
           title={mode === 'reassign' ? 'Reassign' : 'Assign'}
           loading={act.busy === `a${jobId}`}
-          disabled={!chauffeur || !vehicle || (mode === 'reassign' && !reason.trim())}
+          disabled={!chauffeur || !vehicle || hardStop || (needsOverride && override.trim().length < 5) || (mode === 'reassign' && !reason.trim())}
           onPress={() =>
             act.run(
               `a${jobId}`,
               async () => {
-                if (mode === 'assign') await adminApi.assign({ job_id: jobId, vehicle_id: vehicle, chauffeur_id: chauffeur, notes: reason.trim() || undefined });
-                else await adminApi.reassign(jobId, { new_vehicle_id: vehicle, new_chauffeur_id: chauffeur, reason: reason.trim() });
+                const ov = needsOverride ? override.trim() : undefined;
+                if (mode === 'assign') await adminApi.assign({ job_id: jobId, vehicle_id: vehicle, chauffeur_id: chauffeur, notes: reason.trim() || undefined, override_reason: ov });
+                else await adminApi.reassign(jobId, { new_vehicle_id: vehicle, new_chauffeur_id: chauffeur, reason: reason.trim(), override_reason: ov });
                 setOpen(null);
               },
-              mode === 'assign' ? 'Job assigned. The chauffeur has been notified.' : 'Job reassigned. Both chauffeurs have been notified.'
+              mode === 'assign' ? 'Job assigned. The chauffeur has been asked to confirm.' : 'Job reassigned. Both chauffeurs have been notified.'
             )
           }
         />
@@ -81,11 +140,14 @@ export default function AdminDispatchScreen() {
         <>
           {unassigned.length === 0 && <Empty text="Every job has a chauffeur." />}
           {unassigned.slice(0, 40).map((j: any) => (
-            <Card key={j.id} accent="#FBBF24">
+            <Card key={j.id} accent={j.dispatch_state === 'reassignment_required' ? '#F87171' : '#FBBF24'}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: colors.gold, fontWeight: '700' }}>{j.booking_reference}</Text>
                 <Text style={{ color: colors.white }}>{fmtDateTime(j.pickup_at)}</Text>
               </View>
+              {j.dispatch_state === 'reassignment_required' && (
+                <Text style={{ color: '#F87171', fontWeight: '700', fontSize: 12 }}>Declined or not acknowledged: choose another chauffeur.</Text>
+              )}
               <Text style={{ color: colors.white }}>{j.booker_name}</Text>
               <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={2}>{j.pickup_address} to {j.dropoff_address}</Text>
               <Row k="Vehicle asked for" v={j.requested_vehicle_name} />
@@ -109,6 +171,7 @@ export default function AdminDispatchScreen() {
               <Row k="Pickup" v={fmtDateTime(j.pickup_at)} />
               <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={2}>{j.pickup_address} to {j.dropoff_address}</Text>
               <Row k="Chauffeur" v={j.chauffeur_callsign} />
+              <Row k="Reply" v={j.assignment_status === 'acknowledged' ? 'Acknowledged' : j.acknowledgement_due_at ? `Awaiting, due ${fmtDateTime(j.acknowledgement_due_at)}` : '-'} />
               <Row k="Vehicle" v={[j.registration_plate, j.vehicle_make, j.vehicle_model].filter(Boolean).join(' ')} />
               {open !== null && open.jobId === j.id && open.mode === 'reassign' ? (
                 panel(j.id, 'reassign')

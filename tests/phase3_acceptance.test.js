@@ -154,8 +154,21 @@ async function runPhase3AcceptanceSuite() {
   ch3Id = c3.id;
   console.log(`  [PASS] Loaded Physical Vehicles (${lux.registration_plate}, ${vip.registration_plate}) and Chauffeurs (${c1.callsign}, ${c2.callsign})`);
 
+  // Earlier runs (and other suites) leave future reservations behind; free the shared test fleet so a random date
+  // cannot land on a busy slot. Only runs against the throw-away test database the suites already require.
+  if (process.env.DATABASE_URL) {
+    const { Client } = require('pg');
+    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
+    await c.connect();
+    await c.query(`UPDATE resource_reservations SET status = 'released' WHERE status IN ('hold','committed','overridden') AND end_time > NOW()`);
+    await c.query(`UPDATE assignments SET status = 'released', released_at = NOW() WHERE status IN ('assigned','acknowledged')`);
+    await c.query(`DELETE FROM resource_blocks WHERE end_time > NOW()`);
+    await c.query(`DELETE FROM leave_requests WHERE end_date > CURRENT_DATE`);
+    await c.end();
+  }
+
   // Dynamic date generator for complete test run idempotency (within active MOT window)
-  const offset = Math.floor(Math.random() * 180) + 10; // 10 to 190 days in future
+  const offset = Math.floor(Math.random() * 320) + 10; // 10 to 330 days in future (vehicles' MOT runs to Oct 2027)
   const baseDate = new Date(Date.now() + offset * 24 * 3600 * 1000);
   const dStr = (dayOffset, hourStr) => {
     const d = new Date(baseDate.getTime() + dayOffset * 24 * 3600 * 1000);

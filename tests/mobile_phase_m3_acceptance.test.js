@@ -115,7 +115,7 @@ async function runMobilePhaseM3AcceptanceGate() {
     const ch2Id = ch2Db.rows[0].id;
 
     // Get an operational vehicle
-    const vehDb = await dbClient.query(`SELECT id, registration_plate FROM physical_vehicles WHERE operating_status = 'active' LIMIT 2`);
+    const vehDb = await dbClient.query(`SELECT id, registration_plate FROM physical_vehicles WHERE operating_status = 'active' AND mot_expiry_date > NOW() + INTERVAL '200 days' ORDER BY registration_plate LIMIT 2`);
     assert.ok(vehDb.rows.length >= 2, 'Need at least 2 active physical vehicles');
     const veh1Id = vehDb.rows[0].id;
     const veh2Id = vehDb.rows[1].id;

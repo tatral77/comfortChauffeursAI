@@ -17,6 +17,7 @@ import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
+import { API_BASE_URL } from '../../src/api/client';
 
 interface Shift {
   id: string;
@@ -44,6 +45,8 @@ export default function ChauffeurAvailabilityScreen() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [status, setStatus] = useState<{ availability_status: string; availability_note: string | null } | null>(null);
+  const [savingStatus, setSavingStatus] = useState(false);
 
   // Leave Request Modal
   const [modalVisible, setModalVisible] = useState(false);
@@ -55,7 +58,7 @@ export default function ChauffeurAvailabilityScreen() {
   const fetchAvailability = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch('http://localhost:4000/api/v1/chauffeur/availability', {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/availability`, {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json'
@@ -65,6 +68,7 @@ export default function ChauffeurAvailabilityScreen() {
         const data = await res.json();
         setShifts(data.shifts || []);
         setLeaveRequests(data.leave_requests || []);
+        setStatus(data.status || null);
       }
     } catch {
       // offline
@@ -77,6 +81,29 @@ export default function ChauffeurAvailabilityScreen() {
     fetchAvailability();
   }, [fetchAvailability]);
 
+  const setMyStatus = async (next: 'available' | 'unavailable') => {
+    if (!token) return;
+    setSavingStatus(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/availability-status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ availability_status: next })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStatus({ availability_status: data.availability_status, availability_note: data.availability_note });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Could not change status', err?.error?.message || err?.message || 'Please try again.');
+      }
+    } catch {
+      Alert.alert('Network Error', 'Could not change your availability. Check your connection.');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
   const handleSubmitLeave = async () => {
     if (!startDate.trim() || !endDate.trim() || !reason.trim()) {
       Alert.alert('Required Fields', 'Please specify start date, end date and reason.');
@@ -86,7 +113,7 @@ export default function ChauffeurAvailabilityScreen() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('http://localhost:4000/api/v1/chauffeur/leave-requests', {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/leave-requests`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -129,6 +156,26 @@ export default function ChauffeurAvailabilityScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Availability for new jobs */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>AVAILABLE FOR NEW JOBS</Text>
+          <Text style={styles.emptyText}>
+            {status?.availability_status === 'unavailable'
+              ? 'You are marked unavailable. Dispatch will not offer you new jobs unless an administrator overrides it.'
+              : 'You are available. Dispatch also checks your leave, existing jobs and travel time before choosing you.'}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.requestBtn, { marginTop: spacing.sm, alignSelf: 'flex-start' }]}
+            disabled={savingStatus || !status}
+            onPress={() => setMyStatus(status?.availability_status === 'unavailable' ? 'available' : 'unavailable')}
+          >
+            <Text style={styles.requestBtnText}>
+              {savingStatus ? 'SAVING...' : status?.availability_status === 'unavailable' ? 'MARK MYSELF AVAILABLE' : 'MARK MYSELF UNAVAILABLE'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Weekly Shifts Roster */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>WEEKLY SHIFT ROSTER</Text>

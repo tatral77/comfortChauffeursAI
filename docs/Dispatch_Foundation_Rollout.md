@@ -27,6 +27,8 @@ Existing `offers` keep working and will be treated as fixed-rate opportunities i
 | Supplier prices, settlements, ledger | yes | no | no | yes | no | own only | own company only | no |
 | Provider administration | yes | yes | no | no | no | no | own company only | no |
 | Run own assigned jobs | yes | yes | no | no | yes | yes | company drivers | no |
+| Override a schedule conflict (audited, reason required) | yes | no | no | no | no | no | no | no |
+| Change own availability / decline an assignment | no | no | no | no | yes | yes | no | no |
 | Rate a completed ride | no | no | no | no | no | no | no | own rides |
 
 Boundaries covered by `tests/dispatch_foundation.test.js`: customers cannot reach dispatch, supplier finance or provider administration; a company chauffeur cannot use staff dispatch, finance or provider endpoints; customer-facing responses never contain supplier prices, margins or settlement data. Cross-supplier isolation for the new tables is tested when those endpoints exist (Phases 3 and 4).

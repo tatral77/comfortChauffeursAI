@@ -433,6 +433,10 @@ export async function assignJob(data: {
   buffer_before_minutes?: number;
   buffer_after_minutes?: number;
   notes?: string;
+  compensation_type?: string;
+  compensation_pence?: number;
+  compensation_notes?: string;
+  override_reason?: string;
 }) {
   const res = await fetch(`${API_BASE}/admin/assignments`, {
     method: 'POST',
@@ -444,7 +448,7 @@ export async function assignJob(data: {
   return body;
 }
 
-export async function reassignJob(jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string }) {
+export async function reassignJob(jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string; compensation_type?: string; compensation_pence?: number; override_reason?: string }) {
   const res = await fetch(`${API_BASE}/admin/assignments/${jobId}/reassign`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -1205,3 +1209,28 @@ export async function markAllNotificationsAsRead(): Promise<{ success: boolean }
 
 
 
+
+
+async function dispatchRequest(method: string, path: string, body?: unknown) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...authHeader() },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error?.message || json.message || 'Request failed.');
+  return json;
+}
+
+/** Dispatch board grouped by unassigned / offered externally / assigned / in progress / completed / cancelled. */
+export function getDispatchBoard(filters: Record<string, string>) {
+  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+  return dispatchRequest('GET', `/admin/dispatch/board${qs ? `?${qs}` : ''}`);
+}
+export const getEligibleChauffeurs = (jobId: string) => dispatchRequest('GET', `/admin/dispatch/jobs/${jobId}/eligible`);
+export const getAssignmentHistory = (jobId: string) => dispatchRequest('GET', `/admin/dispatch/jobs/${jobId}/assignments`);
+export const getDispatchSettings = () => dispatchRequest('GET', '/admin/dispatch/settings');
+export const setChauffeurAvailability = (
+  chauffeurId: string,
+  data: { availability_status?: string; availability_note?: string; unavailable_until?: string | null; service_areas?: string[] }
+) => dispatchRequest('PUT', `/admin/resources/chauffeurs/${chauffeurId}/availability`, data);

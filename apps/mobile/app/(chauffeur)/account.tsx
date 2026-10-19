@@ -16,6 +16,7 @@ import { RoleSwitcher } from '../../src/components/RoleSwitcher';
 import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 import { clearChauffeurOfflineData } from '../../src/storage/chauffeurOffline';
+import { API_BASE_URL } from '../../src/api/client';
 
 interface ChauffeurProfile {
   id: string;
@@ -39,7 +40,7 @@ export default function ChauffeurAccountScreen() {
     async function loadProfile() {
       if (!token) return;
       try {
-        const res = await fetch('http://localhost:4000/api/v1/chauffeur/profile', {
+        const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/profile`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json'

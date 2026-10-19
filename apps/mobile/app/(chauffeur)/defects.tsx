@@ -16,6 +16,7 @@ import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
+import { API_BASE_URL } from '../../src/api/client';
 
 interface VehicleOption {
   id: string;
@@ -40,7 +41,7 @@ export default function ChauffeurDefectsScreen() {
     async function loadVehicles() {
       if (!token) return;
       try {
-        const res = await fetch('http://localhost:4000/api/v1/chauffeur/vehicles', {
+        const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/vehicles`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json'
@@ -75,7 +76,7 @@ export default function ChauffeurDefectsScreen() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('http://localhost:4000/api/v1/chauffeur/defects', {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/defects`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

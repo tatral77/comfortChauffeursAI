@@ -197,6 +197,7 @@ export class ChauffeursService {
         `UPDATE assignments SET status = 'acknowledged', acknowledged_at = NOW() WHERE job_id = $1 AND status = 'assigned';`,
         [jobId]
       );
+      await this.db.query(`UPDATE booking_jobs SET acknowledgement_due_at = NULL WHERE id = $1;`, [jobId]);
     }
 
     // If completed, release reservations and update parent booking if applicable
@@ -384,7 +385,13 @@ export class ChauffeursService {
 
     return {
       shifts: shiftsRes.rows,
-      leave_requests: leaveRes.rows
+      leave_requests: leaveRes.rows,
+      status: {
+        availability_status: chauffeur.availability_status || 'available',
+        availability_note: chauffeur.availability_note || null,
+        unavailable_until: chauffeur.unavailable_until || null,
+        service_areas: chauffeur.service_areas || []
+      }
     };
   }
 
