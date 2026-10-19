@@ -29,7 +29,31 @@ if (!process.env.DATABASE_URL) {
   process.exit(2);
 }
 
+async function assertNoLiveEmail() {
+  const api = process.env.API_URL || 'http://localhost:4000';
+  try {
+    const res = await fetch(`${api}/api/v1/health`);
+    const body = await res.json();
+    if (body.emailMode === 'live' && process.env.ALLOW_LIVE_EMAIL_IN_TESTS !== 'true') {
+      console.error(
+        `Refusing to run: the API at ${api} sends REAL email (EMAIL_TEST_MODE is not true).\n` +
+        'The suites create hundreds of bookings and quotes. Start a capture-mode API instead, for example:\n' +
+        '  ENV_FILE=.env.capture PORT=4012 node apps/api/dist/main   then   API_URL=http://localhost:4012\n' +
+        '(or set ALLOW_LIVE_EMAIL_IN_TESTS=true if you really mean it).'
+      );
+      setTimeout(() => process.exit(2), 100);
+      await new Promise(() => {});
+    }
+  } catch (e) {
+    console.error(`Cannot reach the API at ${api}: ${e.message}`);
+    setTimeout(() => process.exit(2), 100);
+    await new Promise(() => {});
+  }
+}
+
 const results = [];
+(async () => {
+await assertNoLiveEmail();
 for (const name of SUITES) {
   const file = path.join(__dirname, '..', 'tests', `${name}.test.js`);
   console.log(`\n=== ${name}`);
@@ -42,3 +66,4 @@ for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`);
 const failed = results.filter((r) => !r.ok).length;
 console.log(failed ? `\n${failed} suite(s) failed` : '\nAll suites passed.');
 process.exit(failed ? 1 : 0);
+})();

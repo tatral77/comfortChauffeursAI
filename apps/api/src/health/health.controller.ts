@@ -18,6 +18,7 @@ export class HealthController {
       status: 'ok',
       database: dbStatus,
       service: 'comfort-chauffeurs-api',
+      emailMode: process.env.EMAIL_TEST_MODE === 'true' ? 'capture' : 'live',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.floor(process.uptime())
     };

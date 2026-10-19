@@ -123,9 +123,38 @@ export class EmailOutboxService implements OnModuleInit {
     return processedCount;
   }
 
+  /**
+   * Reserved and test domains (RFC 2606/6761) can never be real mailboxes. Demo accounts and automated
+   * tests use them, so when real email is switched on we suppress them instead of sending junk and
+   * collecting bounces on the business mailbox. EMAIL_ALLOW_RESERVED_DOMAINS=true disables this.
+   */
+  private isReservedTestRecipient(address: string): boolean {
+    const domain = (address.split('@').pop() || '').toLowerCase().trim();
+    return (
+      /(^|\.)(example\.(com|net|org)|invalid|test|example|localhost)$/.test(domain) ||
+      domain === 'localhost'
+    );
+  }
+
   async deliverItem(item: any): Promise<boolean> {
     const payload: EmailOutboxPayload =
       typeof item.payload === 'object' ? item.payload : JSON.parse(item.payload);
+
+    // Real email mode only: skip addresses that cannot exist
+    if (
+      process.env.EMAIL_TEST_MODE !== 'true' &&
+      process.env.EMAIL_ALLOW_RESERVED_DOMAINS !== 'true' &&
+      this.isReservedTestRecipient(String(item.recipient || ''))
+    ) {
+      await this.db.query(
+        `UPDATE email_outbox
+         SET status = 'suppressed', last_error = 'Not sent: reserved/test domain', locked_by = NULL, locked_until = NULL, updated_at = NOW()
+         WHERE id = $1`,
+        [item.id]
+      );
+      this.logger.warn(`Outbox email ${item.id} suppressed (test/reserved domain recipient).`);
+      return true;
+    }
 
     // If outage simulation is active, trigger failure
     if (this.simulateOutage) {

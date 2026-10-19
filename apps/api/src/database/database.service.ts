@@ -55,7 +55,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       const res = await client.query('SELECT NOW()');
       this.isConnected = true;
       client.release();
-      this.logger.log(`Database connected successfully at ${res.rows[0].now}`);
+      let target = '';
+      try {
+        const u = new URL(process.env.DATABASE_URL as string);
+        target = ` to ${u.host}${u.pathname}`;
+      } catch {
+        /* keep the plain message */
+      }
+      this.logger.log(`Database connected successfully${target} at ${res.rows[0].now}`);
     } catch (err: any) {
       this.logger.warn(`Could not connect to external database: ${err.message}. Running in resilient mode.`);
     }

@@ -108,12 +108,17 @@ async function call(method, path, token, body) {
   });
 
   await check('all of these emails are delivered by the outbox worker (not stuck pending)', async () => {
-    await new Promise((r) => setTimeout(r, 7000));
-    const rows = await db.query(
-      `SELECT status, count(*)::int n FROM email_outbox WHERE associated_record_id = ANY($1) GROUP BY status`,
-      [[bookingRow.id, quoteId]]
-    );
-    const pending = rows.rows.filter((r) => ['pending', 'failed'].includes(r.status));
+    // The worker sends 10 per tick, so after a busy suite run our mail may wait behind a backlog.
+    let pending = [];
+    for (let i = 0; i < 45; i++) {
+      const rows = await db.query(
+        `SELECT status, count(*)::int n FROM email_outbox WHERE associated_record_id = ANY($1) GROUP BY status`,
+        [[bookingRow.id, quoteId]]
+      );
+      pending = rows.rows.filter((r) => ['pending', 'failed'].includes(r.status));
+      if (pending.length === 0) break;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
     assert.deepStrictEqual(pending, [], `still undelivered: ${JSON.stringify(pending)}`);
   });
 
