@@ -39,7 +39,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
         flexDirection: 'column',
         justifyContent: 'space-between',
         height: '100%',
-        backgroundColor: '#141A1F'
+        backgroundColor: 'var(--t-card-bg)'
       }}
     >
       {image && (
@@ -78,11 +78,11 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
           {getIcon()}
         </div>
 
-        <h3 style={{ fontSize: '1.35rem', marginBottom: '12px', color: '#FFFFFF' }}>
+        <h3 style={{ fontSize: '1.35rem', marginBottom: '12px', color: 'var(--t-heading)' }}>
           {title}
         </h3>
 
-        <p style={{ fontSize: '0.92rem', color: '#94A3B8', lineHeight: 1.7, marginBottom: '24px' }}>
+        <p style={{ fontSize: '0.92rem', color: 'var(--t-muted)', lineHeight: 1.7, marginBottom: '24px' }}>
           {description}
         </p>
       </div>
@@ -96,7 +96,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
             gap: '8px',
             fontFamily: 'var(--font-serif)',
             fontSize: '0.95rem',
-            color: 'var(--color-gold)',
+            color: 'var(--t-accent)',
             letterSpacing: '0.04em'
           }}
         >

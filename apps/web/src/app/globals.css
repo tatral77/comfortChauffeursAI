@@ -23,6 +23,84 @@
   --max-width: 1240px;
   --container-padding: 24px;
   --header-height: 84px;
+
+  /* Section tones. Dark is the default; .tone-* classes override these for light sections. */
+  --t-bg: var(--color-dark);
+  --t-heading: #FFFFFF;
+  --t-text: #E2E8F0;
+  --t-muted: #94A3B8;
+  --t-card-bg: #141A1F;
+  --t-card-line: #232B32;
+  --t-subtle-bg: #11171C;
+  --t-accent: var(--color-gold);
+  --t-accent-bg: rgba(215, 182, 93, 0.12);
+  --t-accent-line: rgba(215, 182, 93, 0.3);
+  --t-outline: rgba(255, 255, 255, 0.4);
+  --t-input-bg: #0F1418;
+  --t-input-line: #334155;
+  --t-input-text: #FFFFFF;
+  --t-shadow: rgba(0, 0, 0, 0.4);
+  --t-label: #D1D5DB;
+  --t-field-bg: var(--color-dark-surface);
+  --t-field-line: var(--color-border);
+  --t-field-text: #FFFFFF;
+  --t-placeholder: #64748B;
+}
+
+/* Tones: white and grey are for reading and comparing (vehicles, rates, FAQ); charcoal and dark carry
+   photography and the brand. Gold is for one short statistics band. Accent TEXT on light tones uses a
+   darker gold because the brand gold does not reach the 4.5:1 contrast ratio on white. */
+.tone-dark,
+.tone-charcoal,
+.tone-white,
+.tone-gray,
+.tone-gold {
+  background-color: var(--t-bg);
+  color: var(--t-text);
+}
+.tone-charcoal {
+  --t-bg: var(--color-dark-surface);
+  --t-card-bg: #182026;
+  --t-subtle-bg: #11171C;
+}
+.tone-white,
+.tone-gray {
+  --t-heading: #192026;
+  --t-text: #36404A;
+  --t-muted: #5B6670;
+  --t-card-line: #E3E5E8;
+  --t-accent: #7A5F14;
+  --t-accent-bg: rgba(122, 95, 20, 0.1);
+  --t-accent-line: rgba(122, 95, 20, 0.35);
+  --t-outline: #192026;
+  --t-input-bg: #FFFFFF;
+  --t-input-line: #C5CBD2;
+  --t-input-text: #192026;
+  --t-shadow: rgba(25, 32, 38, 0.14);
+  --t-label: #36404A;
+  --t-field-bg: #FFFFFF;
+  --t-field-line: #C5CBD2;
+  --t-field-text: #192026;
+  --t-placeholder: #7A8590;
+}
+.tone-white {
+  --t-bg: #FFFFFF;
+  --t-card-bg: #F5F5F5;
+  --t-subtle-bg: #F5F5F5;
+}
+.tone-gray {
+  --t-bg: #F5F5F5;
+  --t-card-bg: #FFFFFF;
+  --t-subtle-bg: #ECEDEF;
+}
+.tone-gold {
+  --t-bg: var(--color-gold);
+  --t-heading: #192026;
+  --t-text: #192026;
+  --t-muted: #3B3320;
+  --t-accent: #192026;
+  --t-card-line: rgba(25, 32, 38, 0.25);
+  --t-outline: #192026;
 }
 
 *, *::before, *::after {
@@ -55,7 +133,7 @@ body {
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-serif);
   font-weight: 500;
-  color: #FFFFFF;
+  color: var(--t-heading);
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
@@ -88,7 +166,7 @@ a {
 }
 
 a:hover {
-  color: var(--color-gold);
+  color: var(--t-accent);
 }
 
 img {
@@ -112,21 +190,55 @@ img {
   padding-bottom: clamp(48px, 8vw, 96px);
 }
 
-.section-dark {
-  background-color: var(--color-dark);
-}
-
+.section-dark { background-color: var(--t-bg); }
 .section-charcoal {
-  background-color: var(--color-dark-surface);
+  --t-bg: var(--color-dark-surface);
+  --t-card-bg: #182026;
+  background-color: var(--t-bg);
 }
-
 .section-light {
-  background-color: var(--color-light-gray);
-  color: var(--color-charcoal);
+  --t-bg: #F5F5F5;
+  --t-card-bg: #FFFFFF;
+  --t-subtle-bg: #ECEDEF;
+  --t-heading: #192026;
+  --t-text: #36404A;
+  --t-muted: #5B6670;
+  --t-card-line: #E3E5E8;
+  --t-accent: #7A5F14;
+  --t-accent-bg: rgba(122, 95, 20, 0.1);
+  --t-accent-line: rgba(122, 95, 20, 0.35);
+  --t-outline: #192026;
+  --t-shadow: rgba(25, 32, 38, 0.14);
+  --t-label: #36404A;
+  --t-field-bg: #FFFFFF;
+  --t-field-line: #C5CBD2;
+  --t-field-text: #192026;
+  --t-placeholder: #7A8590;
+  background-color: var(--t-bg);
+  color: var(--t-text);
 }
 
-.section-light h1, .section-light h2, .section-light h3, .section-light h4 {
-  color: var(--color-charcoal);
+/* Tone helpers shared by all sections: muted copy, centred section heads, accent links. */
+.t-muted {
+  color: var(--t-muted);
+}
+.t-accent {
+  color: var(--t-accent);
+}
+.section-head {
+  text-align: center;
+  margin-bottom: 48px;
+}
+.section-head p {
+  max-width: 680px;
+  margin: 0 auto;
+  color: var(--t-muted);
+  font-size: 1.05rem;
+}
+.link-accent {
+  color: var(--t-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Buttons (Strict Square Luxury Design) */
@@ -167,20 +279,20 @@ img {
 
 .btn-outline {
   background-color: transparent;
-  color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.4);
+  color: var(--t-heading);
+  border-color: var(--t-outline);
 }
 
 .btn-outline:hover {
-  border-color: var(--color-gold);
-  color: var(--color-gold);
-  background-color: rgba(215, 182, 93, 0.05);
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+  background-color: var(--t-accent-bg);
 }
 
 .btn-outline-gold {
   background-color: transparent;
-  color: var(--color-gold);
-  border-color: var(--color-gold);
+  color: var(--t-accent);
+  border-color: var(--t-accent);
 }
 
 .btn-outline-gold:hover {
@@ -196,13 +308,13 @@ img {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--color-gold);
-  background: var(--color-gold-muted);
-  border: 1px solid var(--color-gold-border);
+  color: var(--t-accent);
+  background: var(--t-accent-bg);
+  border: 1px solid var(--t-accent-line);
 }
 
 .gold-accent {
-  color: var(--color-gold);
+  color: var(--t-accent);
 }
 
 /* Grid Systems */
@@ -246,17 +358,17 @@ img {
 
 /* Luxury Cards */
 .luxury-card {
-  background-color: var(--color-dark-card);
-  border: 1px solid var(--color-border);
+  background-color: var(--t-card-bg);
+  border: 1px solid var(--t-card-line);
   border-radius: 0px;
   overflow: hidden;
   transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .luxury-card:hover {
-  border-color: var(--color-gold-border);
+  border-color: var(--t-accent-line);
   transform: translateY(-4px);
-  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 16px 32px var(--t-shadow);
 }
 
 /* Form Styles */
@@ -270,7 +382,7 @@ img {
 .form-label {
   font-size: 0.88rem;
   font-weight: 500;
-  color: #D1D5DB;
+  color: var(--t-label);
   letter-spacing: 0.02em;
 }
 
@@ -282,9 +394,9 @@ img {
 .form-input, .form-select, .form-textarea {
   width: 100%;
   padding: 14px 16px;
-  background-color: var(--color-dark-surface);
-  border: 1px solid var(--color-border);
-  color: #FFFFFF;
+  background-color: var(--t-field-bg);
+  border: 1px solid var(--t-field-line);
+  color: var(--t-field-text);
   font-family: var(--font-sans);
   font-size: 1rem;
   border-radius: 0px;
@@ -293,17 +405,17 @@ img {
 
 .form-input:focus, .form-select:focus, .form-textarea:focus {
   outline: none;
-  border-color: var(--color-gold);
-  box-shadow: 0 0 0 1px var(--color-gold);
+  border-color: var(--t-accent);
+  box-shadow: 0 0 0 1px var(--t-accent);
 }
 
 .form-input::placeholder, .form-textarea::placeholder {
-  color: #64748B;
+  color: var(--t-placeholder);
 }
 
 .form-hint {
   font-size: 0.8rem;
-  color: var(--color-muted);
+  color: var(--t-muted);
 }
 
 .form-error {
@@ -347,7 +459,7 @@ summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--color-gold);
+  outline: 2px solid var(--t-accent);
   outline-offset: 2px;
 }
 
@@ -359,9 +471,9 @@ textarea:focus-visible {
   padding-bottom: 8px;
 }
 .quote-card {
-  background: var(--color-dark-card);
-  border: 1px solid var(--color-gold-border);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+  background: var(--t-bg);
+  border: 1px solid var(--t-accent-line);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
   padding: 24px 28px 18px;
 }
 .quote-title {
@@ -373,11 +485,11 @@ textarea:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 18px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--t-card-line);
 }
 .quote-tab {
   background: transparent;
-  color: #cbd5e1;
+  color: var(--t-muted);
   border: 0;
   border-bottom: 2px solid transparent;
   padding: 10px 14px;
@@ -387,8 +499,8 @@ textarea:focus-visible {
   font-size: 0.95rem;
 }
 .quote-tab.is-active {
-  color: var(--color-gold);
-  border-bottom-color: var(--color-gold);
+  color: var(--t-accent);
+  border-bottom-color: var(--t-accent);
 }
 .quote-fields {
   display: grid;
@@ -399,7 +511,7 @@ textarea:focus-visible {
 .quote-field label {
   display: block;
   font-size: 0.8rem;
-  color: #94a3b8;
+  color: var(--t-muted);
   margin-bottom: 6px;
 }
 .quote-field input {
@@ -407,9 +519,9 @@ textarea:focus-visible {
   min-height: 46px;
   padding: 10px 12px;
   font-size: 1rem;
-  background: #0f1418;
-  color: #fff;
-  border: 1px solid #334155;
+  background: var(--t-input-bg);
+  color: var(--t-input-text);
+  border: 1px solid var(--t-input-line);
 }
 .quote-submit {
   min-height: 46px;
@@ -421,13 +533,13 @@ textarea:focus-visible {
 .quote-note {
   margin-top: 12px;
   font-size: 0.78rem;
-  color: #8e9ba6;
+  color: var(--t-muted);
 }
 
 /* Value strip */
 .value-strip {
-  background: var(--color-dark-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--t-bg);
+  border-bottom: 1px solid var(--t-card-line);
   padding: 22px 0;
 }
 .value-strip-list {
@@ -443,12 +555,12 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #e5e7eb;
+  color: var(--t-heading);
   font-family: var(--font-serif);
   font-size: 1rem;
 }
 .value-strip-list svg {
-  color: var(--color-gold);
+  color: var(--t-accent);
   flex-shrink: 0;
 }
 
@@ -459,25 +571,25 @@ textarea:focus-visible {
   gap: 24px;
 }
 .why-card {
-  background: var(--color-dark-card);
-  border: 1px solid var(--color-border);
+  background: var(--t-card-bg);
+  border: 1px solid var(--t-card-line);
   padding: 28px 24px;
 }
 .why-card h3 {
   font-size: 1.2rem;
   margin: 14px 0 8px;
-  color: #fff;
+  color: var(--t-heading);
 }
 .why-card p {
-  color: #94a3b8;
+  color: var(--t-muted);
   font-size: 0.95rem;
   line-height: 1.65;
 }
 
 /* Rates table: becomes stacked cards on phones */
 .rates-table-wrap {
-  border: 1px solid var(--color-border);
-  background: var(--color-dark-card);
+  border: 1px solid var(--t-card-line);
+  background: var(--t-card-bg);
 }
 .rates-table {
   width: 100%;
@@ -487,20 +599,20 @@ textarea:focus-visible {
 .rates-table th,
 .rates-table td {
   padding: 16px 18px;
-  border-bottom: 1px solid var(--color-border);
-  color: #e5e7eb;
+  border-bottom: 1px solid var(--t-card-line);
+  color: var(--t-text);
   font-size: 0.98rem;
 }
 .rates-table thead th {
-  color: var(--color-gold);
+  color: var(--t-accent);
   font-family: var(--font-serif);
   font-weight: 500;
-  background: #11171c;
+  background: var(--t-subtle-bg);
 }
 .rates-table tbody th {
   font-family: var(--font-serif);
   font-weight: 500;
-  color: #fff;
+  color: var(--t-heading);
 }
 .rates-book {
   padding: 8px 18px;
@@ -510,7 +622,7 @@ textarea:focus-visible {
 .rates-note {
   margin-top: 16px;
   font-size: 0.85rem;
-  color: #8e9ba6;
+  color: var(--t-muted);
 }
 
 /* FAQ */
@@ -520,8 +632,8 @@ textarea:focus-visible {
   gap: 10px;
 }
 .faq-item {
-  background: var(--color-dark-card);
-  border: 1px solid var(--color-border);
+  background: var(--t-card-bg);
+  border: 1px solid var(--t-card-line);
 }
 .faq-item summary {
   cursor: pointer;
@@ -530,7 +642,7 @@ textarea:focus-visible {
   min-height: 56px;
   font-family: var(--font-serif);
   font-size: 1.08rem;
-  color: #fff;
+  color: var(--t-heading);
   position: relative;
 }
 .faq-item summary::-webkit-details-marker {
@@ -542,7 +654,7 @@ textarea:focus-visible {
   right: 20px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--color-gold);
+  color: var(--t-accent);
   font-size: 1.5rem;
   line-height: 1;
 }
@@ -551,7 +663,7 @@ textarea:focus-visible {
 }
 .faq-item p {
   padding: 0 20px 20px;
-  color: #94a3b8;
+  color: var(--t-muted);
   line-height: 1.7;
 }
 
@@ -639,7 +751,7 @@ textarea:focus-visible {
     width: 100%;
   }
   .rates-table tr {
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--t-card-line);
     padding: 8px 0;
   }
   .rates-table th,
@@ -649,7 +761,7 @@ textarea:focus-visible {
   }
   .rates-table td[data-label]::before {
     content: attr(data-label) ': ';
-    color: #8e9ba6;
+    color: var(--t-muted);
   }
   .rates-book {
     width: 100%;
@@ -705,8 +817,8 @@ textarea:focus-visible {
 /* Fleet comparison table */
 .compare-scroll {
   overflow-x: auto;
-  border: 1px solid var(--color-border);
-  background: var(--color-dark-card);
+  border: 1px solid var(--t-card-line);
+  background: var(--t-card-bg);
 }
 .compare-table {
   width: 100%;
@@ -717,22 +829,22 @@ textarea:focus-visible {
 .compare-table th,
 .compare-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid var(--color-border);
-  color: #e5e7eb;
+  border-bottom: 1px solid var(--t-card-line);
+  color: var(--t-text);
   font-size: 0.94rem;
   vertical-align: top;
 }
 .compare-table thead th {
   font-family: var(--font-serif);
   font-weight: 500;
-  color: var(--color-gold);
-  background: #11171c;
+  color: var(--t-accent);
+  background: var(--t-subtle-bg);
 }
 .compare-table tbody th {
   position: sticky;
   left: 0;
-  background: var(--color-dark-card);
-  color: #94a3b8;
+  background: var(--t-card-bg);
+  color: var(--t-muted);
   font-weight: 500;
   white-space: nowrap;
 }

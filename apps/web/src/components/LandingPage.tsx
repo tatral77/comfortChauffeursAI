@@ -65,12 +65,12 @@ export const LandingPage: React.FC<LandingProps> = ({
       <section style={{ position: 'relative', padding: '88px 0 72px', backgroundColor: '#0E1215', borderBottom: '1px solid #1E262E', overflow: 'hidden' }}>
         <Image src={image} alt={imageAlt} fill priority sizes="100vw" quality={65} style={{ objectFit: 'cover', opacity: 0.28 }} />
         <div className="container" style={{ position: 'relative', textAlign: 'center' }}>
-          <nav aria-label="Breadcrumb" style={{ fontSize: '0.85rem', color: '#94A3B8', marginBottom: '16px' }}>
+          <nav aria-label="Breadcrumb" style={{ fontSize: '0.85rem', color: 'var(--t-muted)', marginBottom: '16px' }}>
             <Link href="/">Home</Link> <span aria-hidden="true">/</span> <span>{h1}</span>
           </nav>
           <span className="badge-gold" style={{ marginBottom: '12px' }}>{eyebrow}</span>
           <h1 style={{ marginBottom: '16px' }}>{h1}</h1>
-          <p style={{ maxWidth: '720px', margin: '0 auto 28px', color: '#CBD5E1', fontSize: '1.1rem', lineHeight: 1.7 }}>{intro}</p>
+          <p style={{ maxWidth: '720px', margin: '0 auto 28px', color: 'var(--t-text)', fontSize: '1.1rem', lineHeight: 1.7 }}>{intro}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', justifyContent: 'center' }}>
             <Link href={`/book${bookQuery || ''}`} className="btn btn-primary">
               <Calendar size={18} aria-hidden="true" />
@@ -84,12 +84,12 @@ export const LandingPage: React.FC<LandingProps> = ({
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white">
         <div className="container" style={{ maxWidth: '980px' }}>
           <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '56px' }}>
             {points.map((p) => (
-              <li key={p} style={{ display: 'flex', gap: '12px', color: '#E2E8F0', alignItems: 'flex-start', lineHeight: 1.6 }}>
-                <Check size={18} color="var(--color-gold)" style={{ flexShrink: 0, marginTop: '4px' }} aria-hidden="true" />
+              <li key={p} style={{ display: 'flex', gap: '12px', color: 'var(--t-text)', alignItems: 'flex-start', lineHeight: 1.6 }}>
+                <Check size={18} color="var(--t-accent)" style={{ flexShrink: 0, marginTop: '4px' }} aria-hidden="true" />
                 <span>{p}</span>
               </li>
             ))}
@@ -98,7 +98,7 @@ export const LandingPage: React.FC<LandingProps> = ({
           {sections?.map((s) => (
             <div key={s.title} style={{ marginBottom: '40px' }}>
               <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '12px' }}>{s.title}</h2>
-              <p style={{ color: '#CBD5E1', lineHeight: 1.8 }}>{s.body}</p>
+              <p style={{ color: 'var(--t-text)', lineHeight: 1.8 }}>{s.body}</p>
             </div>
           ))}
 
@@ -146,11 +146,11 @@ export const LandingPage: React.FC<LandingProps> = ({
             ))}
           </div>
 
-          <div style={{ marginTop: '48px', padding: '28px', border: '1px solid var(--color-gold-border)', background: '#141A1F' }}>
+          <div style={{ marginTop: '48px', padding: '28px', border: '1px solid var(--t-accent-line)', background: 'var(--t-card-bg)' }}>
             <h2 style={{ fontSize: '1.3rem', marginBottom: '10px' }}>Related</h2>
             <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '10px 24px' }}>
               {related.map((r) => (
-                <li key={r.href}><Link href={r.href} style={{ color: 'var(--color-gold)' }}>{r.label}</Link></li>
+                <li key={r.href}><Link href={r.href} style={{ color: 'var(--t-accent)' }}>{r.label}</Link></li>
               ))}
             </ul>
           </div>

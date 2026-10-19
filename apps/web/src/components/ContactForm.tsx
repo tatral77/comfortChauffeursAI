@@ -81,7 +81,7 @@ export const ContactForm: React.FC = () => {
         className="luxury-card"
         style={{
           padding: '40px',
-          backgroundColor: '#141A1F',
+          backgroundColor: 'var(--t-card-bg)',
           border: '1px solid var(--color-gold)',
           textAlign: 'center'
         }}
@@ -102,7 +102,7 @@ export const ContactForm: React.FC = () => {
           <CheckCircle size={32} color="#10B981" />
         </div>
 
-        <h3 style={{ fontSize: '1.6rem', color: '#FFFFFF', marginBottom: '10px' }}>
+        <h3 style={{ fontSize: '1.6rem', color: 'var(--t-heading)', marginBottom: '10px' }}>
           Message Received
         </h3>
 
@@ -114,14 +114,14 @@ export const ContactForm: React.FC = () => {
             padding: '6px 16px',
             fontFamily: 'monospace',
             fontSize: '1.05rem',
-            color: 'var(--color-gold)',
+            color: 'var(--t-accent)',
             marginBottom: '20px'
           }}
         >
           Reference: {result.reference}
         </div>
 
-        <p style={{ color: '#E2E8F0', lineHeight: 1.7, marginBottom: '24px' }}>
+        <p style={{ color: 'var(--t-text)', lineHeight: 1.7, marginBottom: '24px' }}>
           {result.message}
         </p>
 
@@ -149,11 +149,11 @@ export const ContactForm: React.FC = () => {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
-      <h3 style={{ fontSize: '1.5rem', marginBottom: '8px', color: '#FFFFFF' }}>
+    <form onSubmit={handleSubmit} noValidate className="luxury-card" style={{ padding: '36px', backgroundColor: 'var(--t-card-bg)' }}>
+      <h3 style={{ fontSize: '1.5rem', marginBottom: '8px', color: 'var(--t-heading)' }}>
         Send Us a Message
       </h3>
-      <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '24px' }}>
+      <p style={{ color: 'var(--t-muted)', fontSize: '0.92rem', marginBottom: '24px' }}>
         For multi-vehicle enquiries, custom itineraries or event travel, please send your requirements below.
       </p>
 
@@ -250,7 +250,7 @@ export const ContactForm: React.FC = () => {
             style={{ width: '18px', height: '18px', marginTop: '2px', accentColor: 'var(--color-gold)' }}
             required
           />
-          <span style={{ fontSize: '0.88rem', color: '#CBD5E1' }}>
+          <span style={{ fontSize: '0.88rem', color: 'var(--t-text)' }}>
             I acknowledge that my submitted contact details will be used by Comfort Chauffeurs to respond to this enquiry in accordance with the Privacy Notice.
           </span>
         </label>

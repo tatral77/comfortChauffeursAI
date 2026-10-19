@@ -22,7 +22,7 @@ export const FleetCompare: React.FC<{ vehicles: Vehicle[] }> = ({ vehicles }) =>
   return (
     <section aria-labelledby="compare-title" id="compare" style={{ marginTop: '64px' }}>
       <h2 id="compare-title" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', marginBottom: '8px' }}>Compare our vehicles</h2>
-      <p style={{ color: '#94A3B8', marginBottom: '20px' }}>
+      <p style={{ color: 'var(--t-muted)', marginBottom: '20px' }}>
         Published specifications and reference rates side by side. Seats and bags are the published labels; our team
         confirms suitability for your passengers and luggage when confirming your booking.
       </p>

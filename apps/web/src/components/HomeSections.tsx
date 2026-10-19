@@ -18,7 +18,7 @@ const VALUES = [
 ];
 
 export const ValueStrip: React.FC = () => (
-  <section className="value-strip" aria-label="What you can expect">
+  <section className="value-strip tone-white" aria-label="What you can expect">
     <ul className="container value-strip-list">
       {VALUES.map(({ icon: Icon, label }) => (
         <li key={label}>
@@ -54,7 +54,7 @@ const WHY = [
 ];
 
 export const WhyChooseUs: React.FC = () => (
-  <section className="section section-charcoal" aria-labelledby="why-title">
+  <section className="section tone-gray" aria-labelledby="why-title">
     <div className="container">
       <div style={{ textAlign: 'center', marginBottom: '48px' }}>
         <span className="badge-gold" style={{ marginBottom: '12px' }}>Why Comfort Chauffeurs</span>
@@ -63,7 +63,7 @@ export const WhyChooseUs: React.FC = () => (
       <div className="why-grid">
         {WHY.map(({ icon: Icon, title, text }) => (
           <div key={title} className="why-card">
-            <Icon size={28} aria-hidden="true" color="var(--color-gold)" />
+            <Icon size={28} aria-hidden="true" color="var(--t-accent)" />
             <h3>{title}</h3>
             <p>{text}</p>
           </div>
@@ -74,12 +74,12 @@ export const WhyChooseUs: React.FC = () => (
 );
 
 export const PriceGuide: React.FC<{ vehicles: Vehicle[] }> = ({ vehicles }) => (
-  <section className="section section-dark" aria-labelledby="rates-title" id="rates">
+  <section className="section tone-white" aria-labelledby="rates-title" id="rates">
     <div className="container">
       <div style={{ textAlign: 'center', marginBottom: '40px' }}>
         <span className="badge-gold" style={{ marginBottom: '12px' }}>Reference rates</span>
         <h2 id="rates-title" style={{ marginBottom: '12px' }}>Central London price guide</h2>
-        <p style={{ maxWidth: '680px', margin: '0 auto', color: '#94A3B8' }}>
+        <p className="t-muted" style={{ maxWidth: '680px', margin: '0 auto' }}>
           Published reference rates per vehicle. Your confirmed price is provided by our team when we
           confirm your booking.
         </p>
@@ -117,7 +117,7 @@ export const PriceGuide: React.FC<{ vehicles: Vehicle[] }> = ({ vehicles }) => (
       <p className="rates-note">
         All prices are subject to VAT, car park and drop-off charges. The hourly minimum applies to hourly hire,
         not to fixed airport transfers.{' '}
-        <Link href="/our-fleet" style={{ color: 'var(--color-gold)' }}>
+        <Link href="/our-fleet" className="link-accent">
           Full price schedules <ArrowRight size={14} style={{ verticalAlign: 'middle' }} aria-hidden="true" />
         </Link>
       </p>
@@ -162,7 +162,7 @@ export const FAQS: Array<{ q: string; a: string }> = [
 ];
 
 export const FaqSection: React.FC = () => (
-  <section className="section section-charcoal" aria-labelledby="faq-title" id="faq">
+  <section className="section tone-gray" aria-labelledby="faq-title" id="faq">
     <div className="container" style={{ maxWidth: '860px' }}>
       <div style={{ textAlign: 'center', marginBottom: '40px' }}>
         <span className="badge-gold" style={{ marginBottom: '12px' }}>Good to know</span>

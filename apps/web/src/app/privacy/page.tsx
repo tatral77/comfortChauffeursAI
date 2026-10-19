@@ -24,24 +24,24 @@ export default function PrivacyPage() {
             Data Protection
           </span>
           <h1 style={{ marginBottom: '12px' }}>Privacy Notice</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1rem' }}>
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1rem' }}>
             How Comfort Chauffeurs protects and respects your personal travel information.
           </p>
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white">
         <div className="container" style={{ maxWidth: '840px' }}>
           <div
             style={{
-              backgroundColor: '#141A1F',
-              border: '1px solid #232B32',
+              backgroundColor: 'var(--t-card-bg)',
+              border: '1px solid var(--t-card-line)',
               padding: 'clamp(24px, 5vw, 48px)',
               lineHeight: 1.8,
-              color: '#CBD5E1'
+              color: 'var(--t-text)'
             }}
           >
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '16px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '16px', marginBottom: '12px' }}>
               1. Information We Collect
             </h2>
             <p>
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
               <li>Passenger counts, luggage quantities, and special notes you provide.</li>
             </ul>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               2. How We Use Your Information
             </h2>
             <p>
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
               <li>We do NOT use preselected marketing consent or sell your details to third parties.</li>
             </ul>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               3. Data Retention and Security
             </h2>
             <p>
@@ -76,14 +76,14 @@ export default function PrivacyPage() {
               access to customer booking records.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               4. Contact the Data Controller
             </h2>
             <p>
               If you have any questions or wish to exercise your rights under UK GDPR (access, rectification,
               or erasure), please contact our office:
             </p>
-            <p style={{ color: 'var(--color-gold)', fontWeight: 500 }}>
+            <p style={{ color: 'var(--t-accent)', fontWeight: 500 }}>
               {BUSINESS_INFO.name}<br />
               {BUSINESS_INFO.address}<br />
               Email: <a href={BUSINESS_INFO.emailMailto}>{BUSINESS_INFO.email}</a><br />

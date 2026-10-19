@@ -94,7 +94,7 @@ export default function GalleryPage() {
             Visual Showcase
           </span>
           <h1 style={{ marginBottom: '16px' }}>Gallery</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1.1rem' }}>
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1.1rem' }}>
             Discover our luxury fleet, verified chauffeurs, and airport transfers in action across London.
           </p>
 
@@ -137,7 +137,7 @@ export default function GalleryPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-gray">
         <div className="container">
           <div
             style={{
@@ -151,7 +151,7 @@ export default function GalleryPage() {
               <div
                 key={item.id}
                 className="luxury-card"
-                style={{ backgroundColor: '#141A1F', overflow: 'hidden' }}
+                style={{ backgroundColor: 'var(--t-card-bg)', overflow: 'hidden' }}
               >
                 <div style={{ position: 'relative', aspectRatio: '755/500', overflow: 'hidden' }}>
                   <img loading="lazy" decoding="async"
@@ -181,10 +181,10 @@ export default function GalleryPage() {
                   </div>
                 </div>
                 <div style={{ padding: '20px' }}>
-                  <h3 style={{ fontSize: '1.15rem', color: '#FFFFFF', marginBottom: '4px' }}>
+                  <h3 style={{ fontSize: '1.15rem', color: 'var(--t-heading)', marginBottom: '4px' }}>
                     {item.title}
                   </h3>
-                  <p style={{ fontSize: '0.85rem', color: '#94A3B8', marginBottom: 0 }}>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--t-muted)', marginBottom: 0 }}>
                     {item.alt}
                   </p>
                 </div>

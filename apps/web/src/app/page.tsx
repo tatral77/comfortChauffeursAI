@@ -7,27 +7,41 @@ import { getVehicles } from '../lib/api';
 import { QuickQuote } from '../components/QuickQuote';
 import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
-import { Phone, Calendar, Shield, Clock, MapPin, Check } from 'lucide-react';
+import { Phone, Calendar, Check } from 'lucide-react';
+
+/**
+ * Home page. Sections alternate tone so the page has a rhythm like the original site:
+ * dark hero > white > grey > white > charcoal > grey > dark photo band > white > charcoal > white > grey > dark.
+ * Copy is limited to facts the owner's site and the booking system support (see HomeSections).
+ */
+const BENEFITS = [
+  { title: 'Professional Chauffeurs', desc: 'Experienced chauffeurs with London route knowledge, courteous etiquette and complete discretion.' },
+  { title: 'Luxury Vehicles Fleet', desc: 'Mercedes-Benz saloons and MPVs with leather interiors and air conditioning.' },
+  { title: 'Punctual Service', desc: 'Pickup times and flight details are recorded with your booking so your journey runs to plan.' },
+  { title: 'Well-Planned Routes', desc: 'Routes are planned around central London and the airport corridors to avoid delays where we can.' },
+  { title: 'Well-Maintained Vehicles', desc: 'Our vehicles are regularly maintained and kept in excellent condition.' },
+  { title: 'Insured Vehicles', desc: 'Every vehicle is insured, for peace of mind on every passenger journey.' }
+];
 
 export default async function HomePage() {
   const vehicles = await getVehicles();
 
   return (
     <>
-      {/* 1. Hero Section */}
+      {/* 1. Hero (dark photo) */}
       <Hero />
       <QuickQuote />
       <ValueStrip />
 
-      {/* 2. Popular Vehicles Section */}
-      <section className="section section-dark" id="fleet">
+      {/* 2. Popular Vehicles (grey, white cards) */}
+      <section className="section tone-gray" id="fleet">
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: '56px' }}>
+          <div className="section-head" style={{ marginBottom: '56px' }}>
             <span className="badge-gold" style={{ marginBottom: '12px' }}>
               Prestige Fleet
             </span>
             <h2 style={{ marginBottom: '16px' }}>Popular Vehicles</h2>
-            <p style={{ maxWidth: '680px', margin: '0 auto', color: '#94A3B8', fontSize: '1.05rem' }}>
+            <p>
               Meticulously maintained executive saloons and luxury MPVs, chauffeured by vetted professionals
               across London and the Home Counties.
             </p>
@@ -49,15 +63,15 @@ export default async function HomePage() {
 
       <PriceGuide vehicles={vehicles} />
 
-      {/* 3. Services Overview Section */}
-      <section className="section section-charcoal" id="services">
+      {/* 3. Services (charcoal) */}
+      <section className="section tone-charcoal" id="services">
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: '56px' }}>
+          <div className="section-head" style={{ marginBottom: '56px' }}>
             <span className="badge-gold" style={{ marginBottom: '12px' }}>
               Tailored Chauffeuring
             </span>
             <h2 style={{ marginBottom: '16px' }}>Our Services</h2>
-            <p style={{ maxWidth: '680px', margin: '0 auto', color: '#94A3B8', fontSize: '1.05rem' }}>
+            <p>
               From corporate roadshows and airport transfers to dream weddings and VIP summits,
               every journey is managed with discretion and punctuality.
             </p>
@@ -72,7 +86,7 @@ export default async function HomePage() {
             />
             <ServiceCard
               title="Airport Transfers"
-              description="Seamless transfers to and from Heathrow, Gatwick, Luton, and Stansted with scheduled flight coordination and terminal meet & greet."
+              description="Transfers to and from Heathrow, Gatwick, Luton, and Stansted. Share your flight details and we plan the pickup around them."
               href="/services/airport-transfers"
               iconType="airport"
             />
@@ -94,15 +108,15 @@ export default async function HomePage() {
 
       <WhyChooseUs />
 
-      {/* 4. High Comfort / Elegant Journey Callout */}
+      {/* 4. High Comfort / Elegant Journey (dark photo band) */}
       <section
+        className="tone-dark"
         style={{
           position: 'relative',
           padding: '80px 0',
           backgroundImage: 'url(/images/comfort-bg.jpg)',
           backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundColor: '#0E1215'
+          backgroundPosition: 'center'
         }}
       >
         <div
@@ -117,12 +131,12 @@ export default async function HomePage() {
             <span className="badge-gold" style={{ marginBottom: '14px' }}>
               Uncompromising Standards
             </span>
-            <h2 style={{ fontSize: 'clamp(2rem, 4vw, 3.2rem)', marginBottom: '16px', color: '#FFFFFF' }}>
+            <h2 style={{ fontSize: 'clamp(2rem, 4vw, 3.2rem)', marginBottom: '16px' }}>
               High comfort. Elegant journey.
             </h2>
-            <p style={{ color: '#E2E8F0', fontSize: '1.1rem', lineHeight: 1.7, marginBottom: '32px' }}>
-              Experience the pinnacle of London chauffeuring. Every vehicle is deep cleaned, climate
-              controlled, and equipped with onboard Wi-Fi and amenities for an effortless travel experience.
+            <p style={{ color: 'var(--t-text)', fontSize: '1.1rem', lineHeight: 1.7, marginBottom: '32px' }}>
+              Experience refined London chauffeuring. Leather interiors, air conditioning and a quiet,
+              comfortable cabin make every journey an effortless one.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
               <Link href="/book" className="btn btn-primary">
@@ -138,8 +152,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 5. Message from CEO */}
-      <section className="section section-dark">
+      {/* 5. Message from CEO (white) */}
+      <section className="section tone-white">
         <div className="container">
           <div
             style={{
@@ -157,7 +171,7 @@ export default async function HomePage() {
                   left: '-12px',
                   right: '12px',
                   bottom: '12px',
-                  border: '2px solid var(--color-gold-border)',
+                  border: '2px solid var(--t-accent-line)',
                   zIndex: 0
                 }}
               />
@@ -186,7 +200,7 @@ export default async function HomePage() {
                   margin: '0 0 24px 0',
                   fontFamily: 'var(--font-serif)',
                   fontSize: '1.15rem',
-                  color: '#F3F4F6',
+                  color: 'var(--t-heading)',
                   lineHeight: 1.8,
                   fontStyle: 'italic'
                 }}
@@ -195,30 +209,30 @@ export default async function HomePage() {
                 it&apos;s an experience. As the CEO of this dedicated team, I want to personally extend
                 my gratitude for choosing us to be a part of your travels.&rdquo;
               </blockquote>
-              <p style={{ color: '#94A3B8', lineHeight: 1.8, marginBottom: '28px' }}>
+              <p className="t-muted" style={{ lineHeight: 1.8, marginBottom: '28px' }}>
                 Our mission is to provide you with unparalleled comfort, style, and reliability,
                 whether you&apos;re heading to an important business meeting, a special event, or your dream
                 wedding. We understand that your time is precious and your experience matters, which is
                 why we are committed to delivering excellence with every trip.
               </p>
               <div>
-                <div style={{ color: '#FFFFFF', fontWeight: 600, fontSize: '1.1rem' }}>
+                <div style={{ color: 'var(--t-heading)', fontWeight: 600, fontSize: '1.1rem' }}>
                   CEO, Comfort Chauffeurs
                 </div>
-                <div style={{ color: 'var(--color-gold)', fontSize: '0.9rem' }}>London, United Kingdom</div>
+                <div className="t-accent" style={{ fontSize: '0.9rem' }}>London, United Kingdom</div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 6. Airport Transfer Feature Section */}
-      <section className="section section-charcoal">
+      {/* 6. Airport transfers (charcoal) */}
+      <section className="section tone-charcoal">
         <div className="container">
           <div
             style={{
-              backgroundColor: '#0E1215',
-              border: '1px solid var(--color-gold-border)',
+              backgroundColor: 'var(--color-dark)',
+              border: '1px solid var(--t-accent-line)',
               padding: 'clamp(32px, 6vw, 64px)'
             }}
           >
@@ -232,29 +246,27 @@ export default async function HomePage() {
             >
               <div>
                 <span className="badge-gold" style={{ marginBottom: '12px' }}>
-                  Fixed Transfer Rates
+                  Airport Transfer Rates
                 </span>
                 <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.6rem)', marginBottom: '16px' }}>
                   To the airport with maximum comfort
                 </h2>
-                <p style={{ color: '#94A3B8', lineHeight: 1.7, marginBottom: '24px' }}>
+                <p className="t-muted" style={{ lineHeight: 1.7, marginBottom: '24px' }}>
                   We value the time and quality of travel for each of our clients. Enjoy direct chauffeured
                   transfers between Central London (Mayfair, City, Westminster) and Heathrow (LHR), Gatwick,
                   Luton, and Stansted.
                 </p>
                 <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '32px' }}>
-                  <li style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#E2E8F0', fontSize: '0.95rem' }}>
-                    <Check size={18} color="var(--color-gold)" />
-                    <span>Meet & Greet service inside arrivals terminal</span>
-                  </li>
-                  <li style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#E2E8F0', fontSize: '0.95rem' }}>
-                    <Check size={18} color="var(--color-gold)" />
-                    <span>Complimentary 60 minutes waiting time from flight landing</span>
-                  </li>
-                  <li style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#E2E8F0', fontSize: '0.95rem' }}>
-                    <Check size={18} color="var(--color-gold)" />
-                    <span>Ample luggage capacity for long-haul suitcases</span>
-                  </li>
+                  {[
+                    'Flight number and landing time recorded with your booking',
+                    'Landing time and pickup time kept separate',
+                    'Published airport rates for every vehicle'
+                  ].map((t) => (
+                    <li key={t} style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--t-text)', fontSize: '0.95rem' }}>
+                      <Check size={18} color="var(--color-gold)" />
+                      <span>{t}</span>
+                    </li>
+                  ))}
                 </ul>
                 <Link href="/services/airport-transfers" className="btn btn-primary">
                   View Airport Transfers
@@ -273,69 +285,38 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 7. Our Benefits Section */}
-      <section className="section section-dark">
+      {/* 7. Our Benefits (white, grey cards) */}
+      <section className="section tone-white">
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: '56px' }}>
+          <div className="section-head" style={{ marginBottom: '56px' }}>
             <span className="badge-gold" style={{ marginBottom: '12px' }}>
               Our Benefits
             </span>
             <h2 style={{ marginBottom: '16px' }}>We Care About Your Comfort & Safety</h2>
-            <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8' }}>
+            <p>
               Dedicated to delivering the highest level of passenger care, safety, and reliability on every journey.
             </p>
           </div>
 
           <div className="grid-3">
-            {[
-              {
-                title: 'Professional Chauffeurs',
-                desc: 'Licensed, experienced chauffeurs with extensive London route knowledge, courteous etiquette, and complete discretion.'
-              },
-              {
-                title: 'Luxury Vehicles Fleet',
-                desc: 'Contemporary Mercedes-Benz saloons and MPVs fitted with leather upholstery, climate control, and privacy glass.'
-              },
-              {
-                title: 'Punctual Service',
-                desc: 'We arrive 15 minutes before scheduled pickup times to ensure your departure proceeds effortlessly without delays.'
-              },
-              {
-                title: 'Well-Planned Routes',
-                desc: 'Proactive route monitoring avoids congested choke points across Central London and arterial airport corridors.'
-              },
-              {
-                title: 'Well-Maintained Vehicles',
-                desc: 'Every vehicle undergoes regular mechanical inspections, valet sanitisation, and routine safety servicing.'
-              },
-              {
-                title: 'Licensed & Insured',
-                desc: 'Comprehensive public hire insurance and full regulatory licensing providing total peace of mind for every passenger.'
-              }
-            ].map((b) => (
-              <div
-                key={b.title}
-                className="luxury-card"
-                style={{ padding: '28px', backgroundColor: '#141A1F' }}
-              >
+            {BENEFITS.map((b) => (
+              <div key={b.title} className="luxury-card" style={{ padding: '28px' }}>
                 <div
                   style={{
                     width: '36px',
                     height: '36px',
-                    backgroundColor: 'var(--color-gold-muted)',
-                    border: '1px solid var(--color-gold-border)',
+                    backgroundColor: 'var(--t-accent-bg)',
+                    border: '1px solid var(--t-accent-line)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginBottom: '16px'
                   }}
                 >
-                  <Check size={18} color="var(--color-gold)" />
+                  <Check size={18} color="var(--t-accent)" />
                 </div>
-                <h3 style={{ fontSize: '1.2rem', marginBottom: '10px', color: '#FFFFFF' }}>
-                  {b.title}
-                </h3>
-                <p style={{ fontSize: '0.9rem', color: '#94A3B8', lineHeight: 1.7, marginBottom: 0 }}>
+                <h3 style={{ fontSize: '1.2rem', marginBottom: '10px' }}>{b.title}</h3>
+                <p className="t-muted" style={{ fontSize: '0.92rem', lineHeight: 1.7, marginBottom: 0 }}>
                   {b.desc}
                 </p>
               </div>
@@ -346,17 +327,14 @@ export default async function HomePage() {
 
       <FaqSection />
 
-      {/* 8. Bottom Booking / Contact Call to Action */}
+      {/* 8. Bottom booking call to action (dark) */}
       <section
-        style={{
-          backgroundColor: '#0A0D10',
-          borderTop: '1px solid #1E262E',
-          padding: '64px 0'
-        }}
+        className="tone-dark"
+        style={{ backgroundColor: '#0A0D10', borderTop: '1px solid #1E262E', padding: '64px 0' }}
       >
         <div className="container" style={{ textAlign: 'center' }}>
-          <h2 style={{ marginBottom: '16px', color: '#FFFFFF' }}>Ready to Schedule Your Journey?</h2>
-          <p style={{ maxWidth: '600px', margin: '0 auto 32px auto', color: '#94A3B8' }}>
+          <h2 style={{ marginBottom: '16px' }}>Ready to Schedule Your Journey?</h2>
+          <p className="t-muted" style={{ maxWidth: '600px', margin: '0 auto 32px auto' }}>
             Submit your single-vehicle booking request online, or reach out to our team directly for bespoke itineraries and delegations.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>

@@ -25,21 +25,21 @@ export default function TermsPage() {
             Legal Reference
           </span>
           <h1 style={{ marginBottom: '12px' }}>Terms and Conditions</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1rem' }}>
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1rem' }}>
             Please read these terms and conditions carefully before using our website and services.
           </p>
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white">
         <div className="container" style={{ maxWidth: '840px' }}>
           <div
             style={{
-              backgroundColor: '#141A1F',
-              border: '1px solid #232B32',
+              backgroundColor: 'var(--t-card-bg)',
+              border: '1px solid var(--t-card-line)',
               padding: 'clamp(24px, 5vw, 48px)',
               lineHeight: 1.8,
-              color: '#CBD5E1'
+              color: 'var(--t-text)'
             }}
           >
             <div
@@ -49,13 +49,13 @@ export default function TermsPage() {
                 padding: '16px',
                 marginBottom: '32px',
                 fontSize: '0.88rem',
-                color: '#E2E8F0'
+                color: 'var(--t-text)'
               }}
             >
               <strong>Notice:</strong> These terms are preserved from the original published website and provide the baseline operational framework for website usage and booking requests. Commercial cancellation windows, waiting fees, and flight delay allowances remain subject to final written confirmation by Comfort Chauffeurs.
             </div>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '24px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '24px', marginBottom: '12px' }}>
               1. Acceptance of Terms
             </h2>
             <p>
@@ -64,7 +64,7 @@ export default function TermsPage() {
               is subject to vehicle availability and written confirmation by Comfort Chauffeurs.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               2. Use License
             </h2>
             <p>
@@ -75,7 +75,7 @@ export default function TermsPage() {
               contained on this website.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               3. Disclaimer
             </h2>
             <p>
@@ -85,7 +85,7 @@ export default function TermsPage() {
               or non-infringement of intellectual property or other violation of rights.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               4. Limitations
             </h2>
             <p>
@@ -94,7 +94,7 @@ export default function TermsPage() {
               arising out of the use or inability to use the materials on this website.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               5. Revisions and Errata
             </h2>
             <p>
@@ -102,13 +102,13 @@ export default function TermsPage() {
               are agreeing to be bound by the then current version of these terms of service.
             </p>
 
-            <h2 style={{ fontSize: '1.4rem', color: '#FFFFFF', marginTop: '32px', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
               6. Contact Information
             </h2>
             <p>
               If you have any questions about these Terms and Conditions, please contact us at:
             </p>
-            <p style={{ color: 'var(--color-gold)', fontWeight: 500 }}>
+            <p style={{ color: 'var(--t-accent)', fontWeight: 500 }}>
               {BUSINESS_INFO.name}<br />
               {BUSINESS_INFO.address}<br />
               Email: <a href={BUSINESS_INFO.emailMailto}>{BUSINESS_INFO.email}</a><br />

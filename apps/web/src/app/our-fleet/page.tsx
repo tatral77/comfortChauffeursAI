@@ -30,13 +30,13 @@ export default async function OurFleetPage() {
             Flagship Automobiles
           </span>
           <h1 style={{ marginBottom: '16px' }}>Our Luxury Fleet</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1.1rem' }}>
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1.1rem' }}>
             Impeccably prepared, insured, and equipped with luxury amenities for personal, corporate, and event travel across London.
           </p>
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-gray">
         <div className="container">
           <div className="grid-2" style={{ gap: '36px', marginBottom: '56px' }}>
             {vehicles.map((v) => (
@@ -50,17 +50,17 @@ export default async function OurFleetPage() {
           <div
             style={{
               marginTop: '48px',
-              backgroundColor: '#141A1F',
-              border: '1px solid #232B32',
+              backgroundColor: 'var(--t-card-bg)',
+              border: '1px solid var(--t-card-line)',
               padding: '28px',
               display: 'flex',
               alignItems: 'flex-start',
               gap: '16px'
             }}
           >
-            <Info size={22} color="var(--color-gold)" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div style={{ fontSize: '0.88rem', color: '#94A3B8', lineHeight: 1.7 }}>
-              <strong style={{ color: '#FFFFFF' }}>Commercial Rate Information:</strong> Published rates
+            <Info size={22} color="var(--t-accent)" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ fontSize: '0.88rem', color: 'var(--t-muted)', lineHeight: 1.7 }}>
+              <strong style={{ color: 'var(--t-heading)' }}>Commercial Rate Information:</strong> Published rates
               are reference prices. All prices are subject to VAT, car park, and airport drop-off charges.
               Hourly hire listings are subject to a minimum 6-hour continuous reservation. For multi-vehicle
               itineraries or custom journeys outside London, please contact our office for a detailed quote.

@@ -83,7 +83,7 @@ export default async function VehicleDetailPage({ params }: Props) {
         </div>
       </div>
 
-      <section className="section section-dark">
+      <section className="section tone-white">
         <div className="container">
           <div
             style={{
@@ -104,40 +104,40 @@ export default async function VehicleDetailPage({ params }: Props) {
                   display: 'grid',
                   gridTemplateColumns: 'repeat(2, 1fr)',
                   gap: '16px',
-                  backgroundColor: '#141A1F',
-                  border: '1px solid #232B32',
+                  backgroundColor: 'var(--t-card-bg)',
+                  border: '1px solid var(--t-card-line)',
                   padding: '24px'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Users size={20} color="var(--color-gold)" />
+                  <Users size={20} color="var(--t-accent)" />
                   <div>
-                    <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Capacity</div>
-                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{vehicle.publishedSeatLabel}</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--t-muted)' }}>Capacity</div>
+                    <div style={{ color: 'var(--t-heading)', fontWeight: 600 }}>{vehicle.publishedSeatLabel}</div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Briefcase size={20} color="var(--color-gold)" />
+                  <Briefcase size={20} color="var(--t-accent)" />
                   <div>
-                    <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Luggage</div>
-                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{vehicle.publishedBagLabel}</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--t-muted)' }}>Luggage</div>
+                    <div style={{ color: 'var(--t-heading)', fontWeight: 600 }}>{vehicle.publishedBagLabel}</div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Clock size={20} color="var(--color-gold)" />
+                  <Clock size={20} color="var(--t-accent)" />
                   <div>
-                    <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Hourly Minimum</div>
-                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{vehicle.publishedMinHours} Hours</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--t-muted)' }}>Hourly Minimum</div>
+                    <div style={{ color: 'var(--t-heading)', fontWeight: 600 }}>{vehicle.publishedMinHours} Hours</div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Shield size={20} color="var(--color-gold)" />
+                  <Shield size={20} color="var(--t-accent)" />
                   <div>
-                    <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Insurance</div>
-                    <div style={{ color: '#FFFFFF', fontWeight: 600 }}>Insured</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--t-muted)' }}>Insurance</div>
+                    <div style={{ color: 'var(--t-heading)', fontWeight: 600 }}>Insured</div>
                   </div>
                 </div>
               </div>
@@ -158,29 +158,29 @@ export default async function VehicleDetailPage({ params }: Props) {
                     fontFamily: 'var(--font-serif)',
                     fontSize: '2.5rem',
                     fontWeight: 600,
-                    color: 'var(--color-gold)'
+                    color: 'var(--t-accent)'
                   }}
                 >
                   {hourlyFormatted}
                 </span>
-                <span style={{ color: '#94A3B8', fontSize: '1rem' }}>
+                <span style={{ color: 'var(--t-muted)', fontSize: '1rem' }}>
                   per hour (Min {vehicle.publishedMinHours} Hours Booking)
                 </span>
               </div>
 
-              <p style={{ color: '#E2E8F0', lineHeight: 1.8, fontSize: '1.05rem', marginBottom: '28px' }}>
+              <p style={{ color: 'var(--t-text)', lineHeight: 1.8, fontSize: '1.05rem', marginBottom: '28px' }}>
                 {vehicle.fullDescription}
               </p>
 
               {/* Key Features */}
               <div style={{ marginBottom: '32px' }}>
-                <h3 style={{ fontSize: '1.25rem', marginBottom: '16px', color: '#FFFFFF' }}>
+                <h3 style={{ fontSize: '1.25rem', marginBottom: '16px', color: 'var(--t-heading)' }}>
                   Key Vehicle Features:
                 </h3>
                 <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {vehicle.features.map((f, i) => (
-                    <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#CBD5E1', fontSize: '0.95rem' }}>
-                      <Check size={16} color="var(--color-gold)" />
+                    <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--t-text)', fontSize: '0.95rem' }}>
+                      <Check size={16} color="var(--t-accent)" />
                       <span>{f}</span>
                     </li>
                   ))}
@@ -188,13 +188,13 @@ export default async function VehicleDetailPage({ params }: Props) {
               </div>
 
               <div style={{ marginBottom: '28px' }}>
-                <h3 style={{ fontSize: '1.1rem', marginBottom: '10px', color: '#FFFFFF' }}>Well suited to</h3>
+                <h3 style={{ fontSize: '1.1rem', marginBottom: '10px', color: 'var(--t-heading)' }}>Well suited to</h3>
                 <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {bestFor.map((b) => (
                     <li key={b} className="badge-gold" style={{ margin: 0 }}>{b}</li>
                   ))}
                 </ul>
-                <p style={{ fontSize: '0.8rem', color: '#8E9BA6', marginTop: '10px' }}>
+                <p style={{ fontSize: '0.8rem', color: 'var(--t-muted)', marginTop: '10px' }}>
                   Seats and bags shown are published labels. Our team confirms suitability for your passengers and luggage.
                 </p>
               </div>
@@ -214,70 +214,70 @@ export default async function VehicleDetailPage({ params }: Props) {
           {/* Published Price Schedule Schedule */}
           <div
             style={{
-              backgroundColor: '#141A1F',
-              border: '1px solid #232B32',
+              backgroundColor: 'var(--t-card-bg)',
+              border: '1px solid var(--t-card-line)',
               padding: '36px',
               marginBottom: '48px'
             }}
           >
-            <h3 style={{ fontSize: '1.5rem', marginBottom: '8px', color: '#FFFFFF' }}>
+            <h3 style={{ fontSize: '1.5rem', marginBottom: '8px', color: 'var(--t-heading)' }}>
               Published Booking Rates Schedule
             </h3>
-            <p style={{ color: '#94A3B8', fontSize: '0.9rem', marginBottom: '24px' }}>
+            <p style={{ color: 'var(--t-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
               Reference rates as published. Final quotes confirmed by our office based on route, schedule, and waiting requirements.
             </p>
 
             <div className="grid-3" style={{ marginBottom: '32px' }}>
-              <div style={{ backgroundColor: '#0E1215', padding: '20px', border: '1px solid #232B32' }}>
-                <div style={{ color: '#94A3B8', fontSize: '0.85rem', marginBottom: '4px' }}>Daily Hire (10 Hours a day)</div>
-                <div style={{ color: 'var(--color-gold)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
+              <div style={{ backgroundColor: 'var(--t-bg)', padding: '20px', border: '1px solid var(--t-card-line)' }}>
+                <div style={{ color: 'var(--t-muted)', fontSize: '0.85rem', marginBottom: '4px' }}>Daily Hire (10 Hours a day)</div>
+                <div style={{ color: 'var(--t-accent)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
                   {dayFormatted}
                 </div>
               </div>
 
-              <div style={{ backgroundColor: '#0E1215', padding: '20px', border: '1px solid #232B32' }}>
-                <div style={{ color: '#94A3B8', fontSize: '0.85rem', marginBottom: '4px' }}>Excess Hour Rate</div>
-                <div style={{ color: 'var(--color-gold)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
+              <div style={{ backgroundColor: 'var(--t-bg)', padding: '20px', border: '1px solid var(--t-card-line)' }}>
+                <div style={{ color: 'var(--t-muted)', fontSize: '0.85rem', marginBottom: '4px' }}>Excess Hour Rate</div>
+                <div style={{ color: 'var(--t-accent)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
                   {excessFormatted} / hour
                 </div>
               </div>
 
-              <div style={{ backgroundColor: '#0E1215', padding: '20px', border: '1px solid #232B32' }}>
-                <div style={{ color: '#94A3B8', fontSize: '0.85rem', marginBottom: '4px' }}>Outside London Mileage</div>
-                <div style={{ color: 'var(--color-gold)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
+              <div style={{ backgroundColor: 'var(--t-bg)', padding: '20px', border: '1px solid var(--t-card-line)' }}>
+                <div style={{ color: 'var(--t-muted)', fontSize: '0.85rem', marginBottom: '4px' }}>Outside London Mileage</div>
+                <div style={{ color: 'var(--t-accent)', fontSize: '1.6rem', fontWeight: 600, fontFamily: 'var(--font-serif)' }}>
                   {mileFormatted} / mile
                 </div>
               </div>
             </div>
 
             {/* Airport Rates to Mayfair */}
-            <h4 style={{ color: '#FFFFFF', fontSize: '1.2rem', marginBottom: '16px' }}>
+            <h4 style={{ color: 'var(--t-heading)', fontSize: '1.2rem', marginBottom: '16px' }}>
               Airport Transfers to Central London (Mayfair)
             </h4>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', backgroundColor: '#0E1215', fontSize: '0.92rem' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', backgroundColor: 'var(--t-bg)', fontSize: '0.92rem' }}>
                 <tbody>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '14px 20px', color: '#FFFFFF' }}>London Heathrow (LHR) to Mayfair</td>
-                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--color-gold)', fontWeight: 600 }}>
+                  <tr style={{ borderBottom: '1px solid var(--t-card-line)' }}>
+                    <td style={{ padding: '14px 20px', color: 'var(--t-heading)' }}>London Heathrow (LHR) to Mayfair</td>
+                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--t-accent)', fontWeight: 600 }}>
                       £{(vehicle.priceSchedule.airportTransfersToMayfair.lhrPence / 100).toFixed(0)} + car park
                     </td>
                   </tr>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '14px 20px', color: '#FFFFFF' }}>London Gatwick (LGW) to Mayfair</td>
-                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--color-gold)', fontWeight: 600 }}>
+                  <tr style={{ borderBottom: '1px solid var(--t-card-line)' }}>
+                    <td style={{ padding: '14px 20px', color: 'var(--t-heading)' }}>London Gatwick (LGW) to Mayfair</td>
+                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--t-accent)', fontWeight: 600 }}>
                       £{(vehicle.priceSchedule.airportTransfersToMayfair.gatwickPence / 100).toFixed(0)} + car park
                     </td>
                   </tr>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '14px 20px', color: '#FFFFFF' }}>London Stansted (STN) to Mayfair</td>
-                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--color-gold)', fontWeight: 600 }}>
+                  <tr style={{ borderBottom: '1px solid var(--t-card-line)' }}>
+                    <td style={{ padding: '14px 20px', color: 'var(--t-heading)' }}>London Stansted (STN) to Mayfair</td>
+                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--t-accent)', fontWeight: 600 }}>
                       £{(vehicle.priceSchedule.airportTransfersToMayfair.stanstedPence / 100).toFixed(0)} + car park
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '14px 20px', color: '#FFFFFF' }}>London Luton (LTN) to Mayfair</td>
-                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--color-gold)', fontWeight: 600 }}>
+                    <td style={{ padding: '14px 20px', color: 'var(--t-heading)' }}>London Luton (LTN) to Mayfair</td>
+                    <td style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--t-accent)', fontWeight: 600 }}>
                       £{(vehicle.priceSchedule.airportTransfersToMayfair.lutonPence / 100).toFixed(0)} + car park
                     </td>
                   </tr>
@@ -285,7 +285,7 @@ export default async function VehicleDetailPage({ params }: Props) {
               </table>
             </div>
 
-            <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '16px' }}>
+            <p style={{ fontSize: '0.82rem', color: 'var(--t-muted)', marginTop: '16px' }}>
               Note: All prices are subject to VAT, Car Park and Drop Off charges.
             </p>
           </div>
@@ -296,15 +296,15 @@ export default async function VehicleDetailPage({ params }: Props) {
               {others.map((o) => (
                 <li key={o.slug}>
                   <Link href={`/our-fleet/${o.slug}`} className="luxury-card" style={{ display: 'block', padding: '20px' }}>
-                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: '#fff', marginBottom: '6px' }}>{o.displayName}</div>
-                    <div style={{ color: '#94A3B8', fontSize: '0.9rem', marginBottom: '8px' }}>{o.publishedSeatLabel} | {o.publishedBagLabel || 'Bags not stated'}</div>
-                    <div style={{ color: 'var(--color-gold)' }}>{money(o.publishedHourlyRatePence)} per hour</div>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: 'var(--t-heading)', marginBottom: '6px' }}>{o.displayName}</div>
+                    <div style={{ color: 'var(--t-muted)', fontSize: '0.9rem', marginBottom: '8px' }}>{o.publishedSeatLabel} | {o.publishedBagLabel || 'Bags not stated'}</div>
+                    <div style={{ color: 'var(--t-accent)' }}>{money(o.publishedHourlyRatePence)} per hour</div>
                   </Link>
                 </li>
               ))}
             </ul>
             <p style={{ marginTop: '16px' }}>
-              <Link href="/our-fleet#compare" style={{ color: 'var(--color-gold)' }}>See the full side-by-side comparison</Link>
+              <Link href="/our-fleet#compare" style={{ color: 'var(--t-accent)' }}>See the full side-by-side comparison</Link>
             </p>
           </section>
         </div>

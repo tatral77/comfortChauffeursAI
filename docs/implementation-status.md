@@ -344,3 +344,12 @@ Owner input still needed before relying on this copy:
 - Database: migration `20261023000001_fleet_management.sql` (new `vehicle_images` table, new columns on `vehicles` and `physical_vehicles`; existing pictures become the primary image). Applied to the local PostgreSQL databases.
 - Test: `tests/fleet_admin.test.js` (listing CRUD with every field, upload validation, primary/reorder/delete, public API output, inactive hiding, vehicle compliance fields, permissions, a regression for seeded ids that are not RFC-4122 UUIDs).
 - Not done: the mobile app still uses its own bundled vehicle pictures; it does not read the gallery yet.
+
+### Website Phase A: mixed white / dark design system (19 Oct 2026)
+Follows `docs/Website_Comparison_and_Improvement_Plan.md` (partner logos were dropped from scope by the owner).
+- **Section tones** in `globals.css`: `tone-dark`, `tone-charcoal`, `tone-white`, `tone-gray`, `tone-gold`. Dark is the default, so pages that do not opt in look as before. A tone sets CSS variables (`--t-bg`, `--t-heading`, `--t-text`, `--t-muted`, `--t-card-bg`, `--t-card-line`, `--t-accent`, form-field colours), and shared components (cards, badges, buttons, rates table, FAQ, comparison table, forms, vehicle and service cards) read them, so the same component works on a dark or a light section.
+- **Contrast rule**: the brand gold does not reach 4.5:1 on white, so accent text on light tones uses `#7A5F14`; gold stays for buttons, lines and the dark bands.
+- **Home page rhythm**: dark hero > white quote card and value strip > grey vehicles > white price guide > charcoal services > grey why-us > dark photo band > white CEO message > charcoal airport > white benefits > grey FAQ > dark call to action.
+- **Other pages**: fleet list and gallery (grey), vehicle detail, about, contact, terms, privacy, service and airport landing pages (white or grey bodies under dark title bands). The booking wizard, account pages, work-with-us and staff areas stay dark.
+- **Copy corrected on the way**: removed statements the owner has not supplied (a complimentary 60-minute airport wait, "arrive 15 minutes before pickup", "deep cleaned", "full regulatory licensing"). Replaced with facts the site and booking form support.
+- Checked: a contrast audit (every visible text element against its real background) on 16 pages finds no failures; type-check and lint clean; no horizontal overflow introduced on phones. Playwright/axe could not be run because the browsers are not installed on this machine, so run `npm run e2e` before release.
