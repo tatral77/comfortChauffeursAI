@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { WaitingService } from '../ride/waiting.service';
 import {
   JobActionDto,
   VehicleCheckDto,
@@ -31,7 +32,8 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 export class ChauffeursService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly waiting: WaitingService
   ) {}
 
   private async getChauffeurByUserId(userId: string) {
@@ -147,6 +149,13 @@ export class ChauffeursService {
     }
 
     const job = jobRes.rows[0];
+    // The same tap or replayed offline event (same client_event_id) is recognised and changes nothing.
+    if (dto.client_event_id) {
+      const seen = await this.db.query(`SELECT event_type FROM service_events WHERE client_event_id = $1 AND job_id = $2`, [dto.client_event_id, jobId]);
+      if (seen.rows.length) {
+        return { id: job.id, service_status: job.service_status, duplicate: true, message: `Event already recorded ('${seen.rows[0].event_type}').` };
+      }
+    }
     const currentStatus = job.service_status;
 
     // Idempotent duplicate check: If same action already applied, return gracefully
@@ -166,30 +175,51 @@ export class ChauffeursService {
       );
     }
 
+    // The server checks the time the phone reports: not in the future, and flagged for review when it looks odd.
     const occurredAt = dto.occurred_at ? new Date(dto.occurred_at) : new Date();
+    if (Number.isNaN(occurredAt.getTime())) throw new BadRequestException('occurred_at is not a valid time.');
+    if (occurredAt.getTime() > Date.now() + 5 * 60 * 1000) throw new BadRequestException('occurred_at is in the future. Check the phone clock.');
+    const flags: string[] = [];
+    const lastEvent = await this.db.query(`SELECT MAX(occurred_at) AS last FROM service_events WHERE job_id = $1`, [jobId]);
+    if (lastEvent.rows[0].last && occurredAt.getTime() < new Date(lastEvent.rows[0].last).getTime()) flags.push('earlier_than_previous_event');
+    if (Date.now() - occurredAt.getTime() > 10 * 60 * 1000) flags.push('synced_late');
 
-    // Record service event
-    await this.db.query(
-      `INSERT INTO service_events (
-        job_id, chauffeur_id, event_type, occurred_at, received_at,
-        location_lat, location_lng, notes
-      ) VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7);`,
-      [
-        jobId,
-        chauffeur.id,
-        action,
-        occurredAt.toISOString(),
-        dto.location_lat || null,
-        dto.location_lng || null,
-        dto.notes || null
-      ]
-    );
+    // Finishing with a waiting session still open needs an explicit choice; nothing is decided automatically.
+    if (action === 'completed' || action === 'no_show') {
+      await this.waiting.resolveOpenForCompletion(userId, jobId, dto.waiting_resolution, occurredAt, dto.notes);
+    }
 
-    // Update job status
-    await this.db.query(
-      `UPDATE booking_jobs SET service_status = $1 WHERE id = $2;`,
-      [action, jobId]
-    );
+    // Check and change the status together, with the job locked, so two taps cannot both apply.
+    const applied = await this.db.transaction(async (client) => {
+      const locked = await client.query(`SELECT service_status FROM booking_jobs WHERE id = $1 FOR UPDATE`, [jobId]);
+      const now = locked.rows[0].service_status;
+      if (now !== currentStatus) {
+        if (now === action) return { already: true };
+        throw new BadRequestException(`Illegal transition: the job is now '${now}'.`);
+      }
+      await client.query(
+        `INSERT INTO service_events (
+          job_id, chauffeur_id, event_type, occurred_at, received_at,
+          location_lat, location_lng, notes, client_event_id, review_flag
+        ) VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9);`,
+        [
+          jobId,
+          chauffeur.id,
+          action,
+          occurredAt.toISOString(),
+          dto.location_lat || null,
+          dto.location_lng || null,
+          dto.notes || null,
+          dto.client_event_id || null,
+          flags.length ? flags.join(', ') : null
+        ]
+      );
+      await client.query(`UPDATE booking_jobs SET service_status = $1 WHERE id = $2;`, [action, jobId]);
+      return { already: false };
+    });
+    if (applied.already) {
+      return { id: job.id, service_status: action, message: `Job is already in '${action}' status (idempotent).` };
+    }
 
     // If acknowledged, update assignment status
     if (action === 'acknowledged') {

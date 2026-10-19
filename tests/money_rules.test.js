@@ -63,7 +63,7 @@ check('amounts typed by a person become pence without floating-point maths', () 
 
 check('financial code contains no floating-point money arithmetic', () => {
   const root = path.join(__dirname, '..', 'apps', 'api', 'src');
-  const dirs = ['finance', 'quotes', 'comprehensive', 'providers'];
+  const dirs = ['finance', 'quotes', 'comprehensive', 'providers', 'opportunities', 'ride'];
   const suspect = /Math\.round\([^;]*\*\s*\d*\.\d+\)|parseFloat\(|\*\s*0\.\d+\b(?!\s*\))|\*\s*1\.\d+\b/;
   const hits = [];
   const walk = (dir) => {

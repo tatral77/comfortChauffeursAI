@@ -394,3 +394,6 @@ See `docs/Dispatch_Phase3_Marketplace.md`. Groups with approval and suspension, 
 
 ### Dispatch Phase 4: supplier quotations and award (19 Oct 2026)
 See `docs/Dispatch_Phase4_Quotations.md`. Supplier quotations with server-calculated VAT-inclusive totals, revisions with history, staff comparison that never auto-picks, an atomic award with a recorded reason, separate agreed supplier price (customer fare untouched), unsuccessful-supplier updates, supplier-awarded-driver-pending deadline and alert. Migration `20261101000001_supplier_quotations.sql`; tests `tests/dispatch_quotations.test.js` (12 checks). Screens are type-checked, not run on a device.
+
+### Dispatch Phase 5: ride execution and waiting sessions (19 Oct 2026)
+See `docs/Dispatch_Phase5_Ride_Waiting.md`. Idempotent, order-checked ride events with assignment and actor in the history; multiple waiting sessions per job (one active), independent per vehicle, allowance/rate/step/rounding/cap rules with separate customer and supplier rates, approval/dispute/audited correction, explicit resolution when finishing with a wait open, customer and chauffeur views, mobile waiting controls with offline queue (also fixed a queue-loss bug). Migration `20261102000001_ride_execution.sql`; tests `tests/dispatch_ride.test.js` (13 checks). Screens are type-checked, not run on a device.

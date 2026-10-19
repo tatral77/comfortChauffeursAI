@@ -19,11 +19,7 @@ import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../../src/components/SecondaryButton';
 import { StatusChip } from '../../../src/components/StatusChip';
 import { useAuth } from '../../../src/auth/AuthContext';
-import {
-  ChauffeurJob,
-  QueuedOperationalEvent,
-  queueOperationalEvent
-} from '../../../src/storage/chauffeurOffline';
+import { ChauffeurJob, QueuedOperationalEvent, queueOperationalEvent, newEventId, getPendingEvents } from '../../../src/storage/chauffeurOffline';
 import { API_BASE_URL } from '../../../src/api/client';
 
 interface ServiceEvent {
@@ -42,6 +38,15 @@ export default function ChauffeurJobDetailScreen() {
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isActionLoading, setIsActionLoading] = useState(false);
+
+  // Waiting sessions (an overlay on the ride; the ride status is never changed by waiting)
+  const [waiting, setWaiting] = useState<{ active: any | null; sessions: any[]; totalWaitedSeconds: number } | null>(null);
+  const [pendingSync, setPendingSync] = useState(0);
+  const [waitReason, setWaitReason] = useState('');
+  const [waitStop, setWaitStop] = useState('');
+  const [waitBusy, setWaitBusy] = useState(false);
+  const [discardVisible, setDiscardVisible] = useState(false);
+  const [discardNote, setDiscardNote] = useState('');
 
   // Decline Modal (only before the transfer is acknowledged)
   const [declineVisible, setDeclineVisible] = useState(false);
@@ -81,9 +86,93 @@ export default function ChauffeurJobDetailScreen() {
     fetchJob();
   }, [fetchJob]);
 
+  const loadWaiting = useCallback(async () => {
+    if (!token || !id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${id}/waiting`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setWaiting(await res.json());
+    } catch {
+      /* offline: keep what is shown */
+    }
+    try {
+      setPendingSync((await getPendingEvents()).filter((e) => e.jobId === id).length);
+    } catch {
+      /* ignore */
+    }
+  }, [token, id]);
+
+  useEffect(() => {
+    loadWaiting();
+  }, [loadWaiting, job?.service_status]);
+
+  const WAIT_STAGES = ['arrived', 'passenger_onboard', 'in_progress'];
+
+  const toggleWaiting = async () => {
+    if (!job || !token || waitBusy) return;
+    setWaitBusy(true);
+    const starting = !waiting?.active;
+    const eventId = newEventId(); // one id per tap: sending it twice cannot create two sessions
+    const occurredAt = new Date().toISOString();
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/waiting/${starting ? 'start' : 'end'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ client_event_id: eventId, occurred_at: occurredAt, reason: starting ? waitReason || undefined : undefined, stop_reference: starting ? waitStop || undefined : undefined })
+      });
+      if (res.ok) {
+        if (starting) { setWaitReason(''); setWaitStop(''); }
+        await loadWaiting();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Waiting', err?.error?.message || err?.message || 'Could not change waiting.');
+        await loadWaiting();
+      }
+    } catch {
+      // No connection: keep the tap, with its id and the real time, and send it when back online.
+      await queueOperationalEvent(job.id, job.booking_reference, starting ? 'waiting_start' : 'waiting_end', {
+        eventId, occurredAt, reason: starting ? waitReason || undefined : undefined, stopReference: starting ? waitStop || undefined : undefined
+      });
+      setWaiting((w) => ({
+        sessions: w?.sessions || [],
+        totalWaitedSeconds: w?.totalWaitedSeconds || 0,
+        active: starting ? { id: eventId, startedAt: occurredAt, status: 'active', pending: true } : null
+      }));
+      Alert.alert('Saved on this phone', 'No connection. This will be sent automatically and the server will check the times.');
+      setPendingSync((n) => n + 1);
+    } finally {
+      setWaitBusy(false);
+    }
+  };
+
+  const completeWith = async (resolution: 'end_now' | 'discard', notes?: string) => {
+    if (!job || !token) return;
+    setIsActionLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/actions/completed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ client_event_id: newEventId(), occurred_at: new Date().toISOString(), waiting_resolution: resolution, notes })
+      });
+      if (res.ok) {
+        setDiscardVisible(false);
+        setDiscardNote('');
+        await fetchJob();
+        await loadWaiting();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Notice', err?.error?.message || err?.message || 'Could not complete the transfer.');
+      }
+    } catch {
+      Alert.alert('Network Error', 'You need a connection to finish with a waiting session open.');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   const handleProgress = async (nextAction: QueuedOperationalEvent['action']) => {
     if (!job || !token) return;
     setIsActionLoading(true);
+    const eventId = newEventId();
 
     try {
       const res = await fetch(
@@ -95,23 +184,34 @@ export default function ChauffeurJobDetailScreen() {
             Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
-            occurred_at: new Date().toISOString()
+            occurred_at: new Date().toISOString(),
+            client_event_id: eventId
           })
         }
       );
 
       if (res.ok) {
         await fetchJob();
+      } else if (res.status === 409 && (await res.clone().json().catch(() => ({})))?.error?.code === 'waiting_open') {
+        Alert.alert(
+          'Waiting is still running',
+          'Choose what to do with the open waiting session before you finish.',
+          [
+            { text: 'End waiting now', onPress: () => completeWith('end_now') },
+            { text: 'Discard it', style: 'destructive', onPress: () => setDiscardVisible(true) },
+            { text: 'Keep waiting', style: 'cancel' }
+          ]
+        );
       } else if (res.status === 403) {
         Alert.alert('Reassigned', 'Transfer access has been revoked or reassigned.');
         router.replace('/(chauffeur)');
       } else {
         const err = await res.json().catch(() => ({ message: 'Action failed' }));
-        Alert.alert('Notice', err.message);
+        Alert.alert('Notice', err?.error?.message || err.message || 'Action failed');
       }
     } catch {
       // Offline fallback
-      await queueOperationalEvent(job.id, job.booking_reference, nextAction);
+      await queueOperationalEvent(job.id, job.booking_reference, nextAction, { eventId });
       Alert.alert(
         'Recorded Offline',
         `Network unavailable. '${nextAction.replace('_', ' ').toUpperCase()}' will automatically sync once connectivity returns.`
@@ -306,6 +406,40 @@ export default function ChauffeurJobDetailScreen() {
           />
         )}
 
+        {/* Waiting (several sessions per job; does not change the ride status) */}
+        {job.service_status !== 'completed' && job.service_status !== 'no_show' && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>WAITING</Text>
+            {pendingSync > 0 && <Text style={{ color: colors.gold, fontSize: 12, marginBottom: spacing.xs }}>{pendingSync} update{pendingSync === 1 ? '' : 's'} waiting to send</Text>}
+            {waiting?.active ? (
+              <>
+                <Text style={styles.navSub}>
+                  Waiting since {new Date(waiting.active.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}
+                  {waiting.active.pending ? ' (not sent yet)' : ''}. The journey status is unchanged.
+                </Text>
+                <PrimaryButton title={waitBusy ? 'PLEASE WAIT...' : 'END WAITING'} onPress={toggleWaiting} disabled={waitBusy} style={{ marginTop: spacing.sm }} />
+              </>
+            ) : WAIT_STAGES.includes(job.service_status) ? (
+              <>
+                <TextInput style={styles.textInput} value={waitReason} onChangeText={setWaitReason} placeholder="Why are you waiting? (optional)" placeholderTextColor={colors.textSecondary} />
+                <TextInput style={[styles.textInput, { marginTop: spacing.xs }]} value={waitStop} onChangeText={setWaitStop} placeholder="Stop or place (optional)" placeholderTextColor={colors.textSecondary} />
+                <SecondaryButton title={waitBusy ? 'PLEASE WAIT...' : 'START WAITING'} onPress={toggleWaiting} style={{ marginTop: spacing.sm }} />
+              </>
+            ) : (
+              <Text style={styles.navSub}>Waiting can be started once you have arrived at the pickup.</Text>
+            )}
+            {(waiting?.sessions || []).filter((x: any) => x.status !== 'active').map((x: any) => (
+              <View key={x.id} style={styles.infoRow}>
+                <Text style={styles.infoLabel}>
+                  {new Date(x.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}
+                  {x.stopReference ? ` • ${x.stopReference}` : ''}
+                </Text>
+                <Text style={styles.infoValue}>{Math.floor((x.durationSeconds || 0) / 60)} min{x.waived ? ' (waived)' : ''}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
         {/* External Navigation Handoff */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>EXTERNAL NAVIGATION HANDOFF</Text>
@@ -469,6 +603,19 @@ export default function ChauffeurJobDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Discard waiting at completion */}
+      <Modal visible={discardVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Discard this waiting session</Text>
+            <Text style={styles.modalDesc}>It will not be charged. Say why, for example if it was started by mistake. Dispatch can see this.</Text>
+            <TextInput style={styles.textInput} value={discardNote} onChangeText={setDiscardNote} placeholder="Reason" placeholderTextColor={colors.textSecondary} multiline />
+            <PrimaryButton title="DISCARD AND COMPLETE" onPress={() => completeWith('discard', discardNote)} disabled={isActionLoading || discardNote.trim().length < 3} style={{ marginTop: spacing.md }} />
+            <SecondaryButton title="BACK" onPress={() => setDiscardVisible(false)} style={{ marginTop: spacing.sm }} />
+          </View>
+        </View>
+      </Modal>
 
       {/* Decline Modal */}
       <Modal visible={declineVisible} transparent animationType="slide">

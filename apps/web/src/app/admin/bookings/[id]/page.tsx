@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AdminWaitingPanel } from '@/components/WaitingPanels';
+import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -535,6 +537,11 @@ export default function AdminBookingDetailPage() {
           </div>
         </div>
       </div>
+      {booking && (
+        <div style={{ margin: '24px 0 0 0' }}>
+          <AdminWaitingPanel bookingId={booking.id} canRecalculate={!!getStoredUserForWaiting()?.roles?.some((r: string) => r === 'admin' || r === 'finance')} />
+        </div>
+      )}
     </div>
   );
 }

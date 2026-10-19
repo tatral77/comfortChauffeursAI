@@ -1211,7 +1211,7 @@ export async function markAllNotificationsAsRead(): Promise<{ success: boolean }
 
 
 
-async function dispatchRequest(method: string, path: string, body?: unknown) {
+export async function dispatchRequest(method: string, path: string, body?: unknown) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...authHeader() },

@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, IsIn } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, IsIn, Matches } from 'class-validator';
+import { ID_PATTERN } from '../../vehicles/id.pipe';
 
 export class JobActionDto {
   @IsOptional()
@@ -16,6 +17,16 @@ export class JobActionDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  /** Unique id made by the phone for this action. A repeat with the same id changes nothing. */
+  @IsOptional()
+  @Matches(ID_PATTERN, { message: 'client_event_id must be a UUID' })
+  client_event_id?: string;
+
+  /** Needed when finishing a ride that still has a waiting session open: end it now, or discard it (with a note). */
+  @IsOptional()
+  @IsIn(['end_now', 'discard'])
+  waiting_resolution?: string;
 }
 
 export class VehicleCheckDto {
