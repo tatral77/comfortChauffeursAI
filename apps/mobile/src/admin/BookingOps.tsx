@@ -3,7 +3,7 @@ import { Share, Text, View } from 'react-native';
 import { adminApi } from './adminApi';
 import { Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, label, money, useAction } from './ui';
 import { londonToIso, isoToLondonParts } from './time';
-import { ConversationCard } from '../components/ConversationCard';
+import { ChatLink } from '../components/ChatLink';
 import { colors, spacing } from '../theme/tokens';
 
 /**
@@ -124,7 +124,7 @@ export function BookingOps({ bookingId, roles, onChanged }: { bookingId: string;
       )}
 
       {w.jobs.length > 1 && <Chips options={w.jobs.map((j: any, i: number) => ({ value: j.jobId, label: `Vehicle ${i + 1}` }))} value={chat} onChange={setChat} />}
-      {!!chat && <ConversationCard jobId={chat} title="MESSAGES WITH THE CHAUFFEUR AND CUSTOMER" />}
+      {!!chat && <ChatLink jobId={chat} label="OPEN CHAT WITH THE CHAUFFEUR AND CUSTOMER" />}
 
       <SectionTitle>Waiting time</SectionTitle>
       {w.bookingTotals.sessions === 0 && <Empty text="No waiting recorded." />}

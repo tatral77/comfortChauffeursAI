@@ -118,9 +118,11 @@ export function AdminScreen({ title, subtitle, back, onRefresh, refreshing, load
   return (
     <SafeAreaView style={s.safe}>
       <BrandHeader title={title} subtitle={subtitle} onBack={back ? () => (router.canGoBack() ? router.back() : router.replace('/(admin)')) : undefined} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.gold} /> : undefined}
       >
@@ -133,6 +135,7 @@ export function AdminScreen({ title, subtitle, back, onRefresh, refreshing, load
         {loading && !error ? <ActivityIndicator color={colors.gold} style={{ marginVertical: spacing.xxxl }} /> : null}
         {!loading || error ? children : null}
       </ScrollView>
+      </KeyboardAvoidingView>
       {footer}
     </SafeAreaView>
   );
@@ -292,7 +295,7 @@ export function PromptModal({ visible, title, message, inputLabel, required, con
   const invalid = !!inputLabel && !!required && !text.trim();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.modalWrap}>
+      <KeyboardAvoidingView behavior="padding" style={s.modalWrap}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Close dialog" />
         <View style={s.modal} accessibilityViewIsModal>
           <Text style={s.modalTitle}>{title}</Text>

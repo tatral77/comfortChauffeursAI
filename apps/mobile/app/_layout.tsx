@@ -9,6 +9,7 @@ import { Mulish_400Regular, Mulish_600SemiBold, Mulish_700Bold } from '@expo-goo
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth/AuthContext';
 import { NotificationProvider } from '../src/notifications/NotificationContext';
+import { ChatProvider } from '../src/chat/ChatContext';
 import { NotificationCenterModal } from '../src/components/NotificationCenterModal';
 import { colors, spacing, typography } from '../src/theme/tokens';
 
@@ -121,6 +122,7 @@ function RootNavigationLayout() {
           <Stack.Screen name="(chauffeur)" />
           <Stack.Screen name="(admin)" />
           <Stack.Screen name="(external-chauffeur)" />
+          <Stack.Screen name="chat/[jobId]" />
           <Stack.Screen name="dev-gallery" />
         </Stack>
       )}
@@ -146,8 +148,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <NotificationProvider>
-          <RootNavigationLayout />
-          <NotificationCenterModal />
+          <ChatProvider>
+            <RootNavigationLayout />
+            <NotificationCenterModal />
+          </ChatProvider>
         </NotificationProvider>
       </AuthProvider>
     </SafeAreaProvider>

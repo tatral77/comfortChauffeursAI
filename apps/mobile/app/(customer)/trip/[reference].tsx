@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -24,12 +24,13 @@ import { SecondaryButton } from '../../../src/components/SecondaryButton';
 import { ItineraryTimeline } from '../../../src/components/ItineraryTimeline';
 import { api } from '../../../src/api/client';
 import { RideReviewCard } from '../../../src/components/RideReviewCard';
-import { ConversationCard } from '../../../src/components/ConversationCard';
+import { ChatLink } from '../../../src/components/ChatLink';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
 
 export default function TripDetailsScreen() {
   const router = useRouter();
+  const scrollRef = useRef<ScrollView>(null);
   const params = useLocalSearchParams();
   const reference = params.reference as string;
   const { triggerPushAlert } = useNotifications();
@@ -273,10 +274,13 @@ export default function TripDetailsScreen() {
         onBack={() => router.back()}
       />
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         {/* Status Triad Card */}
         <View style={styles.triadCard}>
@@ -494,9 +498,10 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
         </View>
-        {!!booking?.job?.id && <ConversationCard jobId={booking.job.id} title="MESSAGES WITH YOUR CHAUFFEUR" />}
+        {!!booking?.job?.id && booking?.job?.assignedChauffeurId !== null && <ChatLink jobId={booking.job.id} label="CHAT WITH YOUR CHAUFFEUR" />}
         {!!reference && <RideReviewCard reference={reference} />}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Change Request Modal */}
       <Modal
@@ -509,7 +514,7 @@ export default function TripDetailsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.modalOverlay}
         >
           <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
@@ -610,7 +615,7 @@ export default function TripDetailsScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.modalOverlay}
         >
           <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>

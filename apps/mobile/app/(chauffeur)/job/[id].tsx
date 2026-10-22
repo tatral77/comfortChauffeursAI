@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ConversationCard } from '../../../src/components/ConversationCard';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { ChatLink } from '../../../src/components/ChatLink';
 import {
   View,
   Text,
@@ -10,7 +10,8 @@ import {
   Alert,
   Modal,
   TextInput,
-  ActivityIndicator
+  ActivityIndicator,
+  KeyboardAvoidingView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -35,6 +36,7 @@ export default function ChauffeurJobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const router = useRouter();
+  const scrollRef = useRef<ScrollView>(null);
 
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -297,7 +299,9 @@ export default function ChauffeurJobDetailScreen() {
 
   const openNavigation = (provider: 'google' | 'apple' | 'waze') => {
     if (!job) return;
-    const dest = encodeURIComponent(job.dropoff_address);
+    // Until the passenger is on board the chauffeur is heading to the pickup; after that, to the drop-off.
+    const toPickup = ['planned', 'acknowledged', 'en_route', 'arrived'].includes(job.service_status);
+    const dest = encodeURIComponent(toPickup ? job.pickup_address : job.dropoff_address);
 
     let url = '';
     if (provider === 'google') {
@@ -374,7 +378,8 @@ export default function ChauffeurJobDetailScreen() {
         showRoleBadge
       />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {/* Status Bar */}
         <View style={styles.statusRow}>
           <Text style={styles.statusLabel}>OPERATIONAL STATUS:</Text>
@@ -444,7 +449,9 @@ export default function ChauffeurJobDetailScreen() {
         {/* External Navigation Handoff */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>EXTERNAL NAVIGATION HANDOFF</Text>
-          <Text style={styles.navSub}>Launch route in your installed vehicle navigation:</Text>
+          <Text style={styles.navSub}>
+            {['planned', 'acknowledged', 'en_route', 'arrived'].includes(job.service_status) ? 'Navigate to the pickup in your installed navigation app:' : 'Navigate to the drop-off in your installed navigation app:'}
+          </Text>
           <View style={styles.navButtonsRow}>
             <TouchableOpacity style={styles.navBtn} onPress={() => openNavigation('google')}>
               <Text style={styles.navBtnText}>GOOGLE MAPS</Text>
@@ -582,7 +589,7 @@ export default function ChauffeurJobDetailScreen() {
           )}
         </View>
 
-        {!!job?.id && <ConversationCard jobId={job.id} title="MESSAGES WITH THE CUSTOMER AND DISPATCH" />}
+        {!!job?.id && <ChatLink jobId={job.id} label="CHAT WITH THE CUSTOMER AND DISPATCH" />}
 
         {/* Recorded Service Milestones */}
         {job.events && job.events.length > 0 && (
@@ -606,6 +613,7 @@ export default function ChauffeurJobDetailScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Discard waiting at completion */}
       <Modal visible={discardVisible} transparent animationType="slide">

@@ -20,7 +20,7 @@ const hm = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'E
  * The conversation about one journey between the customer, the assigned chauffeur and dispatch. It appears only once a chauffeur
  * is assigned. Phone numbers are not shown to the other side; customers can always call dispatch.
  */
-export function ConversationCard({ jobId, title = 'MESSAGES' }: { jobId: string; title?: string }) {
+export function ConversationCard({ jobId, title = 'MESSAGES', onInputFocus }: { jobId: string; title?: string; onInputFocus?: () => void }) {
   const [c, setC] = useState<Conversation | null>(null);
   const [hidden, setHidden] = useState(false);
   const [text, setText] = useState('');
@@ -84,7 +84,7 @@ export function ConversationCard({ jobId, title = 'MESSAGES' }: { jobId: string;
       ))}
       {c.canSend ? (
         <>
-          <TextInput style={styles.input} value={text} onChangeText={setText} placeholder="Write a message" placeholderTextColor={colors.textSecondary} multiline maxLength={1000} />
+          <TextInput style={styles.input} value={text} onChangeText={setText} onFocus={onInputFocus} placeholder="Write a message" placeholderTextColor={colors.textSecondary} multiline maxLength={1000} />
           <View style={styles.row}>
             <TouchableOpacity onPress={send} disabled={busy || !text.trim()} style={[styles.send, (busy || !text.trim()) && { opacity: 0.5 }]} accessibilityRole="button">
               <Text style={styles.sendText}>{busy ? 'SENDING...' : 'SEND'}</Text>

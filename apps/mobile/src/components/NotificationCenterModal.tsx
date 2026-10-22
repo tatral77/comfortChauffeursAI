@@ -10,11 +10,14 @@ import {
   TouchableWithoutFeedback
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../auth/AuthContext';
+import { safeRoute } from '../notifications/NotificationService';
 import { colors, layout, spacing, typography } from '../theme/tokens';
 import { useNotifications, AppNotification } from '../notifications/NotificationContext';
 
 export const NotificationCenterModal: React.FC = () => {
   const router = useRouter();
+  const { activeRole } = useAuth();
   const {
     notifications,
     unreadCount,
@@ -30,11 +33,25 @@ export const NotificationCenterModal: React.FC = () => {
     }
     closeNotificationCenter();
 
-    if (item.reference) {
-      router.push({
-        pathname: '/(customer)/trip/[reference]',
-        params: { reference: item.reference }
-      });
+    // Open the screen the notification names (the same destination a push tap uses). Older items without one open the
+    // list that belongs to the workspace you are in, never another workspace's screen.
+    const named = safeRoute(item.data);
+    const fallback: Record<string, string> = {
+      company_chauffeur: '/(chauffeur)/jobs',
+      admin: '/(admin)/bookings',
+      external_chauffeur: '/(external-chauffeur)/jobs',
+      partner_company: '/(partner-company)/jobs'
+    };
+    try {
+      if (named) {
+        router.push(named as any);
+      } else if (activeRole === 'customer' || !activeRole) {
+        if (item.reference) router.push({ pathname: '/(customer)/trip/[reference]', params: { reference: item.reference } });
+      } else if (fallback[activeRole]) {
+        router.push(fallback[activeRole] as any);
+      }
+    } catch {
+      /* navigation not ready: the item stays in the list */
     }
   };
 

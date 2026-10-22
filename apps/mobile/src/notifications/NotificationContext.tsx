@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { setPendingRoute, takePendingRoute } from './pendingLink';
-import * as Notifications from 'expo-notifications';
+import { loadNotifications } from './expoNotifications';
 import { router } from 'expo-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -60,7 +60,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   // Tapping a push notification opens the screen it names (cold start included). Signed out: remember it, open it after sign-in.
   useEffect(() => {
-    const open = (response: Notifications.NotificationResponse | null | undefined) => {
+    const open = (response: import('expo-notifications').NotificationResponse | null | undefined) => {
       const route = safeRoute(response?.notification?.request?.content?.data);
       if (!route) return;
       if (!token) {
@@ -73,6 +73,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         /* navigation not ready: the notification stays in the in-app list */
       }
     };
+    const Notifications = loadNotifications();
+    if (!Notifications) return;
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
     return () => sub.remove();
@@ -98,13 +100,17 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (!token) return;
     try {
       const res = await api.getNotifications(30);
-      const items: AppNotification[] = res.notifications || [];
-      const unread = res.unreadCount || 0;
+      const all: AppNotification[] = res.notifications || [];
+      // Chat messages are counted on the Chats tab, so the bell lists and counts everything else.
+      const items = all.filter((n) => n.category !== 'chat');
+      const chatUnread = all.filter((n) => n.category === 'chat' && !n.isRead).length;
+      const allUnread = res.unreadCount || 0;
+      const unread = Math.max(0, allUnread - chatUnread);
 
       // Check for newly arrived notifications to trigger local push notification banner
       // (Skipped when this phone already receives real remote push, otherwise each alert would show twice.)
       if (initialLoadDone.current && !NotificationService.hasRemotePush) {
-        for (const item of items) {
+        for (const item of all) {
           if (!knownNotificationIds.current.has(item.id) && !item.isRead) {
             NotificationService.triggerLocalPushNotification(
               item.title,
@@ -116,12 +122,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       // Update known IDs
-      items.forEach((it) => knownNotificationIds.current.add(it.id));
+      all.forEach((it) => knownNotificationIds.current.add(it.id));
       initialLoadDone.current = true;
 
       setNotifications(items);
       setUnreadCount(unread);
-      NotificationService.setBadge(unread).catch(() => undefined);
+      NotificationService.setBadge(allUnread).catch(() => undefined);
     } catch {
       // Silently handle background polling failures
     }

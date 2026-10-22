@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  KeyboardAvoidingView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -24,6 +25,10 @@ import {
   BookingDraftState
 } from '../../src/storage/bookingDraft';
 import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
+import * as Location from 'expo-location';
+import { PickerField } from '../../src/components/PickerField';
+
+const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6';
 
 const LONDON_AIRPORTS = [
   'Heathrow (LHR)',
@@ -107,6 +112,53 @@ export default function CustomerBookScreen() {
   const selectedVehicle =
     vehicles.find((v) => v.slug === draft.vehicleSlug) || vehicles[0];
 
+  // Fills the pickup address from where the phone is now.
+  const [locating, setLocating] = useState(false);
+  const useMyLocation = async () => {
+    setLocating(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('Location permission needed', 'Allow location access to use your current location, or type the pickup address instead.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      let text = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+      try {
+        const [g] = await Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        if (g) {
+          const line = [g.name && g.name !== g.street ? g.name : null, g.street, g.district, g.city || g.subregion, g.postalCode].filter(Boolean).join(', ');
+          if (line) text = line;
+        }
+      } catch {
+        /* keep the coordinates */
+      }
+      updateDraft({ pickupAddress: text });
+    } catch {
+      Alert.alert('Could not find your location', 'Check that location services are switched on, or type the pickup address instead.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Travelling as the lead passenger: the booker is the signed-in person, so their details fill in automatically.
+  const fillFromAccount = () => {
+    if (!user) return;
+    updateDraft({ bookerName: user.fullName || '', bookerEmail: user.email || '', bookerPhone: (user as any).phone || '' });
+  };
+  useEffect(() => {
+    if (!draftLoaded || !user || !draft.isPassengerBooker) return;
+    const blank = !draft.bookerName.trim() || !draft.bookerEmail.trim() || !draft.bookerPhone.trim();
+    if (blank) {
+      updateDraft({
+        bookerName: draft.bookerName.trim() || user.fullName || '',
+        bookerEmail: draft.bookerEmail.trim() || user.email || '',
+        bookerPhone: draft.bookerPhone.trim() || (user as any).phone || ''
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftLoaded, user, draft.isPassengerBooker]);
+
   // Validation before proceeding
   const validateStep = (currentStep: number): boolean => {
     setErrorMessage(null);
@@ -132,6 +184,14 @@ export default function CustomerBookScreen() {
         setErrorMessage('Please specify pickup date and time in London / UK time.');
         return false;
       }
+      {
+        const [y, mo, d] = draft.pickupDate.split('-').map(Number);
+        const [h, mi] = draft.pickupTime.split(':').map(Number);
+        if (new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0).getTime() < Date.now() - 5 * 60000) {
+          setErrorMessage('The pickup date and time cannot be in the past.');
+          return false;
+        }
+      }
 
       if (draft.serviceType === 'hourly-hire') {
         if (!draft.hourlyHours || draft.hourlyHours < 6) {
@@ -148,8 +208,8 @@ export default function CustomerBookScreen() {
       }
 
       if (draft.serviceType === 'airport-dropoff') {
-        if (!draft.desiredAirportArrivalDateTime && !draft.dropoffAddress) {
-          setErrorMessage('Please specify your desired airport terminal arrival time.');
+        if (!draft.desiredAirportArrivalDateTime) {
+          setErrorMessage('Please choose the time you want to arrive at the airport.');
           return false;
         }
       }
@@ -292,7 +352,13 @@ export default function CustomerBookScreen() {
         draft.serviceType === 'airport-dropoff' ? requestedDropoffDateTimeISO : undefined,
       desiredAirportArrivalDateTime:
         draft.serviceType === 'airport-dropoff'
-          ? draft.desiredAirportArrivalDateTime || requestedDropoffDateTimeISO
+          ? (() => {
+              const m = /^(\d{1,2}):(\d{2})$/.exec(draft.desiredAirportArrivalDateTime || '');
+              if (!m) return requestedDropoffDateTimeISO;
+              const at = new Date(pYear, pMonth, pDay, Number(m[1]), Number(m[2]), 0);
+              if (at.getTime() <= pickupDateObj.getTime()) at.setDate(at.getDate() + 1); // an earlier clock time means the next day
+              return toLocalIso(at);
+            })()
           : undefined
     };
 
@@ -365,6 +431,7 @@ export default function CustomerBookScreen() {
         ))}
       </View>
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {errorMessage && (
           <View style={styles.errorBanner}>
@@ -385,7 +452,13 @@ export default function CustomerBookScreen() {
                 styles.serviceOption,
                 draft.serviceType === 'point-to-point' && styles.serviceOptionSelected
               ]}
-              onPress={() => updateDraft({ serviceType: 'point-to-point' })}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'point-to-point',
+                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
+                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
+                })
+              }
             >
               <Text style={styles.serviceIcon}>📍</Text>
               <View style={styles.serviceTextCol}>
@@ -404,7 +477,8 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-pickup',
-                  pickupAddress: 'London Heathrow Airport (LHR), TW6'
+                  pickupAddress: HEATHROW_DEFAULT,
+                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
                 })
               }
             >
@@ -425,7 +499,9 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-dropoff',
-                  dropoffAddress: 'London Heathrow Airport (LHR), TW6'
+                  // Going to the airport: the pickup is wherever you are, so it starts blank.
+                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
+                  dropoffAddress: HEATHROW_DEFAULT
                 })
               }
             >
@@ -443,7 +519,13 @@ export default function CustomerBookScreen() {
                 styles.serviceOption,
                 draft.serviceType === 'hourly-hire' && styles.serviceOptionSelected
               ]}
-              onPress={() => updateDraft({ serviceType: 'hourly-hire' })}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'hourly-hire',
+                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
+                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
+                })
+              }
             >
               <Text style={styles.serviceIcon}>⏱</Text>
               <View style={styles.serviceTextCol}>
@@ -478,6 +560,9 @@ export default function CustomerBookScreen() {
               value={draft.pickupAddress}
               onChangeText={(text) => updateDraft({ pickupAddress: text })}
             />
+            <TouchableOpacity style={styles.locBtn} onPress={useMyLocation} disabled={locating} accessibilityRole="button" accessibilityLabel="Use my current location as the pickup address">
+              {locating ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.locBtnText}>📍 USE MY CURRENT LOCATION</Text>}
+            </TouchableOpacity>
 
             <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
             <TextInput
@@ -490,24 +575,12 @@ export default function CustomerBookScreen() {
 
             <View style={styles.formRow}>
               <View style={styles.halfCol}>
-                <Text style={styles.inputLabel}>DATE (YYYY-MM-DD)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="2026-10-20"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.pickupDate}
-                  onChangeText={(text) => updateDraft({ pickupDate: text })}
-                />
+                <Text style={styles.inputLabel}>PICKUP DATE</Text>
+                <PickerField mode="date" value={draft.pickupDate} minimumDate={new Date()} onChange={(v) => updateDraft({ pickupDate: v })} accessibilityLabel="Choose the pickup date" />
               </View>
               <View style={styles.halfCol}>
-                <Text style={styles.inputLabel}>TIME (HH:MM)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="14:30"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.pickupTime}
-                  onChangeText={(text) => updateDraft({ pickupTime: text })}
-                />
+                <Text style={styles.inputLabel}>PICKUP TIME (LONDON)</Text>
+                <PickerField mode="time" value={draft.pickupTime} onChange={(v) => updateDraft({ pickupTime: v })} accessibilityLabel="Choose the pickup time" />
               </View>
             </View>
 
@@ -618,13 +691,7 @@ export default function CustomerBookScreen() {
                 />
 
                 <Text style={styles.inputLabel}>DESIRED AIRPORT ARRIVAL TIME</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 11:30"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.desiredAirportArrivalDateTime}
-                  onChangeText={(text) => updateDraft({ desiredAirportArrivalDateTime: text })}
-                />
+                <PickerField mode="time" value={draft.desiredAirportArrivalDateTime} placeholder="Choose a time" onChange={(v) => updateDraft({ desiredAirportArrivalDateTime: v })} accessibilityLabel="Choose when you want to arrive at the airport" />
               </View>
             )}
 
@@ -806,7 +873,10 @@ export default function CustomerBookScreen() {
               </View>
               <Switch
                 value={draft.isPassengerBooker}
-                onValueChange={(val) => updateDraft({ isPassengerBooker: val })}
+                onValueChange={(val) => {
+                  updateDraft({ isPassengerBooker: val });
+                  if (val) fillFromAccount();
+                }}
                 trackColor={{ false: colors.charcoalSurface, true: colors.gold }}
                 thumbColor={colors.white}
               />
@@ -945,6 +1015,7 @@ export default function CustomerBookScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1153,12 +1224,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(215, 182, 93, 0.08)'
   },
   vehHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
     marginBottom: 6
   },
   vehName: {
+    flexShrink: 1,
     color: colors.white,
     fontFamily: typography.fontFamily.serif,
     fontSize: typography.fontSize.body,
@@ -1176,6 +1248,8 @@ const styles = StyleSheet.create({
     marginBottom: 6
   },
   specBadge: {
+    maxWidth: '100%',
+    flexShrink: 1,
     backgroundColor: colors.charcoalCard,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1184,11 +1258,13 @@ const styles = StyleSheet.create({
     borderColor: colors.charcoalBorder
   },
   specBadgeText: {
+    flexShrink: 1,
     color: colors.textSecondary,
     fontSize: 10,
     fontWeight: '600'
   },
   specBadgeGold: {
+    maxWidth: '100%',
     backgroundColor: 'rgba(215, 182, 93, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1201,7 +1277,21 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700'
   },
+  locBtn: {
+    alignSelf: 'flex-start',
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: 6,
+    minHeight: 36,
+    justifyContent: 'center'
+  },
+  locBtnText: { color: colors.gold, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   vehDesc: {
+    flexShrink: 1,
     color: colors.textSecondary,
     fontSize: typography.fontSize.xs,
     lineHeight: 16

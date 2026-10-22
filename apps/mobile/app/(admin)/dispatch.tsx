@@ -284,15 +284,17 @@ export default function AdminDispatchScreen() {
 
       {tab === 'chauffeurs' && (
         <>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Being signed in does not make someone available. Jobs are only offered to chauffeurs who are free, in date and not on leave.</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>The status shows what each chauffeur is doing from their assigned jobs; the button pauses or allows new work. Jobs are only offered to chauffeurs who are free, in date and not on leave.</Text>
           {(d?.chauffeurs || []).map((c: any) => (
             <Card key={c.id} accent={c.availability_status === 'unavailable' ? '#FBBF24' : '#34D399'}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: colors.white, fontWeight: '700' }}>{c.callsign} <Text style={{ color: colors.textSecondary, fontWeight: '400' }}>{c.full_name}</Text></Text>
-                <Pill text={c.availability_status === 'unavailable' ? 'Unavailable' : 'Available'} tone={c.availability_status === 'unavailable' ? 'warn' : 'good'} />
+                {c.active_jobs > 0 ? <Pill text="On a job" tone="good" /> : c.upcoming_jobs > 0 ? <Pill text={`${c.upcoming_jobs} assigned`} tone="warn" /> : <Pill text="Free" tone="good" />}
               </View>
-              {!!c.availability_note && <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{c.availability_note}</Text>}
-              <Btn title={c.availability_status === 'unavailable' ? 'Mark available' : 'Mark unavailable'} small variant="secondary" loading={act.busy === `v${c.id}`}
+              {c.active_jobs > 0 && <Text style={{ color: colors.white, fontSize: 12 }}>On a job now{c.current_ref ? ` (${c.current_ref})` : ''}</Text>}
+              {c.active_jobs === 0 && c.upcoming_jobs > 0 && <Text style={{ color: colors.white, fontSize: 12 }}>Next: {c.next_job_ref} {c.next_job_at ? fmtDateTime(c.next_job_at) : ''}{c.awaiting_ack > 0 ? ` (${c.awaiting_ack} awaiting confirmation)` : ''}</Text>}
+              {c.availability_status === 'unavailable' && <Text style={{ color: '#FBBF24', fontSize: 12 }}>Paused for new work{c.availability_note ? `: ${c.availability_note}` : ''}</Text>}
+              <Btn title={c.availability_status === 'unavailable' ? 'Allow new work' : 'Make unavailable'} small variant="secondary" loading={act.busy === `v${c.id}`}
                 onPress={() => (c.availability_status === 'unavailable' ? act.run(`v${c.id}`, () => adminApi.setAvailability(c.id, { availability_status: 'available' }), 'Marked available.') : setUnavail(c.id))} />
             </Card>
           ))}

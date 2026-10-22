@@ -64,7 +64,7 @@ export default function RegisterScreen() {
       <BrandHeader title="Create Private Account" subtitle="For clients booking journeys with Comfort Chauffeurs" onBack={() => router.back()} />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={styles.keyboardView}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -43,6 +43,7 @@ export default function ChauffeurInboxScreen() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<DispatchMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
 
   const handleSend = () => {
     if (!inputText.trim()) return;
@@ -67,11 +68,8 @@ export default function ChauffeurInboxScreen() {
         showRoleBadge
       />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           {/* Dispatch Notice Card */}
           <View style={styles.noticeCard}>
             <Text style={styles.noticeTitle}>OPERATIONS DISPATCH DESK</Text>
@@ -107,6 +105,7 @@ export default function ChauffeurInboxScreen() {
             style={styles.textInput}
             value={inputText}
             onChangeText={setInputText}
+            onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300)}
             placeholder="Message operations dispatch..."
             placeholderTextColor={colors.textSecondary}
           />

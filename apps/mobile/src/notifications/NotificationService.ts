@@ -1,24 +1,31 @@
-import * as Notifications from 'expo-notifications';
+import { loadNotifications } from './expoNotifications';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from '../api/client';
 
-// Show a banner, play the sound and update the badge when a notification arrives while the app is open.
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true
-  })
-});
+let handlerSet = false;
+/** Show a banner, play the sound and update the badge when a notification arrives while the app is open. */
+function ensureHandler() {
+  const Notifications = loadNotifications();
+  if (!Notifications || handlerSet) return Notifications;
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true
+    })
+  });
+  handlerSet = true;
+  return Notifications;
+}
 
 const TOKEN_KEY = 'cc_push_token';
 
 /** Screens a notification may open. Anything else is ignored, so a notification can never navigate to an arbitrary route. */
-const ROUTE_PATTERN = /^\/\((admin|customer|chauffeur|external-chauffeur|partner-company)\)(\/[A-Za-z0-9_\-]+)*$/;
+const ROUTE_PATTERN = /^(\/\((admin|customer|chauffeur|external-chauffeur|partner-company)\)(\/[A-Za-z0-9_\-]+)*|\/chat\/[A-Za-z0-9_\-]+)$/;
 
 export function safeRoute(data: unknown): string | null {
   const route = (data as { route?: unknown } | null | undefined)?.route;
@@ -55,6 +62,9 @@ export class NotificationService {
 
   static async registerForPushNotifications(): Promise<PushStatus> {
     if (Platform.OS === 'web') return { state: 'unsupported', reason: 'Push notifications are not available in the web preview.' };
+
+    const Notifications = ensureHandler();
+    if (!Notifications) return { state: 'unsupported', reason: 'Push notifications need a development build (they are not available in Expo Go).' };
 
     try {
       const existing = await Notifications.getPermissionsAsync();
@@ -112,7 +122,7 @@ export class NotificationService {
 
   static async setBadge(count: number) {
     try {
-      await Notifications.setBadgeCountAsync(count);
+      await loadNotifications()?.setBadgeCountAsync(count);
     } catch {
       /* not supported everywhere */
     }
@@ -120,6 +130,8 @@ export class NotificationService {
 
   static async triggerLocalPushNotification(title: string, body: string, data?: Record<string, any>) {
     try {
+      const Notifications = ensureHandler();
+      if (!Notifications) return;
       await Notifications.scheduleNotificationAsync({ content: { title, body, data: data || {}, sound: true }, trigger: null });
     } catch (err) {
       console.warn('Could not trigger local notification:', err);
