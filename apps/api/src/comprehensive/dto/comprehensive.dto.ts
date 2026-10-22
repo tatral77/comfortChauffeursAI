@@ -416,3 +416,13 @@ export class PartialCancellationDto {
   @Min(0)
   cancellationFeePence?: number;
 }
+
+export class DecideVariationDto {
+  @IsString()
+  @IsIn(['approved', 'rejected'])
+  decision: 'approved' | 'rejected';
+
+  @IsString()
+  @IsNotEmpty()
+  notes: string;
+}

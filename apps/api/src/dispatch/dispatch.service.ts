@@ -67,9 +67,20 @@ export class DispatchService {
 
     // 4. Chauffeurs
     const chauffeursRes = await this.db.query(
-      `SELECT c.*, p.status as account_status
+      `SELECT c.*, p.status as account_status, w.active_jobs, w.upcoming_jobs, w.awaiting_ack, w.next_job_at, w.next_job_ref, w.current_ref
        FROM chauffeurs c
        JOIN profiles p ON p.id = c.user_id
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*) FILTER (WHERE bj.service_status IN ('en_route', 'arrived', 'passenger_onboard', 'in_progress'))::int AS active_jobs,
+                COUNT(*)::int AS upcoming_jobs,
+                COUNT(*) FILTER (WHERE a.status = 'assigned')::int AS awaiting_ack,
+                MIN(bj.pickup_at) AS next_job_at,
+                (array_agg(b.public_reference ORDER BY bj.pickup_at))[1] AS next_job_ref,
+                (array_agg(b.public_reference ORDER BY bj.pickup_at) FILTER (WHERE bj.service_status IN ('en_route', 'arrived', 'passenger_onboard', 'in_progress')))[1] AS current_ref
+         FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id
+         LEFT JOIN assignments a ON a.job_id = bj.id AND a.chauffeur_id = c.id AND a.status IN ('assigned', 'acknowledged')
+         WHERE bj.assigned_chauffeur_id = c.id AND NOT bj.is_cancelled AND bj.service_status NOT IN ('completed', 'cancelled', 'no_show')
+       ) w ON TRUE
        ORDER BY c.callsign ASC;`
     );
 
@@ -553,6 +564,7 @@ export class DispatchService {
 
       await client.query('COMMIT');
       this.notifyAssigned(chauffeur.id, job, 'New job assigned', ackDue);
+      this.notifications.notifyCustomerChauffeurAssigned(job.id).catch(() => undefined);
       return assignRes.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
@@ -643,6 +655,7 @@ export class DispatchService {
 
       await client.query('COMMIT');
       this.notifyAssigned(chauffeur.id, job, 'Job reassigned to you', ackDue);
+      this.notifications.notifyCustomerChauffeurAssigned(job.id, { changed: !!previousChauffeurId && previousChauffeurId !== chauffeur.id }).catch(() => undefined);
       if (previousChauffeurId && previousChauffeurId !== chauffeur.id) {
         this.notifications
           .notifyChauffeur(previousChauffeurId, {

@@ -9,7 +9,8 @@ import {
   Body,
   Query,
   UseGuards,
-  Request
+  Request,
+  BadRequestException
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -233,6 +234,19 @@ export class ProvidersController {
     @Request() req: any
   ) {
     return this.providersService.linkCompanyVehicle(req.user.id, vehicleId);
+  }
+
+  @Get(['admin/providers/resource-links', 'api/v1/admin/providers/resource-links'])
+  @Roles('admin', 'operations')
+  async listResourceLinks(@Query('status') status?: string) {
+    return this.providersService.listResourceLinks(status || 'pending_compliance');
+  }
+
+  @Post(['admin/providers/resource-links/:id/:decision', 'api/v1/admin/providers/resource-links/:id/:decision'])
+  @Roles('admin', 'operations')
+  async reviewResourceLink(@Param('id', new ParseUUIDPipe()) id: string, @Param('decision') decision: string) {
+    if (decision !== 'approve' && decision !== 'suspend') throw new BadRequestException('Decision must be approve or suspend');
+    return this.providersService.reviewResourceLink(id, decision);
   }
 
   // 6. INVOICES, EARNINGS & SETTLEMENTS

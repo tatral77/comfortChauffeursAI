@@ -20,7 +20,7 @@ const CHAUFFEUR_FIELDS: Array<[string, string]> = [
 
 /**
  * Warns the operations staff (in-app and push) when a vehicle or chauffeur document expires within
- * 14 days or has already expired. Each item and expiry date is announced once. Disabled with COMPLIANCE_ALERTS=false.
+ * 14 days or has already expired; the chauffeur gets their own reminder. Each item and expiry date is announced once. Disabled with COMPLIANCE_ALERTS=false.
  */
 @Injectable()
 export class ComplianceAlertsService implements OnModuleInit, OnModuleDestroy {
@@ -63,7 +63,7 @@ export class ComplianceAlertsService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     let sent = 0;
     try {
-      const items: Array<{ key: string; title: string; body: string; route: string }> = [];
+      const items: Array<{ key: string; title: string; body: string; route: string; chauffeurId?: string; ownBody?: string }> = [];
 
       const vehicles = await this.db.query(
         `SELECT id, registration_plate, ${VEHICLE_FIELDS.map((f) => f[0]).join(', ')}
@@ -96,7 +96,9 @@ export class ComplianceAlertsService implements OnModuleInit, OnModuleDestroy {
             key: `chauffeur:${c.id}:${col}:${this.dateKey(c[col])}`,
             title: left < 0 ? `${label} EXPIRED: ${c.callsign}` : `${label} expiring: ${c.callsign}`,
             body: `${c.full_name}: ${left < 0 ? `expired ${-left} day${left === -1 ? '' : 's'} ago` : `expires in ${left} day${left === 1 ? '' : 's'} (${this.dateKey(c[col])})`}.`,
-            route: `/(admin)/fleet`
+            route: `/(admin)/fleet`,
+            chauffeurId: c.id,
+            ownBody: left < 0 ? `Your ${label} expired ${-left} day${left === -1 ? '' : 's'} ago. Please send the renewed document to the office; you cannot be assigned jobs until it is updated.` : `Your ${label} expires in ${left} day${left === 1 ? '' : 's'} (${this.dateKey(c[col])}). Please send the renewed document to the office in good time.`
           });
         }
       }
@@ -109,6 +111,10 @@ export class ComplianceAlertsService implements OnModuleInit, OnModuleDestroy {
         );
         if (claimed.rows.length === 0) continue;
         await this.notifications.notifyRoles({ title: item.title, body: item.body, category: 'alert', route: item.route });
+        // The chauffeur is told too, so renewals do not wait on the office chasing.
+        if (item.chauffeurId) {
+          await this.notifications.notifyChauffeur(item.chauffeurId, { title: item.title.replace(/: .*$/, ''), body: item.ownBody || item.body, category: 'alert', route: '/(chauffeur)/account' });
+        }
         sent++;
       }
       if (sent) this.logger.log(`Sent ${sent} compliance expiry alert(s).`);

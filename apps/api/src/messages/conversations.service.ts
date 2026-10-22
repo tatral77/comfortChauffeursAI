@@ -106,13 +106,13 @@ export class ConversationsService {
     const toChauffeur = j.chauffeur_user_id && role !== 'chauffeur';
     const toCustomer = j.customer_user_id && role !== 'customer';
     if (toChauffeur) {
-      this.notifications.createNotification({ userId: j.chauffeur_user_id, title: `Message from ${role === 'customer' ? 'the customer' : 'dispatch'}`, body: preview, category: 'message', reference: j.public_reference, route: `/(chauffeur)/job/${jobId}` }).catch(() => undefined);
+      this.notifications.createNotification({ userId: j.chauffeur_user_id, title: `Message from ${role === 'customer' ? 'the customer' : 'dispatch'}`, body: preview, category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId } }).catch(() => undefined);
     }
     if (toCustomer) {
-      this.notifications.createNotification({ userId: j.customer_user_id, title: `Message from ${role === 'chauffeur' ? 'your chauffeur' : 'Comfort Chauffeurs'}`, body: preview, category: 'message', reference: j.public_reference, route: `/(customer)/trip/${j.public_reference}` }).catch(() => undefined);
+      this.notifications.createNotification({ userId: j.customer_user_id, title: `Message from ${role === 'chauffeur' ? 'your chauffeur' : 'Comfort Chauffeurs'}`, body: preview, category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId } }).catch(() => undefined);
     }
     if (role !== 'staff') {
-      this.notifications.notifyRoles({ title: `${role === 'customer' ? 'Customer' : 'Chauffeur'} message`, body: `${j.public_reference}: ${preview}`.slice(0, 220), category: 'message', reference: j.public_reference, route: `/(admin)/booking/${j.booking_id}` }, ['admin', 'operations'], user.id).catch(() => undefined);
+      this.notifications.notifyRoles({ title: `${role === 'customer' ? 'Customer' : 'Chauffeur'} message`, body: `${j.public_reference}: ${preview}`.slice(0, 220), category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId } }, ['admin', 'operations'], user.id).catch(() => undefined);
     }
     return { id: row.id, at: row.created_at };
   }
@@ -122,12 +122,51 @@ export class ConversationsService {
       `INSERT INTO message_reads (user_id, scope_key, last_read_at) VALUES ($1, $2, NOW())
        ON CONFLICT (user_id, scope_key) DO UPDATE SET last_read_at = NOW()`, [userId, `driver:${jobId}`]
     );
+    // The alerts for this conversation are read too, so the chat badge and the bell stay in step.
+    await this.db.query(
+      `UPDATE user_notifications SET is_read = true, read_at = NOW() WHERE user_id = $1 AND category = 'chat' AND is_read = false AND data->>'jobId' = $2`,
+      [userId, jobId]
+    );
     return { success: true };
   }
 
   async markReadChecked(user: any, jobId: string) {
     await this.resolve(user, jobId);
     return this.markRead(user.id, jobId);
+  }
+
+  /** Every journey conversation this person is part of, newest activity first, with the last message and what is unread. */
+  async list(user: any) {
+    const isStaff = user.roles.some((r: string) => STAFF_ROLES.includes(r));
+    const rows = (await this.db.query(
+      `SELECT j.id AS job_id, j.pickup_at, j.pickup_address, j.is_cancelled, j.service_status, b.public_reference, b.booker_name, b.customer_user_id,
+              c.full_name AS chauffeur_name, c.callsign, c.user_id AS chauffeur_user_id,
+              lm.message AS last_text, lm.created_at AS last_at, lm.sender_role AS last_from, lm.sender_user_id AS last_sender,
+              COALESCE(u.unread, 0)::int AS unread
+       FROM booking_jobs j JOIN bookings b ON b.id = j.booking_id JOIN chauffeurs c ON c.id = j.assigned_chauffeur_id
+       LEFT JOIN LATERAL (SELECT m.message, m.created_at, m.sender_role, m.sender_user_id FROM booking_messages m WHERE m.channel = 'driver' AND m.job_id = j.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE
+       LEFT JOIN LATERAL (SELECT COUNT(*) AS unread FROM booking_messages m LEFT JOIN message_reads r ON r.user_id = $1 AND r.scope_key = 'driver:' || j.id::text
+                          WHERE m.channel = 'driver' AND m.job_id = j.id AND m.sender_user_id <> $1 AND m.created_at > COALESCE(r.last_read_at, 'epoch')) u ON TRUE
+       WHERE ($2::boolean OR b.customer_user_id = $1 OR c.user_id = $1)
+         AND (lm.created_at IS NOT NULL OR (j.pickup_at > NOW() - interval '3 days' AND j.pickup_at < NOW() + interval '30 days' AND NOT j.is_cancelled))
+       ORDER BY COALESCE(lm.created_at, j.pickup_at) DESC LIMIT 100`,
+      [user.id, isStaff]
+    )).rows;
+    const first = (n?: string | null) => (n || '').trim().split(/\s+/)[0] || null;
+    return rows.map((r: any) => {
+      const role: Role = isStaff ? 'staff' : r.customer_user_id === user.id ? 'customer' : 'chauffeur';
+      return {
+        jobId: r.job_id,
+        bookingReference: role === 'chauffeur' ? undefined : r.public_reference,
+        yourRole: role,
+        title: role === 'customer' ? (first(r.chauffeur_name) || r.callsign || 'Your chauffeur') : role === 'chauffeur' ? (first(r.booker_name) || 'Customer') : `${r.public_reference}`,
+        subtitle: role === 'staff' ? `${first(r.booker_name) || 'Customer'} and ${first(r.chauffeur_name) || r.callsign}` : r.pickup_address,
+        pickupAt: r.pickup_at,
+        cancelled: r.is_cancelled,
+        last: r.last_text ? { text: r.last_text, at: r.last_at, from: r.last_from, mine: r.last_sender === user.id } : null,
+        unread: r.unread
+      };
+    });
   }
 
   /** Conversations with something new for this person, newest first (drives badges on the phone). */

@@ -342,7 +342,10 @@ export class BookingsService {
               j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
               v.public_image_path
        FROM bookings b
-       LEFT JOIN booking_jobs j ON j.booking_id = b.id
+       LEFT JOIN LATERAL (
+         SELECT * FROM booking_jobs x WHERE x.booking_id = b.id
+         ORDER BY x.is_cancelled, x.job_sequence NULLS LAST, x.created_at LIMIT 1
+       ) j ON TRUE
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
        WHERE b.customer_user_id = $1
        ORDER BY b.created_at DESC`,

@@ -752,6 +752,9 @@ export class ProvidersService {
         vehicleId: dto.vehicleId,
         commitmentStatus: 'resources_allocated'
       };
+    }).then((result) => {
+      this.notifications.notifyCustomerChauffeurAssigned(jobId).catch(() => undefined);
+      return result;
     });
   }
 
@@ -806,6 +809,9 @@ export class ProvidersService {
         await client.query(`INSERT INTO resource_reservations (resource_type, resource_id, job_id, start_time, end_time, status) VALUES ($1, $2, $3, $4, $5, 'committed') ON CONFLICT DO NOTHING`, [type, rid, jobId, start, end]);
       }
       return updated.rows[0];
+    }).then((result) => {
+      this.notifications.notifyCustomerChauffeurAssigned(jobId, { changed: true }).catch(() => undefined);
+      return result;
     });
   }
 
@@ -827,11 +833,12 @@ export class ProvidersService {
   async linkCompanyChauffeur(userId: string, chauffeurId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
 
+    // A company can only request a link; staff approve it after checking compliance documents.
+    // (The table's unique key does not catch NULL columns, so look for an existing link first.)
+    const existing = await this.db.query(`SELECT * FROM provider_resource_links WHERE provider_id = $1 AND chauffeur_id = $2 LIMIT 1;`, [providerId, chauffeurId]);
+    if (existing.rows[0]) return existing.rows[0];
     const res = await this.db.query(
-      `INSERT INTO provider_resource_links (provider_id, chauffeur_id, status)
-       VALUES ($1, $2, 'approved')
-       ON CONFLICT (provider_id, chauffeur_id, vehicle_id) DO UPDATE SET status = 'approved'
-       RETURNING *;`,
+      `INSERT INTO provider_resource_links (provider_id, chauffeur_id, status) VALUES ($1, $2, 'pending_compliance') RETURNING *;`,
       [providerId, chauffeurId]
     );
     return res.rows[0];
@@ -853,13 +860,38 @@ export class ProvidersService {
   async linkCompanyVehicle(userId: string, vehicleId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
 
+    // A company can only request a link; staff approve it after checking compliance documents.
+    // (The table's unique key does not catch NULL columns, so look for an existing link first.)
+    const existing = await this.db.query(`SELECT * FROM provider_resource_links WHERE provider_id = $1 AND vehicle_id = $2 LIMIT 1;`, [providerId, vehicleId]);
+    if (existing.rows[0]) return existing.rows[0];
     const res = await this.db.query(
-      `INSERT INTO provider_resource_links (provider_id, vehicle_id, status)
-       VALUES ($1, $2, 'approved')
-       ON CONFLICT (provider_id, chauffeur_id, vehicle_id) DO UPDATE SET status = 'approved'
-       RETURNING *;`,
+      `INSERT INTO provider_resource_links (provider_id, vehicle_id, status) VALUES ($1, $2, 'pending_compliance') RETURNING *;`,
       [providerId, vehicleId]
     );
+    return res.rows[0];
+  }
+
+  /** Staff view of company chauffeur/vehicle links waiting for approval (or all links for one status). */
+  async listResourceLinks(status = 'pending_compliance') {
+    const res = await this.db.query(
+      `SELECT l.id, l.status, l.created_at, l.provider_id, p.business_name AS provider_name,
+              l.chauffeur_id, c.full_name AS chauffeur_name, l.vehicle_id, v.registration_plate, v.make, v.model
+       FROM provider_resource_links l
+       JOIN providers p ON p.id = l.provider_id
+       LEFT JOIN chauffeurs c ON c.id = l.chauffeur_id
+       LEFT JOIN physical_vehicles v ON v.id = l.vehicle_id
+       WHERE l.status = $1
+       ORDER BY l.created_at DESC LIMIT 200;`,
+      [status]
+    );
+    return res.rows;
+  }
+
+  /** Only staff can approve or suspend a company's chauffeur/vehicle link. */
+  async reviewResourceLink(linkId: string, decision: 'approve' | 'suspend') {
+    const status = decision === 'approve' ? 'approved' : 'suspended';
+    const res = await this.db.query(`UPDATE provider_resource_links SET status = $2 WHERE id = $1 RETURNING *;`, [linkId, status]);
+    if (!res.rows[0]) throw new NotFoundException('Link not found');
     return res.rows[0];
   }
 

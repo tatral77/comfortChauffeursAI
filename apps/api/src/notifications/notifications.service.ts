@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { PushService } from './push.service';
 
@@ -116,6 +117,68 @@ export class NotificationsService {
       }
     } catch (err: any) {
       this.logger.warn(`notifyRoles failed: ${err.message}`);
+    }
+  }
+
+  /**
+   * Tells the customer who their chauffeur is, in the app and by email, as soon as a chauffeur and vehicle are assigned to
+   * the journey (or changed). Shows the chauffeur's name and the vehicle, not a personal phone number: the customer reaches
+   * the chauffeur through the in-app conversation and always has the dispatch number. Never throws and never blocks.
+   */
+  async notifyCustomerChauffeurAssigned(jobId: string, opts: { changed?: boolean } = {}) {
+    try {
+      const j = (await this.db.query(
+        `SELECT j.id, j.pickup_at, j.pickup_address, j.dropoff_address, b.id AS booking_id, b.public_reference, b.customer_user_id, b.booker_name, b.booker_email,
+                c.id AS chauffeur_id, c.full_name AS chauffeur_name, c.callsign,
+                pv.id AS vehicle_id, pv.make, pv.model, pv.colour, pv.registration_plate
+         FROM booking_jobs j JOIN bookings b ON b.id = j.booking_id
+         LEFT JOIN chauffeurs c ON c.id = j.assigned_chauffeur_id LEFT JOIN physical_vehicles pv ON pv.id = j.assigned_vehicle_id
+         WHERE j.id = $1`, [jobId]
+      )).rows[0];
+      if (!j || !j.chauffeur_id) return;
+      const vehicle = [j.colour, j.make, j.model].filter(Boolean).join(' ') + (j.registration_plate ? ` (${j.registration_plate})` : '');
+      const when = j.pickup_at ? new Date(j.pickup_at).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'full', timeStyle: 'short' }) : 'the agreed time';
+      const first = String(j.chauffeur_name || '').trim().split(/\s+/)[0] || 'Your chauffeur';
+      const title = opts.changed ? 'Your chauffeur has changed' : 'Your chauffeur is assigned';
+      const body = `${j.public_reference}: ${j.chauffeur_name} will drive you in ${vehicle || 'your vehicle'}.`.slice(0, 220);
+
+      if (j.customer_user_id) {
+        await this.createNotification({ userId: j.customer_user_id, title, body, category: 'booking_update', reference: j.public_reference, route: `/(customer)/trip/${j.public_reference}`, data: { chauffeurName: j.chauffeur_name, vehicle } });
+      }
+      if (j.booker_email) {
+        // event_key is limited to 100 characters, so the chauffeur/vehicle pair is folded into a short hash.
+        const pair = createHash('md5').update(`${j.chauffeur_id}:${j.vehicle_id || ''}`).digest('hex').slice(0, 12);
+        const key = `chauffeur-assigned-${jobId}-${pair}`;
+        const exists = (await this.db.query(`SELECT 1 FROM email_outbox WHERE event_key = $1`, [key])).rows.length;
+        if (!exists) {
+          const subject = `${opts.changed ? 'Your chauffeur has changed' : 'Your chauffeur is confirmed'}: ${j.public_reference} - Comfort Chauffeurs`;
+          const text = `Dear ${j.booker_name},
+
+${opts.changed ? 'We have changed the chauffeur for your journey.' : 'A chauffeur has been assigned to your journey.'}
+
+` +
+            `Booking: ${j.public_reference}
+Chauffeur: ${j.chauffeur_name}${j.callsign ? ` (${j.callsign})` : ''}
+Vehicle: ${vehicle || 'to be confirmed'}
+Pickup: ${when}
+From: ${j.pickup_address}
+To: ${j.dropoff_address}
+
+` +
+            `${first} will look after you on the day. You can message your chauffeur from the Comfort Chauffeurs app once the journey is close, and our dispatch team is always available on +44 20 3617 1118.
+
+Warm regards,
+Comfort Chauffeurs Concierge`;
+          await this.db.query(
+            `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, reply_to, subject, payload, status)
+             VALUES ($1,'booking',$2,'chauffeur_assigned',$3,$4,$5,$6,'pending') ON CONFLICT DO NOTHING`,
+            [key, j.booking_id, j.booker_email, process.env.EMAIL_FROM || 'info@comfortchauffeur.com', subject,
+             JSON.stringify({ reference: j.public_reference, type: 'chauffeur_assigned', senderName: 'Comfort Chauffeurs', senderEmail: process.env.EMAIL_FROM || 'info@comfortchauffeur.com', subject, rawContent: text, submittedAt: new Date().toISOString() })]
+          );
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`notifyCustomerChauffeurAssigned failed: ${err.message}`);
     }
   }
 

@@ -16,6 +16,9 @@ class SendDto {
 export class ConversationsController {
   constructor(private readonly svc: ConversationsService) {}
 
+  @Get()
+  list(@Request() req: any) { return this.svc.list(req.user); }
+
   @Get('unread')
   unread(@Request() req: any) { return this.svc.unread(req.user); }
 

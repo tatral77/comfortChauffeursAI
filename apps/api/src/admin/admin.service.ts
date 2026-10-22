@@ -28,7 +28,10 @@ export class AdminService {
         `SELECT b.id, b.public_reference, b.booker_name, b.booker_email, b.status, b.created_at,
                 j.pickup_address, j.dropoff_address, j.pickup_at, v.display_name as vehicle_name
          FROM bookings b
-         LEFT JOIN booking_jobs j ON j.booking_id = b.id
+         LEFT JOIN LATERAL (
+           SELECT * FROM booking_jobs x WHERE x.booking_id = b.id
+           ORDER BY x.is_cancelled, x.job_sequence NULLS LAST, x.created_at LIMIT 1
+         ) j ON TRUE
          LEFT JOIN vehicles v ON v.id = j.vehicle_id
          ORDER BY b.created_at DESC
          LIMIT 5`
@@ -58,13 +61,16 @@ export class AdminService {
 
   async getBookings(filters?: { status?: string; search?: string }) {
     let query = `
-      SELECT b.id, b.public_reference, b.customer_user_id, b.booker_name, b.booker_email,
+      SELECT b.id, b.public_reference, b.booking_type, b.customer_user_id, b.booker_name, b.booker_email,
              b.booker_phone, b.status, b.internal_notes, b.assigned_quote_version_id, b.created_at,
              j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
              j.pickup_at, j.requested_dropoff_at, j.passengers, j.notes as job_notes,
              v.display_name as vehicle_name
       FROM bookings b
-      LEFT JOIN booking_jobs j ON j.booking_id = b.id
+      LEFT JOIN LATERAL (
+        SELECT * FROM booking_jobs x WHERE x.booking_id = b.id
+        ORDER BY x.is_cancelled, x.job_sequence NULLS LAST, x.created_at LIMIT 1
+      ) j ON TRUE
       LEFT JOIN vehicles v ON v.id = j.vehicle_id
       WHERE 1=1
     `;
@@ -87,6 +93,7 @@ export class AdminService {
     return res.rows.map((r) => ({
       id: r.id,
       publicReference: r.public_reference,
+      bookingType: r.booking_type,
       customerUserId: r.customer_user_id,
       bookerName: r.booker_name,
       bookerEmail: r.booker_email,

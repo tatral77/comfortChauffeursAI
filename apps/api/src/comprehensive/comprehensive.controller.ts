@@ -19,7 +19,8 @@ import {
   CreateItineraryQuoteDto,
   AcceptItineraryRevisionDto,
   SubmitVariationRequestDto,
-  PartialCancellationDto
+  PartialCancellationDto,
+  DecideVariationDto
 } from './dto/comprehensive.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalAuth } from '../auth/public.decorator';
@@ -62,6 +63,23 @@ export class ComprehensiveController {
     return this.comprehensiveService.createComprehensiveBooking(user?.id, dto);
   }
 
+  // 2b. LISTS
+  @Get(['comprehensive-bookings/mine', 'api/v1/comprehensive-bookings/mine'])
+  async mine(@Request() req: any) {
+    const user = extractUser(req);
+    if (!user) throw new UnauthorizedException('Authentication token required.');
+    return this.comprehensiveService.list(user, { mine: true });
+  }
+
+  @Get(['admin/comprehensive-bookings', 'api/v1/admin/comprehensive-bookings'])
+  async adminList(@Query('status') status: string, @Query('search') search: string, @Request() req: any) {
+    const user = extractUser(req);
+    if (!user) throw new UnauthorizedException('Authentication token required.');
+    const allowed = ['admin', 'operations', 'dispatcher', 'finance', 'customer_support'];
+    if (!user.roles.some((r: string) => allowed.includes(r))) throw new ForbiddenException(`Access denied. Requires one of: ${allowed.join(', ')}`);
+    return this.comprehensiveService.list(user, { status, search });
+  }
+
   // 3. GET COMPREHENSIVE BOOKING DETAILS
   @Get(['comprehensive-bookings/:referenceOrId', 'api/v1/comprehensive-bookings/:referenceOrId'])
   async getBookingDetails(@Param('referenceOrId') referenceOrId: string, @Request() req: any) {
@@ -101,7 +119,7 @@ export class ComprehensiveController {
   ) {
     const user = extractUser(req);
     if (!user) throw new UnauthorizedException('Authentication token required.');
-    return this.comprehensiveService.acceptItineraryRevision(user.id, bookingId, dto);
+    return this.comprehensiveService.acceptItineraryRevision(user, bookingId, dto);
   }
 
   // 6. SUBMIT VARIATION REQUEST
@@ -114,7 +132,7 @@ export class ComprehensiveController {
   ) {
     const user = extractUser(req);
     if (!user) throw new UnauthorizedException('Authentication token required.');
-    return this.comprehensiveService.submitVariationRequest(user.id, bookingId, dto);
+    return this.comprehensiveService.submitVariationRequest(user, bookingId, dto);
   }
 
   // 7. PARTIAL CANCELLATION
@@ -127,6 +145,22 @@ export class ComprehensiveController {
   ) {
     const user = extractUser(req);
     if (!user) throw new UnauthorizedException('Authentication token required.');
-    return this.comprehensiveService.partialCancellation(user.id, bookingId, dto);
+    return this.comprehensiveService.partialCancellation(user, bookingId, dto);
+  }
+
+  // 8. STAFF DECIDE A VARIATION REQUEST
+  @Post(['admin/comprehensive-bookings/:bookingId/variations/:variationId/decide', 'api/v1/admin/comprehensive-bookings/:bookingId/variations/:variationId/decide'])
+  @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+  async decideVariation(
+    @Param('bookingId') bookingId: string,
+    @Param('variationId') variationId: string,
+    @Body() dto: DecideVariationDto,
+    @Request() req: any
+  ) {
+    const user = extractUser(req);
+    if (!user) throw new UnauthorizedException('Authentication token required.');
+    const allowed = ['admin', 'operations', 'dispatcher'];
+    if (!user.roles.some((r: string) => allowed.includes(r))) throw new ForbiddenException(`Access denied. Requires one of: ${allowed.join(', ')}`);
+    return this.comprehensiveService.decideVariation(user, bookingId, variationId, dto.decision, dto.notes);
   }
 }

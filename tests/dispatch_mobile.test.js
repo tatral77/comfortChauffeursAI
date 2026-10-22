@@ -101,6 +101,18 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     assert(!/@|\+44/.test(JSON.stringify(view.participants)), 'no contact details inside the conversation');
   });
 
+  await check('assigning a chauffeur tells the customer who it is, in the app and by email, without a personal phone number', async () => {
+    const n = await q(`SELECT n.title, n.body, n.data->>'route' AS route FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.reference = $1 AND n.title = 'Your chauffeur is assigned'`, [J.reference]);
+    assert.strictEqual(n.length, 1, 'one in-app notification');
+    assert.match(n[0].body, /will drive you in/);
+    assert.strictEqual(n[0].route, `/(customer)/trip/${J.reference}`);
+    const mail = await q(`SELECT subject, payload->>'rawContent' AS body FROM email_outbox WHERE associated_record_id = $1 AND template = 'chauffeur_assigned'`, [J.bookingId]);
+    assert.strictEqual(mail.length, 1, 'one email');
+    assert.match(mail[0].subject, /Your chauffeur is confirmed/);
+    assert(mail[0].body.includes('Chauffeur: ') && mail[0].body.includes('CC26 LUX'), 'chauffeur and vehicle are in the email');
+    assert(!mail[0].body.includes('+44 7'), 'no personal mobile number in the email');
+  });
+
   await check('empty and oversized messages are refused', async () => {
     assert.strictEqual((await call('POST', `/api/v1/conversations/jobs/${J.jobId}`, cust, { message: '   ' })).status, 400);
     assert.strictEqual((await call('POST', `/api/v1/conversations/jobs/${J.jobId}`, cust, { message: 'x'.repeat(1500) })).status, 400);
@@ -118,6 +130,26 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     const uo = (await call('GET', '/api/v1/conversations/unread', other)).body;
     assert.strictEqual(uo.total, 0);
     assert.strictEqual((await call('POST', `/api/v1/conversations/jobs/${J.jobId}/read`, other)).status, 404);
+  });
+
+  await check('chat list: each person sees their own conversations with the last message and what is unread; alerts are chat alerts that open the chat screen', async () => {
+    const mine = (await call('GET', '/api/v1/conversations', ch1T)).body;
+    const row = mine.find((r) => r.jobId === J.jobId);
+    assert(row, 'the chauffeur sees the conversation');
+    assert.strictEqual(row.yourRole, 'chauffeur');
+    assert.strictEqual(row.bookingReference, undefined);
+    assert.strictEqual(row.last.text, 'Dispatch here if you need us.');
+    const theirs = (await call('GET', '/api/v1/conversations', cust)).body.find((r) => r.jobId === J.jobId);
+    assert(theirs && theirs.yourRole === 'customer' && theirs.bookingReference === J.reference);
+    assert(theirs.unread >= 1, 'the customer has unread messages');
+    assert(!(await call('GET', '/api/v1/conversations', other)).body.some((r) => r.jobId === J.jobId), 'an outsider sees nothing');
+    assert.strictEqual((await call('GET', '/api/v1/conversations', null)).status, 401);
+    const alerts = await q(`SELECT n.category, n.data->>'route' AS route, n.data->>'jobId' AS job FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.category = 'chat' AND n.data->>'jobId' = $1`, [J.jobId]);
+    assert(alerts.length >= 1 && alerts.every((a) => a.route === `/chat/${J.jobId}`), JSON.stringify(alerts));
+    // opening the chat clears the alerts for it
+    await call('POST', `/api/v1/conversations/jobs/${J.jobId}/read`, cust);
+    assert.strictEqual((await q(`SELECT count(*)::int n FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.category = 'chat' AND n.data->>'jobId' = $1 AND NOT n.is_read`, [J.jobId]))[0].n, 0);
+    assert.strictEqual((await call('GET', '/api/v1/conversations', cust)).body.find((r) => r.jobId === J.jobId).unread, 0);
   });
 
   await check('messages are not part of the customer booking thread', async () => {

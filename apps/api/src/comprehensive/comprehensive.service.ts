@@ -7,6 +7,7 @@ import {
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
 import {
   CreateComprehensiveBookingDto,
@@ -21,7 +22,111 @@ import {
 export class ComprehensiveService {
   private readonly logger = new Logger(ComprehensiveService.name);
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService
+  ) {}
+
+
+  private static readonly STAFF = ['admin', 'operations', 'dispatcher', 'finance', 'customer_support'];
+  private static readonly STAFF_WRITE = ['admin', 'operations', 'dispatcher'];
+
+  private isStaff(user: any, write = false) {
+    const allowed = write ? ComprehensiveService.STAFF_WRITE : ComprehensiveService.STAFF;
+    return !!user?.roles?.some((r: string) => allowed.includes(r));
+  }
+
+  /** The customer who owns the booking, or staff who may act for them. Anyone else gets the same answer as for a missing booking. */
+  private async loadOwned(user: any, bookingId: string, opts: { staffWrite?: boolean } = {}) {
+    const bk = (await this.db.query(`SELECT id, public_reference, status, customer_user_id, booker_email, booker_name, booking_type FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+    if (!bk || bk.booking_type !== 'comprehensive') throw new NotFoundException('Comprehensive booking not found');
+    const owner = !!user?.id && bk.customer_user_id === user.id;
+    if (!owner && !this.isStaff(user, opts.staffWrite !== false)) throw new NotFoundException('Comprehensive booking not found');
+    return bk;
+  }
+
+  private async queueEmail(kind: string, bookingId: string, to: string | null, subject: string, type: string, body: string, reference: string) {
+    if (!to) return;
+    try {
+      await this.db.query(
+        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, reply_to, subject, payload, status)
+         VALUES ($1,'booking',$2,$3,$4,$5,$6,$7,'pending') ON CONFLICT DO NOTHING`,
+        [`${kind}-${bookingId}-${Date.now()}`, bookingId, type, to, process.env.EMAIL_FROM || 'info@comfortchauffeur.com', subject,
+         JSON.stringify({ reference, type, senderName: 'Comfort Chauffeurs', senderEmail: process.env.EMAIL_FROM || 'info@comfortchauffeur.com', subject, rawContent: body, submittedAt: new Date().toISOString() })]
+      );
+    } catch (e: any) {
+      this.logger.warn(`email queue failed: ${e.message}`);
+    }
+  }
+
+  private async afterCreate(result: any, dto: CreateComprehensiveBookingDto) {
+    const ev = dto.eventDetails;
+    await this.queueEmail(
+      'evt-ack', result.bookingId, ev.organiserEmail, `Event Booking Request Received: ${result.reference} - Comfort Chauffeurs`, 'booking_acknowledgment',
+      `Dear ${ev.organiserName},\n\nThank you for choosing Comfort Chauffeurs. We have received your event booking request for "${ev.eventName}" (${result.reference}).\n\n` +
+      `Summary:\n- Event dates: ${ev.startDate} to ${ev.endDate}\n- Vehicles and movements requested: ${result.totalJobs}\n- Expected passengers: ${ev.planningPassengerTotal}\n\n` +
+      `Our operations team will review availability and send you an itinerary and quotation to accept. Nothing is confirmed until you accept it.\n\nWarm regards,\nComfort Chauffeurs Concierge\ninfo@comfortchauffeur.com`,
+      result.reference
+    );
+    this.notifications
+      .notifyRoles({ title: 'New event booking request', body: `${result.reference}: ${ev.eventName}, ${result.totalJobs} vehicle movement(s)`.slice(0, 220), category: 'booking_update', reference: result.reference, route: `/(admin)/booking/${result.bookingId}` })
+      .catch(() => undefined);
+  }
+
+  /** Event bookings for the staff list, or for one customer. */
+  async list(user: any, opts: { status?: string; search?: string; mine?: boolean }) {
+    const params: any[] = [];
+    const where = [`b.booking_type = 'comprehensive'`];
+    if (opts.mine) { params.push(user.id); where.push(`b.customer_user_id = $${params.length}`); }
+    if (opts.status) { params.push(opts.status); where.push(`b.status = $${params.length}`); }
+    if (opts.search) { params.push(`%${opts.search}%`); where.push(`(b.public_reference ILIKE $${params.length} OR e.event_name ILIKE $${params.length} OR e.organiser_name ILIKE $${params.length} OR e.organiser_email ILIKE $${params.length})`); }
+    const rows = (await this.db.query(
+      `SELECT b.id, b.public_reference, b.status, b.created_at, b.itinerary_version, b.payment_status, b.total_paid_pence, b.balance_due_pence,
+              e.event_name, e.event_type, e.organiser_name, e.organiser_email, e.start_date, e.end_date, e.planning_passenger_total,
+              (SELECT COUNT(*)::int FROM booking_jobs j WHERE j.booking_id = b.id) AS jobs,
+              (SELECT COUNT(*)::int FROM booking_jobs j WHERE j.booking_id = b.id AND NOT j.is_cancelled AND j.assigned_chauffeur_id IS NULL AND j.assigned_provider_id IS NULL) AS unassigned,
+              (SELECT COUNT(*)::int FROM variation_requests v WHERE v.booking_id = b.id AND v.status = 'pending') AS pending_variations,
+              (SELECT r.total_gross_pence FROM itinerary_revisions r WHERE r.booking_id = b.id AND r.status IN ('issued','accepted') ORDER BY r.revision_number DESC LIMIT 1) AS latest_total_pence,
+              (SELECT r.status FROM itinerary_revisions r WHERE r.booking_id = b.id ORDER BY r.revision_number DESC LIMIT 1) AS latest_revision_status
+       FROM bookings b LEFT JOIN event_details e ON e.booking_id = b.id
+       WHERE ${where.join(' AND ')} ORDER BY b.created_at DESC LIMIT 300`, params)).rows;
+    return rows.map((r: any) => ({
+      id: r.id, reference: r.public_reference, status: r.status, createdAt: r.created_at, itineraryVersion: r.itinerary_version,
+      eventName: r.event_name, eventType: r.event_type, organiserName: r.organiser_name, organiserEmail: r.organiser_email,
+      startDate: r.start_date, endDate: r.end_date, passengers: r.planning_passenger_total,
+      jobs: r.jobs, unassignedJobs: r.unassigned, pendingVariations: r.pending_variations,
+      latestTotalPence: r.latest_total_pence === null ? null : Number(r.latest_total_pence), latestRevisionStatus: r.latest_revision_status,
+      paymentStatus: r.payment_status, totalPaidPence: Number(r.total_paid_pence || 0), balanceDuePence: r.balance_due_pence === null ? null : Number(r.balance_due_pence)
+    }));
+  }
+
+  async decideVariation(user: any, bookingId: string, variationId: string, decision: 'approved' | 'rejected', notes: string) {
+    const bk = await this.loadOwned(user, bookingId);
+    if (!this.isStaff(user, true)) throw new ForbiddenException('Only operations can decide a variation request.');
+    const v = (await this.db.query(`SELECT id, status, requested_by FROM variation_requests WHERE id = $1 AND booking_id = $2`, [variationId, bookingId])).rows[0];
+    if (!v) throw new NotFoundException('Variation request not found');
+    if (v.status !== 'pending') throw new ConflictException(`This request was already ${v.status}.`);
+    const upd = await this.db.query(
+      `UPDATE variation_requests SET status = $2, admin_review_notes = $3, reviewed_by = $4, reviewed_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING *`,
+      [variationId, decision, notes.trim(), user.id]
+    );
+    if (!upd.rows.length) throw new ConflictException('This request was just decided by someone else.');
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations','comprehensive_booking',$2,$3,$4)`,
+      [user.id, bookingId, `variation.${decision}`, JSON.stringify({ variationId, notes: notes.trim() })]
+    ).catch(() => undefined);
+    if (v.requested_by) {
+      this.notifications.createNotification({
+        userId: v.requested_by,
+        title: decision === 'approved' ? 'Change request approved' : 'Change request not approved',
+        body: `${bk.public_reference}: ${notes.trim()}`.slice(0, 220),
+        category: 'booking_update', reference: bk.public_reference
+      }).catch(() => undefined);
+    }
+    await this.queueEmail('evt-var', bookingId, bk.booker_email, `Your change request for ${bk.public_reference}`, 'booking_update',
+      `Dear ${bk.booker_name},\n\nYour change request for ${bk.public_reference} was ${decision === 'approved' ? 'approved. We will send you a revised itinerary and quotation to accept.' : 'not approved.'}\n\nNote from our team: ${notes.trim()}\n\nWarm regards,\nComfort Chauffeurs Concierge`, bk.public_reference);
+    return upd.rows[0];
+  }
 
   // 1. DRAFTS
   async saveDraft(userId: string | undefined, dto: SaveComprehensiveDraftDto) {
@@ -139,6 +244,12 @@ export class ComprehensiveService {
 
   // 2. CREATE COMPREHENSIVE MULTI-VEHICLE BOOKING
   async createComprehensiveBooking(userId: string | undefined, dto: CreateComprehensiveBookingDto) {
+    const result = await this.createComprehensiveBookingCore(userId, dto);
+    await this.afterCreate(result, dto);
+    return result;
+  }
+
+  private async createComprehensiveBookingCore(userId: string | undefined, dto: CreateComprehensiveBookingDto) {
     if (!dto.termsAccepted) {
       throw new BadRequestException('Terms and Conditions must be accepted');
     }
@@ -422,7 +533,7 @@ export class ComprehensiveService {
 
     const booking = bookingRes.rows[0];
     const roles: string[] = user?.roles || [];
-    const isAdminStaff = roles.some((r) => ['admin', 'operations', 'dispatcher', 'finance'].includes(r));
+    const isAdminStaff = roles.some((r) => ComprehensiveService.STAFF.includes(r));
     const isCustomerOwner = booking.customer_user_id === user?.id;
 
     // Providers / External Chauffeurs:
@@ -505,6 +616,23 @@ export class ComprehensiveService {
       [booking.id]
     );
 
+    let itemsByRevision = new Map<string, any[]>();
+    let variations: any[] = [];
+    let cancellations: any[] = [];
+    if (!(providerId || chauffeurId)) {
+      const revIds = revRes.rows.map((r: any) => r.id);
+      if (revIds.length) {
+        const itemsRes = await this.db.query(`SELECT * FROM itinerary_items WHERE revision_id = ANY($1) ORDER BY created_at`, [revIds]);
+        for (const it of itemsRes.rows) {
+          const arr = itemsByRevision.get(it.revision_id) || [];
+          arr.push(it);
+          itemsByRevision.set(it.revision_id, arr);
+        }
+      }
+      variations = (await this.db.query(`SELECT * FROM variation_requests WHERE booking_id = $1 ORDER BY created_at DESC`, [booking.id])).rows;
+      cancellations = (await this.db.query(`SELECT * FROM partial_cancellations WHERE booking_id = $1 ORDER BY created_at DESC`, [booking.id])).rows;
+    }
+
     // Redaction for external providers & chauffeurs:
     // Never leak customer price, quotes, margins, or other providers' bids
     const isSupplierView = Boolean(providerId || chauffeurId);
@@ -561,14 +689,43 @@ export class ComprehensiveService {
           slug: j.vehicle_slug
         },
         continuityGroupName: j.continuity_group_name,
+        dispatchState: j.dispatch_state,
+        assignedChauffeur: isAdminStaff ? (j.assigned_chauffeur_name || null) : undefined,
+        assignedChauffeurCallsign: isAdminStaff ? (j.assigned_chauffeur_callsign || null) : undefined,
+        assignedVehicleReg: isAdminStaff ? (j.assigned_vehicle_reg || null) : undefined,
+        flightNumber: undefined,
         legs: legs.filter((l) => l.job_id === j.id)
       })),
-      revisions: isSupplierView ? [] : revRes.rows
+      revisions: isSupplierView ? [] : revRes.rows.map((r: any) => ({ ...r, items: itemsByRevision.get(r.id) || [] })),
+      variations,
+      cancellations,
+      payment: isSupplierView ? undefined : { status: booking.payment_status, totalPaidPence: Number(booking.total_paid_pence || 0), totalRefundedPence: Number(booking.total_refunded_pence || 0), balanceDuePence: booking.balance_due_pence === null ? null : Number(booking.balance_due_pence) },
+      createdAt: booking.created_at,
+      viewerIsStaff: isAdminStaff
     };
   }
 
   // 4. ISSUE ITINERARY QUOTE
   async issueItineraryQuote(adminId: string, bookingId: string, dto: CreateItineraryQuoteDto) {
+    const bk = (await this.db.query(`SELECT id, public_reference, status, booking_type, customer_user_id, booker_email, booker_name FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+    if (!bk || bk.booking_type !== 'comprehensive') throw new NotFoundException('Comprehensive booking not found');
+    if (bk.status === 'cancelled') throw new ConflictException('This booking is cancelled.');
+    if (!dto.items?.length) throw new BadRequestException('Add at least one line to the quotation.');
+    const jobIds = dto.items.map((i) => i.jobId).filter(Boolean) as string[];
+    if (jobIds.length) {
+      const ok = (await this.db.query(`SELECT COUNT(*)::int n FROM booking_jobs WHERE booking_id = $1 AND id = ANY($2::uuid[])`, [bookingId, jobIds])).rows[0].n;
+      if (ok !== new Set(jobIds).size) throw new BadRequestException('A line refers to a journey that is not part of this booking.');
+    }
+    const result = await this.issueItineraryQuoteCore(adminId, bookingId, dto);
+    if (bk.customer_user_id) {
+      this.notifications.createNotification({ userId: bk.customer_user_id, title: 'Your event quotation is ready', body: `${bk.public_reference}: open your booking to review and accept.`, category: 'booking_update', reference: bk.public_reference }).catch(() => undefined);
+    }
+    await this.queueEmail('evt-quote', bookingId, bk.booker_email, `Your itinerary and quotation: ${bk.public_reference}`, 'itinerary_ready',
+      `Dear ${bk.booker_name},\n\nYour itinerary and quotation for ${bk.public_reference} (version ${result.revision_number}) is ready. Please sign in to your Client Portal, open the booking and accept it to confirm.\n\nTotal: GBP ${(Number(result.total_gross_pence) / 100).toFixed(2)}\n\nWarm regards,\nComfort Chauffeurs Concierge`, bk.public_reference);
+    return result;
+  }
+
+  private async issueItineraryQuoteCore(adminId: string, bookingId: string, dto: CreateItineraryQuoteDto) {
     return this.db.transaction(async (client) => {
       // 1. Fetch current max revision number
       const revCountRes = await client.query(
@@ -657,7 +814,9 @@ export class ComprehensiveService {
   }
 
   // 5. ACCEPT ITINERARY REVISION (Optimistic Concurrency Control)
-  async acceptItineraryRevision(userId: string, bookingId: string, dto: AcceptItineraryRevisionDto) {
+  async acceptItineraryRevision(user: any, bookingId: string, dto: AcceptItineraryRevisionDto) {
+    await this.loadOwned(user, bookingId);
+    const userId = user.id;
     return this.db.transaction(async (client) => {
       // 1. Lock parent booking row FOR UPDATE to check optimistic itinerary version
       const bkRes = await client.query(
@@ -726,7 +885,9 @@ export class ComprehensiveService {
   }
 
   // 6. SUBMIT VARIATION REQUEST
-  async submitVariationRequest(userId: string, bookingId: string, dto: SubmitVariationRequestDto) {
+  async submitVariationRequest(user: any, bookingId: string, dto: SubmitVariationRequestDto) {
+    const bk = await this.loadOwned(user, bookingId);
+    const userId = user.id;
     const revRes = await this.db.query(
       `SELECT id, status FROM itinerary_revisions WHERE id = $1 AND booking_id = $2;`,
       [dto.baseRevisionId, bookingId]
@@ -750,11 +911,16 @@ export class ComprehensiveService {
       ]
     );
 
+    this.notifications.notifyRoles({ title: 'Event change request', body: `${bk.public_reference}: ${dto.customerReason}`.slice(0, 220), category: 'booking_update', reference: bk.public_reference, route: `/(admin)/booking/${bookingId}` }).catch(() => undefined);
     return varRes.rows[0];
   }
 
   // 7. PARTIAL CANCELLATION (Cancel specific jobs while preserving remaining itinerary)
-  async partialCancellation(userId: string, bookingId: string, dto: PartialCancellationDto) {
+  async partialCancellation(user: any, bookingId: string, dto: PartialCancellationDto) {
+    const bkOwned = await this.loadOwned(user, bookingId);
+    const userId = user.id;
+    // Only staff set a cancellation fee. A customer asking to cancel never decides what it costs.
+    if (!this.isStaff(user, true)) dto = { ...dto, cancellationFeePence: 0 };
     return this.db.transaction(async (client) => {
       // 1. Lock booking FOR UPDATE
       const bkRes = await client.query(
@@ -872,6 +1038,7 @@ export class ComprehensiveService {
         [parentStatus, bookingId]
       );
 
+      this.notifications.notifyRoles({ title: 'Event journeys cancelled', body: `${bkOwned.public_reference}: ${jobsToCancel.length} journey(s) cancelled. ${dto.reason}`.slice(0, 220), category: 'booking_update', reference: bkOwned.public_reference, route: `/(admin)/booking/${bookingId}` }, ['admin', 'operations'], userId).catch(() => undefined);
       return {
         bookingId,
         cancelledJobIds: dto.cancelledJobIds,
