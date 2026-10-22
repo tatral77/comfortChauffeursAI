@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { href: '/services', label: 'Services' },
   { href: '/our-fleet', label: 'Our Fleet' },
   { href: '/gallery', label: 'Gallery' },
+  { href: '/blog', label: 'Journal' },
   { href: '/contact-us', label: 'Contact Us' }
 ];
 
@@ -23,6 +24,9 @@ const SERVICE_LINKS = [
   { href: '/services/business-travel', label: 'Business Travel' },
   { href: '/services/weddings', label: 'Weddings' },
   { href: '/services/events', label: 'Events' },
+  { href: '/services/airport-meet-and-greet', label: 'Airport Meet & Greet' },
+  { href: '/services/executive-chauffeur', label: 'Executive Chauffeur' },
+  { href: '/services/corporate-accounts', label: 'Corporate Accounts' },
   { href: '/book/comprehensive', label: 'Event & Multi-Vehicle Booking' },
   { href: '/services', label: 'All Services' }
 ];

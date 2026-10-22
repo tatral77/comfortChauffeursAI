@@ -69,3 +69,30 @@ LLC is a luxury "lifestyle" brand (chauffeur, supercars, jets, helicopters, conc
 - Do not copy LLC's text, photos or logos; write our own content and use only figures and client names we can prove.
 - Statistics such as "100,000+ trips" must be real before they are published.
 - Membership pricing, concierge and extras are business decisions; confirm before building.
+
+---
+
+## Execution status (2026-10-22)
+
+**Done**
+- [x] 2.1 Numbers strip on service and vehicle pages (uses the admin-published site stats, hidden until staff publish figures) and a "Trusted by" row that shows only when real client names are set in `NEXT_PUBLIC_TRUSTED_BY` (comma separated). No figures or client names were invented.
+- [x] 2.2 Cookie banner (done earlier).
+- [x] 2.3 Journal at `/blog` with four starter articles (`src/lib/articles.ts`), Article structured data, sitemap entries, menu, footer and a "Guides and news" strip on the home page. **Review the articles before publishing.**
+- [x] 2.4 The five core service pages now end with figures, what is included, how to book, a FAQ (with FAQ structured data) and a "Book online / Request a quote" close.
+- [x] 2.5 New service pages: Airport Meet & Greet, Executive Chauffeur, Long-Term Chauffeur, Chauffeured Tours, Roadshows and Multi-Stop Days, Corporate Accounts (`src/lib/servicePages.ts`, route `/services/[slug]`), linked from the services page, menu, footer and sitemap.
+- [x] 2.6 Vehicle pages: what is included, how to book, vehicle FAQ and closing call to action.
+- [x] 2.7/2.8 Corporate Accounts page (account terms are left to the quote; no prices or contract terms invented).
+- [x] 2.10 Work With Us: requirements, how it works and applicant FAQ above the form.
+- [x] 2.11 Contact details on phones and tablets: phone and email strip at the very top.
+- [x] 2.12 Contact form: "Service of interest" list and `?topic=` prefill.
+- [x] 3 UI: phone and email at the top on mobile; "Book online" and "Request a quote" pair on vehicle pages (and service pages).
+- [x] 5.1 Short enquiry route: "Request a quote" goes to the contact form with the service pre-selected.
+
+**Not done (decisions or content needed)**
+- [ ] Membership programme and pricing (business decision).
+- [ ] Concierge-style extras (only if the business delivers them).
+- [ ] Social links in the footer: supported already, shown when `NEXT_PUBLIC_INSTAGRAM_URL`, `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_LINKEDIN_URL` are set.
+- [ ] Marketing opt-in tick box on the enquiry form (needs an API/contract field to record consent).
+- [ ] "Typical response time" under forms (needs the real figure).
+- [ ] 4.2 Long-form SEO copy per vehicle (needs owner-approved wording).
+- [ ] Supercars, jets, helicopters, calendar, self-drive: not part of our model.

@@ -1,5 +1,7 @@
 import { MetadataRoute } from 'next';
 import { getVehicles } from '../lib/api';
+import { SERVICE_PAGES } from '../lib/servicePages';
+import { ARTICLES } from '../lib/articles';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://comfortchauffeur.com';
@@ -29,6 +31,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/privacy`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.5 }
   ];
 
+  const extraRoutes: MetadataRoute.Sitemap = [
+    { url: `${baseUrl}/blog`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.7 },
+    ...SERVICE_PAGES.map((p) => ({ url: `${baseUrl}/services/${p.slug}`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.7 })),
+    ...ARTICLES.map((a) => ({ url: `${baseUrl}/blog/${a.slug}`, lastModified: new Date(a.date), changeFrequency: 'yearly' as const, priority: 0.6 }))
+  ];
+
   const vehicleRoutes: MetadataRoute.Sitemap = vehicles.map((v) => ({
     url: `${baseUrl}/our-fleet/${v.slug}`,
     lastModified: new Date(),
@@ -36,5 +44,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8
   }));
 
-  return [...staticRoutes, ...vehicleRoutes];
+  return [...staticRoutes, ...extraRoutes, ...vehicleRoutes];
 }

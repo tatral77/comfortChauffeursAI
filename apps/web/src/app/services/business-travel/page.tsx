@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Briefcase, Check, Calendar, Phone, ArrowRight } from 'lucide-react';
@@ -91,6 +93,7 @@ export default function BusinessTravelPage() {
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['business-travel']} topic="Business travel" />
     </>
   );
 }

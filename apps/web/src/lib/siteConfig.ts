@@ -31,3 +31,10 @@ export const SITE = BUSINESS_INFO;
 
 export const money = (pence: number) =>
   `£${(pence / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+/** Client names for the Trusted by row. Supplied by the owner (comma separated); nothing is shown until they are. */
+export const TRUSTED_BY: string[] = (process.env.NEXT_PUBLIC_TRUSTED_BY || '')
+  .split(',')
+  .map((n) => n.trim())
+  .filter(Boolean)
+  .slice(0, 12);

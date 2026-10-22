@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Plane, Check, Clock, Shield, Calendar, ArrowRight } from 'lucide-react';
@@ -163,6 +165,7 @@ export default function AirportTransfersPage() {
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['airport-transfers']} topic="Airport transfer" />
     </>
   );
 }

@@ -7,6 +7,8 @@ import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
 import { submitContactEnquiry } from '../lib/api';
 
+const SERVICE_OPTIONS = ['Airport transfer', 'Business travel', 'Wedding chauffeur', 'Event chauffeur', 'Hourly hire', 'Long-term chauffeur', 'Corporate account', 'Chauffeured tour', 'Roadshow or multi-stop day', 'Not sure yet'];
+
 export const ContactForm: React.FC = () => {
   const [formData, setFormData] = useState<CreateContactEnquiryDto>({
     name: '',
@@ -25,6 +27,13 @@ export const ContactForm: React.FC = () => {
 
   useEffect(() => {
     setIdempotencyKey(`cc-enq-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
+    // Links such as /contact-us?topic=Corporate%20account start the subject for the visitor.
+    try {
+      const topic = new URLSearchParams(window.location.search).get('topic');
+      if (topic) setFormData((prev) => (prev.subject ? prev : { ...prev, subject: topic.slice(0, 200) }));
+    } catch {
+      /* no query string */
+    }
   }, []);
 
   const handleChange = (field: keyof CreateContactEnquiryDto, value: any) => {
@@ -209,6 +218,18 @@ export const ContactForm: React.FC = () => {
             onChange={(e) => handleChange('phone', e.target.value)}
             maxLength={50}
           />
+        </FormField>
+
+        <FormField id="contactService" label="Service of interest (Optional)">
+          <select
+            id="contactService"
+            className="form-input"
+            value={SERVICE_OPTIONS.includes(formData.subject || '') ? formData.subject : ''}
+            onChange={(e) => handleChange('subject', e.target.value)}
+          >
+            <option value="">Select...</option>
+            {SERVICE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
         </FormField>
 
         <FormField id="contactSubject" label="Subject (Optional)">

@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Calendar, Check, Phone } from 'lucide-react';
@@ -91,6 +93,7 @@ export default function EventsPage() {
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['events']} topic="Event chauffeur" />
     </>
   );
 }

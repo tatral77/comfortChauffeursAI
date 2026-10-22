@@ -72,6 +72,15 @@ export const Footer: React.FC = () => {
                 <Link href="/services/events">VIP & Event Chauffeuring</Link>
               </li>
               <li>
+                <Link href="/services/airport-meet-and-greet">Airport Meet & Greet</Link>
+              </li>
+              <li>
+                <Link href="/services/executive-chauffeur">Executive Chauffeur</Link>
+              </li>
+              <li>
+                <Link href="/services/corporate-accounts">Corporate Accounts</Link>
+              </li>
+              <li>
                 <Link href="/services">All Services Overview</Link>
               </li>
             </ul>
@@ -91,6 +100,9 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link href="/gallery">Gallery</Link>
+              </li>
+              <li>
+                <Link href="/blog">Journal</Link>
               </li>
               <li>
                 <Link href="/book">Book a Journey</Link>

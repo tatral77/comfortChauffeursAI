@@ -6,6 +6,7 @@ import { getVehicleBySlug, getVehicles } from '../../../lib/api';
 import { money } from '../../../lib/siteConfig';
 import { BUSINESS_INFO, FUEL_LABELS, TRANSMISSION_LABELS } from '@comfort-chauffeurs/contracts';
 import VehicleGallery from '../../../components/VehicleGallery';
+import { CtaPair, FaqBlock, HowToBook, TrustedBy, WhatsIncluded } from '../../../components/ServiceSections';
 import {
   Users,
   Briefcase,
@@ -109,6 +110,13 @@ export default async function VehicleDetailPage({ params }: Props) {
   const dayFormatted = `£${(vehicle.priceSchedule.tenHourDayPence / 100).toFixed(0)}`;
   const excessFormatted = `£${(vehicle.priceSchedule.excessHourPence / 100).toFixed(0)}`;
   const mileFormatted = `£${(vehicle.priceSchedule.outsideLondonPerMilePence / 100).toFixed(2)}`;
+
+  const vehicleFaqs = [
+    { q: `How many passengers and bags does the ${vehicle.displayName} take?`, a: `Published as ${vehicle.publishedSeatLabel} and ${vehicle.publishedBagLabel}. Our team confirms suitability for your passengers and luggage when we confirm the booking.` },
+    { q: 'How is the price worked out?', a: `Reference rates are published above (from ${hourlyFormatted} an hour, with a ${vehicle.publishedMinHours}-hour minimum for hourly hire). They are subject to VAT, car park and drop-off charges, and our team confirms the price for your journey.` },
+    { q: 'Is my booking confirmed straight away?', a: 'No. Online requests are reviewed by our team, who confirm availability and price with you. Until then it is a request, not a confirmed reservation.' },
+    { q: 'Can I book this vehicle for an airport transfer or a wedding?', a: 'Yes. Choose the service in the booking form, or use Request a quote if you would like us to plan it with you.' }
+  ];
 
   return (
     <>
@@ -251,15 +259,7 @@ export default async function VehicleDetailPage({ params }: Props) {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
-                <Link href={`/book?vehicle=${vehicle.slug}`} className="btn btn-primary" style={{ padding: '16px 36px' }}>
-                  <Calendar size={18} />
-                  <span>Book This Vehicle</span>
-                </Link>
-                <Link href="/contact-us" className="btn btn-outline">
-                  <span>Enquire via Contact</span>
-                </Link>
-              </div>
+              <CtaPair bookHref={`/book?vehicle=${vehicle.slug}`} topic={`${vehicle.displayName} chauffeur hire`} />
             </div>
           </div>
 
@@ -406,6 +406,17 @@ export default async function VehicleDetailPage({ params }: Props) {
               <Link href="/our-fleet#compare" style={{ color: 'var(--t-accent)' }}>See the full side-by-side comparison</Link>
             </p>
           </section>
+        </div>
+      </section>
+      <WhatsIncluded title={`What is included with your ${vehicle.displayName}`} />
+      <HowToBook title={`How to book the ${vehicle.displayName}`} />
+      <FaqBlock title={`${vehicle.displayName} FAQs`} faqs={vehicleFaqs} />
+      <TrustedBy />
+      <section className="section tone-white" style={{ textAlign: 'center' }}>
+        <div className="container">
+          <h2 style={{ marginBottom: '12px' }}>Hire the {vehicle.displayName}</h2>
+          <p style={{ maxWidth: '560px', margin: '0 auto 24px' }}>Book online, or tell us about your journey and we will send you a price.</p>
+          <CtaPair bookHref={`/book?vehicle=${vehicle.slug}`} topic={`${vehicle.displayName} chauffeur hire`} center />
         </div>
       </section>
     </>

@@ -1468,3 +1468,23 @@ textarea:focus-visible {
 .cookie-reject { background: transparent; color: #1f2933; border: 1px solid #b9b2a3; }
 .cookie-accept { background: #1f2933; color: #ffffff; border: 1px solid #1f2933; }
 @media (max-width: 640px) { .cookie-banner { bottom: 76px; } .cookie-actions { width: 100%; } .cookie-btn { flex: 1; } }
+
+/* Service page sections: eyebrow labels, included, how to book, trusted by */
+.eyebrow { display: block; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--t-accent, #b08d2f); margin-bottom: 10px; }
+.included-grid, .steps-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.included-grid .luxury-card, .steps-grid .luxury-card { padding: 24px; }
+.included-grid h3, .steps-grid h3 { font-size: 1.05rem; margin: 10px 0 8px; }
+.included-grid p, .steps-grid p { margin: 0; font-size: 0.92rem; line-height: 1.6; }
+.step-no { display: inline-flex; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center; border: 1px solid var(--t-accent, #b08d2f); color: var(--t-accent, #b08d2f); font-weight: 700; }
+.trusted-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 32px; font-family: var(--font-serif); font-size: 1.15rem; opacity: 0.8; }
+.svc-prose h3 { margin: 28px 0 10px; font-size: 1.25rem; }
+.svc-prose p { line-height: 1.8; margin: 0 0 14px; }
+
+/* Contact strip above the menu on phones and tablets */
+.top-contact { display: none; }
+@media (max-width: 900px) {
+  .top-contact { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; background: #0a0d10; border-bottom: 1px solid rgba(215, 182, 93, 0.25); font-size: 0.78rem; }
+  .top-contact a { display: inline-flex; align-items: center; gap: 6px; color: #e5e7eb; min-height: 24px; }
+  .top-contact svg { color: var(--color-gold); }
+}
+@media (max-width: 380px) { .top-contact span { font-size: 0.72rem; } }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ServiceExtras } from '../../../components/ServiceSections';
 import { LandingPage } from '../../../components/LandingPage';
 import { getVehicles } from '../../../lib/api';
 import { HOURLY_FAQS } from '../../../lib/landingContent';
@@ -15,6 +16,7 @@ export default async function HourlyHirePage() {
   const minHours = vehicles[0]?.publishedMinHours ?? 6;
 
   return (
+    <>
     <LandingPage
       multiVehicleCta
       path="/services/hourly-hire"
@@ -55,5 +57,7 @@ export default async function HourlyHirePage() {
         { href: '/contact-us', label: 'Contact us' }
       ]}
     />
+      <ServiceExtras faqs={[]} topic="Hourly hire" />
+    </>
   );
 }

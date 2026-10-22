@@ -13,6 +13,7 @@ import '@fontsource/mulish/latin-600.css';
 import '@fontsource/mulish/latin-700.css';
 import './globals.css';
 import { Header } from '../components/Header';
+import { TopContactBar } from '../components/TopContactBar';
 import { AccountBar } from '../components/AccountBar';
 import { DialogProvider } from '../components/DialogProvider';
 import './public-light.css';
@@ -100,6 +101,7 @@ export default function RootLayout({
         </a>
         <DialogProvider>
           <AuthKeepAlive />
+          <TopContactBar />
           <Header />
           <AccountBar />
           <main id="main-content" style={{ flexGrow: 1 }}>

@@ -9,6 +9,8 @@ import { QuickQuote } from '../components/QuickQuote';
 import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, StatsBand, PremiumService } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { Phone, Calendar, Check, Users } from 'lucide-react';
+import { ARTICLES } from '../lib/articles';
+import { TrustedBy } from '../components/ServiceSections';
 
 /**
  * Home page. Sections alternate tone so the page has a rhythm like the original site:
@@ -280,6 +282,7 @@ export default async function HomePage() {
       {/* 5b. Reviews (grey) and headline figures (gold): each is hidden until staff publish content */}
       <TestimonialsSection items={testimonials} />
       <StatsBand items={siteStats} />
+      <TrustedBy />
 
       {/* 6. Airport transfers (charcoal) */}
       <section className="section tone-charcoal">
@@ -340,6 +343,24 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="section tone-white" aria-labelledby="journal-title">
+        <div className="container">
+          <span className="eyebrow">Journal</span>
+          <h2 id="journal-title" style={{ marginBottom: '24px' }}>Guides and news</h2>
+          <ul className="included-grid">
+            {[...ARTICLES].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((a) => (
+              <li key={a.slug} className="luxury-card">
+                <time dateTime={a.date} style={{ fontSize: '0.75rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--t-muted)' }}>
+                  {new Date(a.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}
+                </time>
+                <h3><Link href={`/blog/${a.slug}`}>{a.title}</Link></h3>
+                <p>{a.description}</p>
+              </li>
+            ))}
+          </ul>
+          <p style={{ marginTop: '20px' }}><Link href="/blog" style={{ color: 'var(--t-accent)', fontWeight: 700 }}>Read the journal</Link></p>
+        </div>
+      </section>
       <FaqSection />
 
       {/* 8. Bottom booking call to action (dark) */}
