@@ -6,7 +6,7 @@ export const metadata = { title: 'Page not found', robots: { index: false } };
 
 export default function NotFound() {
   return (
-    <section className="section section-dark" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center' }}>
+    <section className="section tone-white public-light" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center' }}>
       <div className="container" style={{ textAlign: 'center', maxWidth: '680px' }}>
         <span className="badge-gold" style={{ marginBottom: '16px' }}>Error 404</span>
         <h1 style={{ marginBottom: '16px' }}>This road doesn&apos;t lead anywhere</h1>

@@ -1,13 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Hero } from '../components/Hero';
 import { VehicleCard } from '../components/VehicleCard';
 import { ServiceCard } from '../components/ServiceCard';
 import { getVehicles, getTestimonials, getSiteStats } from '../lib/api';
 import { QuickQuote } from '../components/QuickQuote';
-import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, StatsBand } from '../components/HomeSections';
+import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, StatsBand, PremiumService } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
-import { Phone, Calendar, Check } from 'lucide-react';
+import { Phone, Calendar, Check, Users } from 'lucide-react';
 
 /**
  * Home page. Sections alternate tone so the page has a rhythm like the original site:
@@ -22,6 +23,13 @@ const BENEFITS = [
   { title: 'Well-Maintained Vehicles', desc: 'Our vehicles are regularly maintained and kept in excellent condition.' },
   { title: 'Insured Vehicles', desc: 'Every vehicle is insured, for peace of mind on every passenger journey.' }
 ];
+
+export const metadata: Metadata = {
+  title: { absolute: 'Comfort Chauffeurs — London Chauffeur Service for Airport Transfers, Business & Events' },
+  description:
+    'Book a professional chauffeur in London: Heathrow, Gatwick, Stansted and Luton transfers, hourly hire, business travel, weddings and events. Mercedes-Benz fleet, published rates and online booking.',
+  alternates: { canonical: '/' }
+};
 
 export default async function HomePage() {
   const [vehicles, testimonials, siteStats] = await Promise.all([getVehicles(), getTestimonials(), getSiteStats()]);
@@ -226,6 +234,49 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* 5a. Premium Chauffeuring Service (as on the live site, directly after the CEO message) */}
+      <PremiumService />
+
+      {/* 7. Our Benefits (white, grey cards) */}
+      <section className="section tone-white">
+        <div className="container">
+          <div className="section-head" style={{ marginBottom: '56px' }}>
+            <span className="badge-gold" style={{ marginBottom: '12px' }}>
+              Our Benefits
+            </span>
+            <h2 style={{ marginBottom: '16px' }}>We Care About Your Comfort & Safety</h2>
+            <p>
+              Dedicated to delivering the highest level of passenger care, safety, and reliability on every journey.
+            </p>
+          </div>
+
+          <div className="grid-3">
+            {BENEFITS.map((b) => (
+              <div key={b.title} className="luxury-card" style={{ padding: '28px' }}>
+                <div
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    backgroundColor: 'var(--t-accent-bg)',
+                    border: '1px solid var(--t-accent-line)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '16px'
+                  }}
+                >
+                  <Check size={18} color="var(--t-accent)" />
+                </div>
+                <h3 style={{ fontSize: '1.2rem', marginBottom: '10px' }}>{b.title}</h3>
+                <p className="t-muted" style={{ fontSize: '0.92rem', lineHeight: 1.7, marginBottom: 0 }}>
+                  {b.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* 5b. Reviews (grey) and headline figures (gold): each is hidden until staff publish content */}
       <TestimonialsSection items={testimonials} />
       <StatsBand items={siteStats} />
@@ -289,46 +340,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 7. Our Benefits (white, grey cards) */}
-      <section className="section tone-white">
-        <div className="container">
-          <div className="section-head" style={{ marginBottom: '56px' }}>
-            <span className="badge-gold" style={{ marginBottom: '12px' }}>
-              Our Benefits
-            </span>
-            <h2 style={{ marginBottom: '16px' }}>We Care About Your Comfort & Safety</h2>
-            <p>
-              Dedicated to delivering the highest level of passenger care, safety, and reliability on every journey.
-            </p>
-          </div>
-
-          <div className="grid-3">
-            {BENEFITS.map((b) => (
-              <div key={b.title} className="luxury-card" style={{ padding: '28px' }}>
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    backgroundColor: 'var(--t-accent-bg)',
-                    border: '1px solid var(--t-accent-line)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: '16px'
-                  }}
-                >
-                  <Check size={18} color="var(--t-accent)" />
-                </div>
-                <h3 style={{ fontSize: '1.2rem', marginBottom: '10px' }}>{b.title}</h3>
-                <p className="t-muted" style={{ fontSize: '0.92rem', lineHeight: 1.7, marginBottom: 0 }}>
-                  {b.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       <FaqSection />
 
       {/* 8. Bottom booking call to action (dark) */}
@@ -339,12 +350,16 @@ export default async function HomePage() {
         <div className="container" style={{ textAlign: 'center' }}>
           <h2 style={{ marginBottom: '16px' }}>Ready to Schedule Your Journey?</h2>
           <p className="t-muted" style={{ maxWidth: '600px', margin: '0 auto 32px auto' }}>
-            Submit your single-vehicle booking request online, or reach out to our team directly for bespoke itineraries and delegations.
+            Submit a single-vehicle booking request online, plan an event with several vehicles, or reach out to our team directly for bespoke itineraries and delegations.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
             <Link href="/book" className="btn btn-primary">
               <Calendar size={18} />
               <span>Book Online</span>
+            </Link>
+            <Link href="/book/comprehensive" className="btn btn-outline-gold">
+              <Users size={18} />
+              <span>Event &amp; Multi-Vehicle Booking</span>
             </Link>
             <Link href="/contact-us" className="btn btn-outline">
               <span>Contact Us</span>

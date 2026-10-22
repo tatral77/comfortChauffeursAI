@@ -28,8 +28,10 @@ import {
   getBookingMessages,
   sendBookingMessage
 } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function AdminBookingDetailPage() {
+  const dlg = useDialogs();
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
@@ -98,7 +100,7 @@ export default function AdminBookingDetailPage() {
       setNotesSaved(true);
       setTimeout(() => setNotesSaved(false), 3000);
     } catch (err: any) {
-      alert(err.message || 'Failed to save internal notes.');
+      dlg.notify(err.message || 'Failed to save internal notes.', 'error');
     } finally {
       setSavingNotes(false);
     }
@@ -114,7 +116,7 @@ export default function AdminBookingDetailPage() {
       setMessages((prev) => [...prev, created]);
       setNewMessage('');
     } catch (err: any) {
-      alert(err.message || 'Failed to post message.');
+      dlg.notify(err.message || 'Failed to post message.', 'error');
     } finally {
       setSendingMsg(false);
     }

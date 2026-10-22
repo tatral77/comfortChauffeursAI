@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { BookingWizard } from '../../components/BookingWizard';
 import { LoadingState } from '../../components/LoadingState';
@@ -35,7 +36,16 @@ export default async function BookPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section style={{ backgroundColor: '#F4F1E9', borderBottom: '1px solid #E3DED0', padding: '18px 0' }}>
+        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
+          <p style={{ margin: 0, color: '#36404A', fontSize: '0.95rem' }}>
+            <strong style={{ color: '#1B2430' }}>Need several vehicles, or an event over more than one day?</strong> Weddings, conferences, delegations and tours are planned in one request.
+          </p>
+          <Link href="/book/comprehensive" className="btn btn-outline-gold" style={{ color: '#8A6A12', borderColor: '#8A6A12', padding: '10px 22px', fontSize: '0.85rem' }}>Plan an event or multi-vehicle booking</Link>
+        </div>
+      </section>
+
+      <section className="section tone-white public-light">
         <div className="container">
           <Suspense fallback={<LoadingState message="Loading booking form..." />}>
             <BookingWizard vehicles={vehicles} />

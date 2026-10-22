@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -35,6 +35,8 @@ interface BookingWizardProps {
   vehicles: Vehicle[];
 }
 
+const DRAFT_KEY = 'cc_booking_draft';
+
 export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const searchParams = useSearchParams();
   const preselectedVehicle = searchParams.get('vehicle');
@@ -44,6 +46,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [submitting, setSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const draftReady = useRef(false);
 
   // Form State
   const [formData, setFormData] = useState<CreateBookingRequestDto>({
@@ -130,7 +133,43 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     } catch {
       /* ignore: the visitor just fills in the form */
     }
+
+    // Unfinished booking from this browser tab (refresh or accidental back). Past dates are dropped so the defaults stay.
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (raw && !sessionStorage.getItem('cc_quote_prefill')) {
+        const d = JSON.parse(raw);
+        if (d && typeof d.formData === 'object') {
+          const saved = d.formData as Partial<CreateBookingRequestDto>;
+          const stillFuture = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+          setFormData((prev) => {
+            const next = { ...prev, ...saved, termsAccepted: false } as CreateBookingRequestDto;
+            if (!stillFuture(saved.pickupDateTime)) {
+              next.pickupDateTime = prev.pickupDateTime;
+              next.requestedDropoffDateTime = prev.requestedDropoffDateTime;
+              next.flightDate = prev.flightDate;
+            }
+            return next;
+          });
+          if (Number.isInteger(d.step) && d.step >= 1 && d.step <= 3) setStep(d.step);
+        }
+      }
+    } catch {
+      /* ignore: no draft */
+    }
+    draftReady.current = true;
   }, []);
+
+  // Keep the draft up to date while the visitor fills the form; it never leaves this tab.
+  useEffect(() => {
+    if (!draftReady.current) return;
+    try {
+      if (submissionResult) sessionStorage.removeItem(DRAFT_KEY);
+      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ formData: { ...formData, termsAccepted: false }, step }));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [formData, step, submissionResult]);
 
   const handleChange = (
     field: keyof CreateBookingRequestDto,

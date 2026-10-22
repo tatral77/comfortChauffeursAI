@@ -22,3 +22,4 @@ All assets below are sourced from the verified production website (https://comfo
 | `images/gallery/gallery-3.jpg` | `https://comfortchauffeur.com/wp-content/uploads/2018/02/199967683_1629536777251869_361938421803532788_n-755x500.jpg` | Gallery image 3 |
 | `images/about/chauffeurs-1.jpg` | `https://comfortchauffeur.com/wp-content/uploads/2018/02/199375483_1631917293680484_673050218032138696_n-1024x576.jpg` | About Us Chauffeur team image 1 |
 | `images/about/chauffeurs-2.jpg` | `https://comfortchauffeur.com/wp-content/uploads/2018/02/196808681_1629548460584034_6416763971355886188_n-1024x1024.jpg` | About Us Chauffeur team image 2 |
+| `fonts/lte-limme.woff2` | `https://comfortchauffeur.com/wp-content/themes/limme/assets/fontello/lte-limme.woff2?1.2.4` | Icon font for the Premium Chauffeuring Service band (glyphs e800, e802, e804, e806, e809, e818) |

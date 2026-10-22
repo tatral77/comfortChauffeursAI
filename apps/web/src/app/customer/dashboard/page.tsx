@@ -197,6 +197,9 @@ export default function CustomerDashboardPage() {
               <span>Book Luxury Vehicle</span>
               <ArrowRight size={16} />
             </Link>
+            <Link href="/book/comprehensive" className="btn btn-outline" style={{ padding: '10px 20px', fontSize: '0.85rem', marginLeft: '10px' }}>
+              <span>Plan an event booking</span>
+            </Link>
           </div>
         </div>
       </div>

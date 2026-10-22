@@ -15,6 +15,7 @@ import {
   updateGroupMember
 } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '18px' };
 const input: React.CSSProperties = { padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px' };
@@ -24,6 +25,7 @@ const gbp = (p?: number | null) => (p == null ? '-' : `£${(p / 100).toFixed(2)}
 const when = (v?: string | null) => (v ? new Date(v).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 
 export default function MarketplacePage() {
+  const dlg = useDialogs();
   const isAdmin = useMemo(() => !!getStoredUser()?.roles?.includes('admin'), []);
   const [tab, setTab] = useState<'opportunities' | 'groups'>('opportunities');
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -49,17 +51,17 @@ export default function MarketplacePage() {
   }
   async function approve(o: any, q: any) {
     const priced = o.mode !== 'fixed_rate';
-    const reason = priced ? prompt(`Award ${o.booking_reference} to ${q.business_name} for ${gbp(q.total_price_pence)}? Say why this is the best overall choice (kept on record):`, '') : 'Approved by dispatch';
+    const reason = priced ? await dlg.prompt({ title: 'Award this job', message: `Award ${o.booking_reference} to ${q.business_name} for ${gbp(q.total_price_pence)}? The other suppliers are told straight away.`, inputLabel: 'Why is this the best overall choice? (kept on record)', required: true, confirmLabel: 'Award' }) : 'Approved by dispatch';
     if (!reason) return;
     try { await approveOpportunityResponse(o.id, q.id, reason); ok('Awarded. The winner and the other suppliers have been told.'); await show(o.id); await loadOpps(); } catch (e) { err(e); }
   }
   async function reject(o: any, q: any) {
-    const why = prompt(`Why reject ${q.business_name}?`, '');
+    const why = await dlg.prompt({ title: 'Reject this quotation', message: `Why reject ${q.business_name}?`, inputLabel: 'Reason', required: true, confirmLabel: 'Reject', danger: true });
     if (!why) return;
     try { await rejectOpportunityResponse(o.id, q.id, why); await show(o.id); } catch (e) { err(e); }
   }
   async function withdraw(o: any) {
-    const why = prompt('Why withdraw this opportunity? Suppliers stop seeing it at once.', '');
+    const why = await dlg.prompt({ title: 'Withdraw this opportunity', message: 'Suppliers stop seeing it at once.', inputLabel: 'Why is it being withdrawn?', required: true, confirmLabel: 'Withdraw', danger: true });
     if (!why) return;
     try { await withdrawOpportunity(o.id, why); ok('Withdrawn.'); setOpen(null); await loadOpps(); } catch (e) { err(e); }
   }
@@ -81,11 +83,11 @@ export default function MarketplacePage() {
     try { await updateGroupMember(group.id, m.provider_id, patch); setMembers(await getGroupMembers(group.id)); await loadGroups(); } catch (e) { err(e); }
   }
   async function suspend(m: any) {
-    const why = prompt(`Reason for suspending ${m.business_name}:`, '');
+    const why = await dlg.prompt({ title: 'Suspend this supplier', message: `${m.business_name} stops receiving new work from this group.`, inputLabel: 'Reason', required: true, confirmLabel: 'Suspend', danger: true });
     if (why) await member(m, { status: 'suspended', reason: why });
   }
   async function notes(m: any) {
-    const text = prompt('Private operational note (staff only, never shown to the supplier):', m.private_notes || '');
+    const text = await dlg.prompt({ title: 'Private note', message: 'Staff only. It is never shown to the supplier.', inputLabel: 'Note', defaultValue: m.private_notes || '', confirmLabel: 'Save note' });
     if (text !== null) await member(m, { private_notes: text });
   }
   async function sync() {
@@ -278,7 +280,7 @@ export default function MarketplacePage() {
                         {m.status !== 'approved' && m.status !== 'removed' && <button style={gold} onClick={() => member(m, { status: 'approved' })}>Approve</button>}
                         {m.status === 'approved' && !m.is_preferred && <button style={btn} onClick={() => member(m, { is_preferred: true, preference_rank: (members.members.filter((x: any) => x.is_preferred).length || 0) + 1 })}>Make preferred</button>}
                         {m.is_preferred && <button style={btn} onClick={() => member(m, { is_preferred: false })}>Not preferred</button>}
-                        {m.is_preferred && <button style={btn} onClick={() => { const r = prompt('Preference order (1 is first):', String(m.preference_rank || 1)); if (r) member(m, { preference_rank: Number(r) }); }}>Order</button>}
+                        {m.is_preferred && <button style={btn} onClick={async () => { const r = await dlg.prompt({ title: 'Preference order', message: 'The supplier with order 1 is offered work first.', inputLabel: 'Order', defaultValue: String(m.preference_rank || 1), type: 'number', multiline: false, required: true, confirmLabel: 'Save order' }); if (r) member(m, { preference_rank: Number(r) }); }}>Order</button>}
                         <button style={btn} onClick={() => notes(m)}>Note</button>
                         {m.status === 'approved' && <button style={{ ...btn, color: '#F87171' }} onClick={() => suspend(m)}>Suspend</button>}
                       </div>

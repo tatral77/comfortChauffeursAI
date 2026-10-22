@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { getBookingReviews, submitReview, editReview, withdrawReview } from '@/lib/reviewsApi';
+import { useDialogs } from '@/components/DialogProvider';
 
 const CATS: Array<[string, string]> = [['punctuality_rating', 'Punctuality'], ['professionalism_rating', 'Professionalism'], ['vehicle_condition_rating', 'Vehicle condition'], ['comfort_rating', 'Comfort']];
 
@@ -20,6 +21,7 @@ function Stars({ value, onChange, label }: { value: number; onChange: (n: number
 
 /** Customer rating for each completed vehicle/journey of a booking. */
 export default function ReviewPanel({ reference }: { reference: string }) {
+  const dlg = useDialogs();
   const [data, setData] = useState<any | null>(null);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export default function ReviewPanel({ reference }: { reference: string }) {
   }
 
   async function remove(j: any) {
-    if (!confirm('Withdraw your rating? Your comment will be erased and the rating will no longer count.')) return;
+    if (!(await dlg.confirm({ title: 'Withdraw your rating', message: 'Your comment will be erased and the rating will no longer count.', confirmLabel: 'Withdraw rating', danger: true }))) return;
     try { await withdrawReview(j.jobId); setMsg('Your rating was withdrawn.'); await load(); } catch (err: any) { setMsg(err.message); }
   }
 

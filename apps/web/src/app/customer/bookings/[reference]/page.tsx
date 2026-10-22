@@ -28,8 +28,10 @@ import {
   submitChangeRequest,
   submitCancellationRequest
 } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function BookingDetailPage() {
+  const dlg = useDialogs();
   const params = useParams();
   const reference = params?.reference as string;
 
@@ -107,7 +109,7 @@ export default function BookingDetailPage() {
       setMessages((prev) => [...prev, created]);
       setNewMessage('');
     } catch (err: any) {
-      alert(err.message || 'Failed to send message.');
+      dlg.notify(err.message || 'Failed to send message.', 'error');
     } finally {
       setSendingMsg(false);
     }
@@ -124,7 +126,7 @@ export default function BookingDetailPage() {
       await loadData();
       setTimeout(() => setShowChangeModal(false), 2000);
     } catch (err: any) {
-      alert(err.message || 'Failed to submit change request.');
+      dlg.notify(err.message || 'Failed to submit change request.', 'error');
     } finally {
       setChangeSubmitting(false);
     }
@@ -141,7 +143,7 @@ export default function BookingDetailPage() {
       await loadData();
       setTimeout(() => setShowCancelModal(false), 2000);
     } catch (err: any) {
-      alert(err.message || 'Failed to submit cancellation request.');
+      dlg.notify(err.message || 'Failed to submit cancellation request.', 'error');
     } finally {
       setCancelSubmitting(false);
     }

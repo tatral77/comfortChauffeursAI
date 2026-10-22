@@ -13,10 +13,14 @@ import '@fontsource/mulish/latin-600.css';
 import '@fontsource/mulish/latin-700.css';
 import './globals.css';
 import { Header } from '../components/Header';
+import { AccountBar } from '../components/AccountBar';
+import { DialogProvider } from '../components/DialogProvider';
+import './public-light.css';
 import { Footer } from '../components/Footer';
 import { AuthKeepAlive } from '../components/AuthKeepAlive';
 import { WhatsAppButton } from '../components/WhatsAppButton';
 import { MobileCtaBar } from '../components/MobileCtaBar';
+import { CookieConsent } from '../components/CookieConsent';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 export const metadata: Metadata = {
@@ -94,14 +98,18 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
-        <AuthKeepAlive />
-        <Header />
-        <main id="main-content" style={{ flexGrow: 1 }}>
-          {children}
-        </main>
-        <Footer />
-        <WhatsAppButton />
-        <MobileCtaBar />
+        <DialogProvider>
+          <AuthKeepAlive />
+          <Header />
+          <AccountBar />
+          <main id="main-content" style={{ flexGrow: 1 }}>
+            {children}
+          </main>
+          <Footer />
+          <WhatsAppButton />
+          <MobileCtaBar />
+          <CookieConsent />
+        </DialogProvider>
       </body>
     </html>
   );

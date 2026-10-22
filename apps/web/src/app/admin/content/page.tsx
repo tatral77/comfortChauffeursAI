@@ -4,8 +4,10 @@ import React, { useEffect, useState } from 'react';
 import { FileCode, Edit, Save, CheckCircle2 } from 'lucide-react';
 import { getAdminCmsPages, updateAdminCmsPage } from '@/lib/api';
 import { CmsPageDto } from '@comfort-chauffeurs/contracts';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function AdminContentPage() {
+  const dlg = useDialogs();
   const [pages, setPages] = useState<CmsPageDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPage, setSelectedPage] = useState<CmsPageDto | null>(null);
@@ -56,7 +58,7 @@ export default function AdminContentPage() {
       await fetchPages();
       setSelectedPage(updated);
     } catch (err: any) {
-      alert(err.message || 'Failed to update CMS page.');
+      dlg.notify(err.message || 'Failed to update CMS page.', 'error');
     } finally {
       setSaving(false);
     }

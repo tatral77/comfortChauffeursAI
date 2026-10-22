@@ -117,7 +117,8 @@ export const QuickQuote: React.FC = () => {
             </button>
           </div>
           <p className="quote-note">
-            This starts a booking request. Your booking is subject to availability and confirmation by Comfort Chauffeurs.
+            This starts a booking request. Your booking is subject to availability and confirmation by Comfort Chauffeurs.{' '}
+            Need several vehicles or an event? <a href="/book/comprehensive" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>Plan an event booking</a>.
           </p>
         </form>
       </div>

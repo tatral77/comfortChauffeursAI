@@ -32,7 +32,7 @@ export default function BusinessTravelPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -67,10 +67,13 @@ export default function BusinessTravelPage() {
                   <span><strong>Airport to Boardroom:</strong> Immediate pickup from London City, Heathrow, or private aviation terminals directly to meetings.</span>
                 </li>
               </ul>
-              <div style={{ display: 'flex', gap: '16px' }}>
+              <div className="cta-row cta-stack">
                 <Link href="/book" className="btn btn-primary">
                   <Calendar size={16} />
                   <span>Book Business Travel</span>
+                </Link>
+                <Link href="/book/comprehensive" className="btn btn-outline-gold">
+                  <span>Plan a Multi-Vehicle Corporate Booking</span>
                 </Link>
                 <Link href="/contact-us" className="btn btn-outline">
                   <span>Corporate Enquiries</span>

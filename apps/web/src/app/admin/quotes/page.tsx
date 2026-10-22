@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail } from 'lucide-react';
 import { getAdminQuotes, createDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function AdminQuotesPage() {
+  const dlg = useDialogs();
   const searchParams = useSearchParams();
   const preselectedBookingId = searchParams?.get('bookingId');
 
@@ -72,7 +74,7 @@ export default function AdminQuotesPage() {
   const handleCreateDraft = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingId) {
-      alert('Please select a booking.');
+      dlg.notify('Please select a booking.', 'error');
       return;
     }
     setSubmitting(true);
@@ -96,40 +98,40 @@ export default function AdminQuotesPage() {
 
       setShowDrawer(false);
       await loadData();
-      alert('Draft quote created successfully.');
+      dlg.notify('Draft quote created.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to create quote.');
+      dlg.notify(err.message || 'Failed to create quote.', 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleIssue = async (quoteId: string) => {
-    if (!confirm('Issue this quotation to the client? An email notification will be queued.')) {
+    if (!(await dlg.confirm({ title: 'Issue this quotation', message: 'The client is told by email and can accept it online.', confirmLabel: 'Issue to client' }))) {
       return;
     }
     setIssuingId(quoteId);
     try {
       await issueQuote(quoteId);
       await loadData();
-      alert('Quotation successfully issued and email dispatched to customer.');
+      dlg.notify('Quotation issued and emailed to the customer.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to issue quote.');
+      dlg.notify(err.message || 'Failed to issue quote.', 'error');
     } finally {
       setIssuingId(null);
     }
   };
 
   const handleSendEmail = async (quoteId: string) => {
-    if (!confirm('Dispatch luxury quotation email to the client?')) {
+    if (!(await dlg.confirm({ title: 'Send the quotation email', message: 'Email this quotation to the client now?', confirmLabel: 'Send email' }))) {
       return;
     }
     setSendingEmailId(quoteId);
     try {
       const res = await sendQuoteEmail(quoteId);
-      alert(res.message || 'Quotation email successfully dispatched to customer.');
+      dlg.notify(res.message || 'Quotation email sent to the customer.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to send quotation email.');
+      dlg.notify(err.message || 'Failed to send quotation email.', 'error');
     } finally {
       setSendingEmailId(null);
     }

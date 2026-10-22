@@ -139,9 +139,9 @@ export default function WorkWithUsPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0A0D12', color: '#F3F4F6', fontFamily: 'Mulish, sans-serif', paddingBottom: '80px' }}>
+    <div className="public-light" style={{ minHeight: '100vh', background: '#F4F1E9', color: '#1B2430', fontFamily: 'Mulish, sans-serif', paddingBottom: '80px' }}>
       {/* Hero Header */}
-      <div style={{ background: 'linear-gradient(180deg, #161C24 0%, #0A0D12 100%)', borderBottom: '1px solid #28313E', padding: '60px 24px', textAlign: 'center' }}>
+      <div className="keep-dark" style={{ background: 'linear-gradient(180deg, #161C24 0%, #0A0D12 100%)', borderBottom: '1px solid #28313E', padding: '60px 24px', textAlign: 'center' }}>
         <h1 style={{ fontFamily: 'Taviraj, serif', fontSize: '2.5rem', color: '#D7B65D', marginBottom: '12px', fontWeight: 600 }}>
           Work With Comfort Chauffeurs
         </h1>

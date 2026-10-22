@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { listRideReviews, getRideReviewHistory, moderateRideReview } from '@/lib/reviewsApi';
+import { useDialogs } from '@/components/DialogProvider';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -9,6 +10,7 @@ const inp: React.CSSProperties = { padding: '6px', background: '#1F2937', border
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 export default function RideReviewsPage() {
+  const dlg = useDialogs();
   const [filters, setFilters] = useState({ status: '', max_rating: '' });
   const [data, setData] = useState<any | null>(null);
   const [history, setHistory] = useState<Record<string, any>>({});
@@ -20,7 +22,7 @@ export default function RideReviewsPage() {
   useEffect(() => { load(); }, [load]);
 
   async function act(id: string, action: 'hide' | 'restore' | 'dismiss') {
-    const reason = prompt(`Reason to ${action} this review (kept in the moderation history). You cannot change the customer's words or stars.`);
+    const reason = await dlg.prompt({ title: `${action.charAt(0).toUpperCase()}${action.slice(1)} this review`, message: 'The reason is kept in the moderation history. You cannot change the customer\'s words or stars.', inputLabel: 'Reason', required: true, confirmLabel: action.charAt(0).toUpperCase() + action.slice(1), danger: action === 'hide' });
     if (!reason) return;
     try { await moderateRideReview(id, action, reason); setMsg('Done.'); await load(); setHistory({ ...history, [id]: await getRideReviewHistory(id) }); } catch (e: any) { setMsg(e.message); }
   }

@@ -12,7 +12,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   }, [error]);
 
   return (
-    <section className="section section-dark" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center' }}>
+    <section className="section tone-white public-light" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center' }}>
       <div className="container" style={{ textAlign: 'center', maxWidth: '680px' }} role="alert">
         <span className="badge-gold" style={{ marginBottom: '16px' }}>Something went wrong</span>
         <h1 style={{ marginBottom: '16px' }}>We hit a bump in the road</h1>

@@ -16,6 +16,7 @@ import {
   uploadImage
 } from '@/lib/fleetAdmin';
 import { Area, Check, Grid, Notice, Section, Select, Text, buttonGhost, buttonGold, lines, penceToPounds, poundsToPence } from './fleetForm';
+import { useDialogs } from '@/components/DialogProvider';
 
 interface PendingImage {
   key: string;
@@ -143,6 +144,7 @@ interface Props {
 
 /** Everything shown on the website for a vehicle (cards and detail page), plus its photo gallery. */
 export default function ListingEditor({ listingId, onSaved }: Props) {
+  const dlg = useDialogs();
   const isNew = listingId === 'new';
   const [id, setId] = useState<string | null>(isNew ? null : listingId);
   const [form, setForm] = useState<FormState>(EMPTY);
@@ -388,8 +390,8 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
                   <button
                     type="button"
                     style={{ ...buttonGhost, padding: '4px 8px', fontSize: '0.75rem', color: '#F87171', borderColor: '#7F1D1D', marginLeft: 'auto' }}
-                    onClick={() => {
-                      if (window.confirm('Remove this photo from the vehicle?')) run(img.id, () => deleteImage(id!, img.id), 'Photo removed.');
+                    onClick={async () => {
+                      if (await dlg.confirm({ title: 'Remove this photo', message: 'Remove this photo from the vehicle?', confirmLabel: 'Remove', danger: true })) run(img.id, () => deleteImage(id!, img.id), 'Photo removed.');
                     }}
                   >
                     Remove

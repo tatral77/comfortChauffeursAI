@@ -6,6 +6,7 @@ import {
   createSettlement, completeSettlement, postAdjustment, postOpeningBalance, holdSupplier, releaseSupplier, reviewHolds
 } from '@/lib/ledgerApi';
 import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -16,6 +17,7 @@ const signed = (p: number) => `${p >= 0 ? '+' : '-'}${gbp(p)}`;
 const when = (v?: string | null) => (v ? new Date(v).toLocaleDateString('en-GB') : '-');
 
 export default function SupplierAccountsPage() {
+  const dlg = useDialogs();
   const isAdmin = useMemo(() => !!getStoredUser()?.roles?.includes('admin'), []);
   const [list, setList] = useState<any[]>([]);
   const [sel, setSel] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export default function SupplierAccountsPage() {
     setMsg('');
     try { await fn(); setMsg(ok); await loadList(); if (sel) await open(sel); } catch (e: any) { setMsg(e.message || 'Failed.'); }
   };
-  const ask = (q: string) => prompt(q) || '';
+  const ask = async (q: string, o: Record<string, unknown> = {}) => (await dlg.prompt({ title: 'Details needed', message: q, inputLabel: 'Your answer', required: true, ...o })) || '';
   const pence = (v: string) => Math.round(Number(v) * 100);
 
   function submitSettlement(e: React.FormEvent) {
@@ -98,8 +100,8 @@ export default function SupplierAccountsPage() {
                 {acct.overdue.isOverdue && <div style={{ color: '#F87171', marginTop: '4px' }}>{gbp(acct.overdue.overduePence)} of customer money held longer than {acct.overdue.overdueDays} days.</div>}
                 <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {acct.hold
-                    ? <button style={btn} onClick={() => { const r = ask('Reason for releasing the hold:'); if (r) run(() => releaseSupplier(acct.supplier.id, r), 'Hold released.'); }}>Release hold ({acct.hold.rule}: {acct.hold.reason})</button>
-                    : <button style={btn} onClick={() => { const r = ask('Reason for putting this account on hold (no new work until released):'); if (r) run(() => holdSupplier(acct.supplier.id, r), 'Account on hold.'); }}>Put on hold</button>}
+                    ? <button style={btn} onClick={async () => { const r = await ask('Reason for releasing the hold:'); if (r) run(() => releaseSupplier(acct.supplier.id, r), 'Hold released.'); }}>Release hold ({acct.hold.rule}: {acct.hold.reason})</button>
+                    : <button style={btn} onClick={async () => { const r = await ask('Reason for putting this account on hold (no new work until released):'); if (r) run(() => holdSupplier(acct.supplier.id, r), 'Account on hold.'); }}>Put on hold</button>}
                 </div>
               </div>
 
@@ -111,9 +113,9 @@ export default function SupplierAccountsPage() {
                     <div>{c.bookingReference} • {gbp(c.amountPence)} • {String(c.method).replace('_', ' ')}{c.method === 'card_terminal' ? ' (supplier-held)' : ''} • {when(c.collectedOn)} • <strong style={{ color: c.status === 'verified' ? '#34D399' : '#FBBF24' }}>{c.status}</strong>{c.receiptReference ? ` • ${c.receiptReference}` : ''}{c.note ? <div style={{ color: '#9CA3AF' }}>{c.note}</div> : null}</div>
                     <div style={{ display: 'flex', gap: '4px' }}>
                       {['declared', 'disputed'].includes(c.status) && <button style={gold} onClick={() => run(() => decideCollection(c.id, 'verify'), 'Verified and added to the account.')}>Verify</button>}
-                      {c.status === 'declared' && <button style={btn} onClick={() => { const r = ask('Why reject?'); if (r) run(() => decideCollection(c.id, 'reject', r), 'Rejected.'); }}>Reject</button>}
-                      {c.status === 'declared' && <button style={btn} onClick={() => { const r = ask('What is disputed?'); if (r) run(() => decideCollection(c.id, 'dispute', r), 'Marked disputed.'); }}>Dispute</button>}
-                      {c.status === 'verified' && <button style={btn} onClick={() => { const r = ask('Why reverse this verified collection?'); if (r) run(() => decideCollection(c.id, 'reverse', r), 'Reversed.'); }}>Reverse</button>}
+                      {c.status === 'declared' && <button style={btn} onClick={async () => { const r = await ask('Why reject?'); if (r) run(() => decideCollection(c.id, 'reject', r), 'Rejected.'); }}>Reject</button>}
+                      {c.status === 'declared' && <button style={btn} onClick={async () => { const r = await ask('What is disputed?'); if (r) run(() => decideCollection(c.id, 'dispute', r), 'Marked disputed.'); }}>Dispute</button>}
+                      {c.status === 'verified' && <button style={btn} onClick={async () => { const r = await ask('Why reverse this verified collection?'); if (r) run(() => decideCollection(c.id, 'reverse', r), 'Reversed.'); }}>Reverse</button>}
                     </div>
                   </div>
                 ))}
@@ -180,7 +182,7 @@ export default function SupplierAccountsPage() {
                         <td style={{ padding: '4px' }}>{when(l.date)}</td>
                         <td style={{ padding: '4px' }}>{l.bookingReference || '-'}</td>
                         <td style={{ padding: '4px' }}>{l.description}{l.reversal ? ' (reversal)' : ''}
-                          <button style={{ ...btn, marginLeft: '6px', padding: '1px 6px' }} onClick={() => { const r = ask('Reverse this entry? Reason:'); if (r) run(async () => { await (await import('@/lib/api')).dispatchRequest('POST', `/admin/finance/journal/${l.entryId}/reverse`, { reason: r }); }, 'Reversed.'); }}>Reverse</button></td>
+                          <button style={{ ...btn, marginLeft: '6px', padding: '1px 6px' }} onClick={async () => { const r = await ask('Reverse this entry? Reason:'); if (r) run(async () => { await (await import('@/lib/api')).dispatchRequest('POST', `/admin/finance/journal/${l.entryId}/reverse`, { reason: r }); }, 'Reversed.'); }}>Reverse</button></td>
                         <td style={{ padding: '4px', color: l.companyOwesSupplierChangePence >= 0 ? '#34D399' : '#FBBF24' }}>{signed(l.companyOwesSupplierChangePence)}</td>
                         <td style={{ padding: '4px' }}>{l.runningPosition} {l.runningNetPence ? gbp(l.runningNetPence) : ''}</td>
                       </tr>

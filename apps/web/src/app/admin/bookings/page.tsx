@@ -117,6 +117,7 @@ export default function AdminBookingsListPage() {
                 <tr key={b.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                   <td style={{ padding: '12px 16px', color: 'var(--color-gold)', fontWeight: 600 }}>
                     {b.publicReference}
+                    {b.bookingType === 'comprehensive' && <div style={{ fontSize: '0.68rem', letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: 2 }}>Event booking</div>}
                   </td>
                   <td style={{ padding: '12px 16px', color: '#FFF' }}>
                     {b.bookerName} <br />
@@ -162,7 +163,7 @@ export default function AdminBookingsListPage() {
                   </td>
                   <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                     <Link
-                      href={`/admin/bookings/${b.id}`}
+                      href={b.bookingType === 'comprehensive' ? `/admin/comprehensive/${b.id}` : `/admin/bookings/${b.id}`}
                       className="btn btn-outline"
                       style={{ padding: '6px 14px', fontSize: '0.78rem' }}
                     >

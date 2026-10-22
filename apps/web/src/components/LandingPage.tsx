@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Calendar, Check, Phone } from 'lucide-react';
+import { Calendar, Check, Phone, Users } from 'lucide-react';
 import { BUSINESS_INFO, Vehicle } from '@comfort-chauffeurs/contracts';
 import { money } from '../lib/siteConfig';
 
@@ -27,13 +27,15 @@ export interface LandingProps {
   faqs: Array<{ q: string; a: string }>;
   related: Array<{ href: string; label: string }>;
   bookQuery?: string;
+  /** Show the event and multi-vehicle booking button (weddings, events, business travel, hourly hire). */
+  multiVehicleCta?: boolean;
 }
 
 const json = (o: unknown) => JSON.stringify(o).replace(/</g, '\\u003c');
 
 /** Shared layout for service and airport landing pages. All content comes from the caller (facts only). */
 export const LandingPage: React.FC<LandingProps> = ({
-  path, eyebrow, h1, intro, image, imageAlt, points, rateTitle, rateColumns, rates, rateNote, sections, faqs, related, bookQuery
+  path, eyebrow, h1, intro, image, imageAlt, points, rateTitle, rateColumns, rates, rateNote, sections, faqs, related, bookQuery, multiVehicleCta
 }) => {
   const base = 'https://comfortchauffeur.com';
   const ld = [
@@ -71,11 +73,17 @@ export const LandingPage: React.FC<LandingProps> = ({
           <span className="badge-gold" style={{ marginBottom: '12px' }}>{eyebrow}</span>
           <h1 style={{ marginBottom: '16px' }}>{h1}</h1>
           <p style={{ maxWidth: '720px', margin: '0 auto 28px', color: 'var(--t-text)', fontSize: '1.1rem', lineHeight: 1.7 }}>{intro}</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', justifyContent: 'center' }}>
+          <div className="cta-row cta-center">
             <Link href={`/book${bookQuery || ''}`} className="btn btn-primary">
               <Calendar size={18} aria-hidden="true" />
               <span>Request a booking</span>
             </Link>
+            {multiVehicleCta && (
+              <Link href="/book/comprehensive" className="btn btn-outline-gold">
+                <Users size={18} aria-hidden="true" />
+                <span>Event or multi-vehicle booking</span>
+              </Link>
+            )}
             <a href={BUSINESS_INFO.phoneTel} className="btn btn-outline">
               <Phone size={18} aria-hidden="true" />
               <span>{BUSINESS_INFO.phone}</span>

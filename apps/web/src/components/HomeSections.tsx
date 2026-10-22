@@ -260,3 +260,54 @@ export const StatsBand: React.FC<{ items: SiteStat[] }> = ({ items }) => {
     </section>
   );
 };
+
+/**
+ * "Premium Chauffeuring Service": the band that follows the CEO message on the live site. Same background, headings, six
+ * icon items and fleet banner as comfortchauffeur.com (icons are the live theme's own icon font, copied to /fonts).
+ */
+const PREMIUM_ITEMS = [
+  { glyph: '', lines: ['High Safety', 'and Purity'] },
+  { glyph: '', lines: ['Reasonable Rates', 'Best Service'] },
+  { glyph: '', lines: ['Professional', 'Chauffeurs'] },
+  { glyph: '', lines: ['Luxury Vehicles', 'Fleet'] },
+  { glyph: '', lines: ['24/7', 'Service'] },
+  { glyph: '', lines: ['In Time', 'Service'] }
+];
+
+export const PremiumService: React.FC = () => (
+  <section className="premium-band tone-dark" aria-labelledby="premium-heading">
+    <div className="premium-overlay" aria-hidden="true" />
+    <div className="container premium-inner">
+      <h2 id="premium-heading" className="premium-title">Premium Chauffeuring Service</h2>
+      <p className="premium-sub">For people who appreciate high quality</p>
+
+      <ul className="premium-icons">
+        {PREMIUM_ITEMS.map((it) => (
+          <li key={it.lines.join(' ')}>
+            <i className="premium-glyph" aria-hidden="true">{it.glyph}</i>
+            <span>
+              {it.lines[0]}
+              <br />
+              {it.lines[1]}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+    </div>
+    <div className="premium-stage">
+      <div className="container" style={{ position: 'relative', textAlign: 'center' }}>
+        <div className="premium-floor-shadow" aria-hidden="true" />
+      <img
+        className="premium-banner"
+        loading="lazy"
+        decoding="async"
+        src="/images/mercedes-benz-banner.png"
+        alt="Mercedes-Benz S-Class"
+        width={2912}
+        height={869}
+      />
+      </div>
+    </div>
+  </section>
+);

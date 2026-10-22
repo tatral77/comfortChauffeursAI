@@ -6,6 +6,7 @@ import {
   listPaymentLinks, createPaymentLink, cancelPaymentLink, recordCash, listCashReceipts, markCashBanked, reconcilePayments, listPaymentExceptions, findBookings
 } from '@/lib/paymentsApi';
 import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -16,6 +17,7 @@ const when = (v?: string | null) => (v ? new Date(v).toLocaleString('en-GB', { d
 const TABS = ['refunds', 'links', 'cash', 'reconcile'] as const;
 
 export default function PaymentsPage() {
+  const dlg = useDialogs();
   const roles = useMemo(() => getStoredUser()?.roles || [], []);
   const canCash = roles.includes('admin') || roles.includes('finance');
   const [tab, setTab] = useState<(typeof TABS)[number]>('refunds');
@@ -55,7 +57,7 @@ export default function PaymentsPage() {
   useEffect(() => { if (tab === 'reconcile' && canCash) listPaymentExceptions().then(setExceptions).catch(() => undefined); }, [tab, canCash]);
 
   const lookup = async (text: string, cb: (b: any[]) => void) => { if (text.trim().length >= 3) { try { cb((await findBookings(text.trim())).slice(0, 8)); } catch (e: any) { setMsg(e.message); } } };
-  const ask = (q: string) => prompt(q) || '';
+  const ask = async (q: string, o: Record<string, unknown> = {}) => (await dlg.prompt({ title: 'Details needed', message: q, inputLabel: 'Your answer', required: true, ...o })) || '';
 
   return (
     <div>
@@ -124,10 +126,10 @@ export default function PaymentsPage() {
                   <div><strong>{r.bookingReference}</strong> • {gbp(r.amountPence)} • {String(r.method || r.origin || '').replace(/_/g, ' ')} • <span style={{ color: r.status === 'processed' ? '#34D399' : r.status === 'failed' || r.status === 'rejected' ? '#F87171' : '#FBBF24' }}>{r.status.replace(/_/g, ' ')}</span></div>
                   <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                     {['pending_approval', 'pending'].includes(r.status) && <button style={gold} onClick={() => run(() => approveRefund(r.id), 'Approved.', loadRefunds)}>Approve</button>}
-                    {['pending_approval', 'pending'].includes(r.status) && <button style={btn} onClick={() => { const x = ask('Why reject?'); if (x) run(() => rejectRefund(r.id, x), 'Rejected.', loadRefunds); }}>Reject</button>}
-                    {r.status === 'awaiting_return' && <button style={gold} onClick={() => { const x = ask('Evidence: bank reference or receipt number'); if (x) run(() => confirmRefundReturn(r.id, x), 'Confirmed.', loadRefunds); }}>Confirm it happened</button>}
+                    {['pending_approval', 'pending'].includes(r.status) && <button style={btn} onClick={async () => { const x = await ask('Why reject?'); if (x) run(() => rejectRefund(r.id, x), 'Rejected.', loadRefunds); }}>Reject</button>}
+                    {r.status === 'awaiting_return' && <button style={gold} onClick={async () => { const x = await ask('Evidence: bank reference or receipt number'); if (x) run(() => confirmRefundReturn(r.id, x), 'Confirmed.', loadRefunds); }}>Confirm it happened</button>}
                     {r.status === 'processed' && !r.creditNoteIssued && <button style={btn} onClick={() => run(() => refundCreditNote(r.id), 'Credit note issued.', loadRefunds)}>Credit note</button>}
-                    {r.supplierLiability === 'undecided' && r.origin === 'supplier_held' || (r.supplierLiability === 'undecided' && r.jobId) ? <button style={btn} onClick={() => { const d = ask('Supplier share: none, partial or full?'); if (!d) return; const why = ask('Reason (kept on record)'); if (!why) return; const pence = d === 'partial' ? Math.round(Number(ask('Supplier share in £')) * 100) : undefined; run(() => refundSupplierShare(r.id, { supplier_liability: d, supplier_liability_pence: pence, liability_reason: why }), 'Decision saved.', loadRefunds); }}>Supplier share</button> : null}
+                    {r.supplierLiability === 'undecided' && r.origin === 'supplier_held' || (r.supplierLiability === 'undecided' && r.jobId) ? <button style={btn} onClick={async () => { const d = await dlg.prompt({ title: 'Supplier share of this refund', message: 'Decide once. A supplier share reduces the supplier\'s earnings, never the customer\'s refund.', inputLabel: 'How much should the supplier bear?', choices: [{ value: 'none', label: 'None', hint: 'The company bears the refund' }, { value: 'partial', label: 'Part of it', hint: 'You will enter the amount' }, { value: 'full', label: 'All of it' }], confirmLabel: 'Continue' }); if (!d) return; const why = await ask('Reason (kept on record)', { title: 'Reason for the decision' }); if (!why) return; const amount = d === 'partial' ? await dlg.prompt({ title: 'Supplier share amount', inputLabel: 'Amount in pounds', type: 'number', multiline: false, required: true, confirmLabel: 'Save decision' }) : null; if (d === 'partial' && !amount) return; const pence = d === 'partial' ? Math.round(Number(amount) * 100) : undefined; run(() => refundSupplierShare(r.id, { supplier_liability: d, supplier_liability_pence: pence, liability_reason: why }), 'Decision saved.', loadRefunds); }}>Supplier share</button> : null}
                   </div>
                 </div>
                 <div style={{ color: '#9CA3AF' }}>{r.reason}{r.failureReason ? ` — ${r.failureReason}` : ''}{r.supplierLiability && r.supplierLiability !== 'undecided' ? ` • supplier share: ${r.supplierLiability}${r.supplierShareApplied ? ' (applied)' : ''}` : ''}</div>
@@ -151,7 +153,7 @@ export default function PaymentsPage() {
             <div key={l.id} style={{ borderTop: '1px solid #28313E', padding: '8px 0', fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
               <div>{l.bookingReference || 'Supplier remittance'} • {gbp(l.amountPence)} • <strong style={{ color: l.status === 'paid' ? '#34D399' : l.status === 'active' ? '#38BDF8' : '#F87171' }}>{l.status}</strong> • until {when(l.expiresAt)}
                 <div style={{ color: '#9CA3AF', wordBreak: 'break-all' }}>{l.status === 'active' ? `${typeof window !== 'undefined' ? window.location.origin : ''}${l.url}` : ''}</div></div>
-              {l.status === 'active' && <button style={btn} onClick={() => { const x = ask('Why cancel this link?'); if (x) run(() => cancelPaymentLink(l.id, x), 'Cancelled.', loadLinks); }}>Cancel</button>}
+              {l.status === 'active' && <button style={btn} onClick={async () => { const x = await ask('Why cancel this link?'); if (x) run(() => cancelPaymentLink(l.id, x), 'Cancelled.', loadLinks); }}>Cancel</button>}
             </div>
           ))}
         </div>
@@ -169,7 +171,7 @@ export default function PaymentsPage() {
           {cash?.receipts.map((c: any) => (
             <div key={c.id} style={{ borderTop: '1px solid #28313E', padding: '6px 0', fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
               <div>{c.bookingReference} • {gbp(c.amountPence)} • {c.receiptNumber} • {c.status}{c.bankReference ? ` (${c.bankReference})` : ''}</div>
-              {c.status === 'recorded' && <button style={btn} onClick={() => { const x = ask('Bank paying-in reference'); if (x) run(() => markCashBanked(c.id, x), 'Marked as banked.', loadCash); }}>Mark banked</button>}
+              {c.status === 'recorded' && <button style={btn} onClick={async () => { const x = await ask('Bank paying-in reference'); if (x) run(() => markCashBanked(c.id, x), 'Marked as banked.', loadCash); }}>Mark banked</button>}
             </div>
           ))}
         </div>

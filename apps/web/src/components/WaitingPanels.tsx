@@ -10,6 +10,7 @@ import {
   adjustWaitingSession,
   recalculateWaiting
 } from '@/lib/waitingApi';
+import { useDialogs } from '@/components/DialogProvider';
 
 const gbp = (p?: number | null) => `£${((p || 0) / 100).toFixed(2)}`;
 const hm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '-');
@@ -20,6 +21,7 @@ const inp: React.CSSProperties = { padding: '6px', background: '#1F2937', border
 
 /** Staff view of waiting for one booking: every vehicle's rule and sessions, with approval and correction. */
 export function AdminWaitingPanel({ bookingId, canRecalculate }: { bookingId: string; canRecalculate: boolean }) {
+  const dlg = useDialogs();
   const [data, setData] = useState<any | null>(null);
   const [msg, setMsg] = useState('');
   const [edit, setEdit] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export function AdminWaitingPanel({ bookingId, canRecalculate }: { bookingId: st
                   billing_increment_minutes: Number(form.inc), rounding: form.rounding, requires_approval: form.approval,
                   ...(form.max === '' ? { remove_maximum: true } : { max_customer_charge_pence: Math.round(Number(form.max) * 100) })
                 }), 'Rule saved. Earlier waits keep their figures until you recalculate.').then(() => setEdit(null))}>Save rule</button>
-                {canRecalculate && <button style={{ ...btn, marginLeft: '6px' }} onClick={() => { const r = prompt('Recalculate every wait on this vehicle with the current rule. Why?'); if (r) run(() => recalculateWaiting(j.jobId, r), 'Recalculated.'); }}>Recalculate all</button>}
+                {canRecalculate && <button style={{ ...btn, marginLeft: '6px' }} onClick={async () => { const r = await dlg.prompt({ title: 'Recalculate every wait', message: 'Every wait on this vehicle is recalculated with the current rule.', inputLabel: 'Why?', required: true, confirmLabel: 'Recalculate' }); if (r) run(() => recalculateWaiting(j.jobId, r), 'Recalculated.'); }}>Recalculate all</button>}
               </div>
             </div>
           )}
@@ -98,8 +100,8 @@ export function AdminWaitingPanel({ bookingId, canRecalculate }: { bookingId: st
                     <td style={{ padding: '4px' }}>{s.status}{s.disputeReason ? <div style={{ color: '#9CA3AF' }}>{s.disputeReason}</div> : ''}{s.adjustmentReason ? <div style={{ color: '#9CA3AF' }}>{s.adjustmentReason}</div> : ''}</td>
                     <td style={{ padding: '4px', whiteSpace: 'nowrap' }}>
                       {['ended', 'disputed'].includes(s.status) && <button style={btn} onClick={() => run(() => approveWaitingSession(s.id), 'Approved.')}>Approve</button>}{' '}
-                      {s.status !== 'active' && <button style={btn} onClick={() => { const r = prompt('Why is this disputed?'); if (r) run(() => disputeWaitingSession(s.id, r), 'Marked disputed.'); }}>Dispute</button>}{' '}
-                      {s.status !== 'active' && <button style={btn} onClick={() => { const r = prompt('Waive this wait (no charge, no compensation). Reason for the record:'); if (r) run(() => adjustWaitingSession(s.id, { reason: r, waive: true }), 'Waived.'); }}>Waive</button>}
+                      {s.status !== 'active' && <button style={btn} onClick={async () => { const r = await dlg.prompt({ title: 'Dispute this wait', inputLabel: 'Why is it disputed?', required: true, confirmLabel: 'Mark disputed' }); if (r) run(() => disputeWaitingSession(s.id, r), 'Marked disputed.'); }}>Dispute</button>}{' '}
+                      {s.status !== 'active' && <button style={btn} onClick={async () => { const r = await dlg.prompt({ title: 'Waive this wait', message: 'No charge to the customer and no compensation to the chauffeur.', inputLabel: 'Reason for the record', required: true, confirmLabel: 'Waive', danger: true }); if (r) run(() => adjustWaitingSession(s.id, { reason: r, waive: true }), 'Waived.'); }}>Waive</button>}
                     </td>
                   </tr>
                 ))}

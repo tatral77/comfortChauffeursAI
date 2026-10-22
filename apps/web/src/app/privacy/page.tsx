@@ -75,9 +75,24 @@ export default function PrivacyPage() {
               by strict Row Level Security (RLS) policies. Only authorized operations personnel have
               access to customer booking records.
             </p>
+            <p>
+              Beyond your booking details we also hold, where relevant: journey location points while a chauffeur is on
+              your trip (kept for a limited period and then deleted), messages between you, your chauffeur and our
+              dispatch team about a booking, and compliance documents uploaded by chauffeurs and partner companies.
+              You can ask us for a copy of your data or for it to be deleted using the contact details below.
+            </p>
 
             <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
-              4. Contact the Data Controller
+              4. Cookies and Analytics
+            </h2>
+            <p id="cookies">
+              Essential cookies keep you signed in and your booking working; they cannot be switched off. Anonymous
+              analytics cookies are used only if you press Accept on the cookie banner. You can change your choice at
+              any time with &ldquo;Cookie settings&rdquo; in the footer.
+            </p>
+
+            <h2 style={{ fontSize: '1.4rem', color: 'var(--t-heading)', marginTop: '32px', marginBottom: '12px' }}>
+              5. Contact the Data Controller
             </h2>
             <p>
               If you have any questions or wish to exercise your rights under UK GDPR (access, rectification,

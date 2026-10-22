@@ -32,7 +32,7 @@ export default function WeddingsPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -67,13 +67,16 @@ export default function WeddingsPage() {
                   <span><strong>Multi-Vehicle Booking Enquiries:</strong> Send us your timetable and pickup locations for a bespoke quote.</span>
                 </li>
               </ul>
-              <div style={{ display: 'flex', gap: '16px' }}>
+              <div className="cta-row cta-stack">
                 <Link href="/book" className="btn btn-primary">
                   <Calendar size={16} />
                   <span>Book Single Vehicle</span>
                 </Link>
+                <Link href="/book/comprehensive" className="btn btn-outline-gold">
+                  <span>Plan a Multi-Car Wedding</span>
+                </Link>
                 <Link href="/contact-us" className="btn btn-outline">
-                  <span>Enquire for Multi-Car Wedding</span>
+                  <span>Contact Us</span>
                 </Link>
               </div>
             </div>

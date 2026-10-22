@@ -16,6 +16,7 @@ export default async function HourlyHirePage() {
 
   return (
     <LandingPage
+      multiVehicleCta
       path="/services/hourly-hire"
       eyebrow="Hourly & daily hire"
       h1="Hourly & Daily Chauffeur Hire"

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Phone, Mail, MapPin, Clock, Shield, MessageCircle } from 'lucide-react';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { CookieSettingsLink } from './CookieConsent';
 import { LEGAL_DETAILS, SOCIAL_LINKS, whatsappUrl } from '../lib/siteConfig';
 
 export const Footer: React.FC = () => {
@@ -93,6 +94,9 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link href="/book">Book a Journey</Link>
+              </li>
+              <li>
+                <Link href="/book/comprehensive">Event &amp; Multi-Vehicle Booking</Link>
               </li>
               <li>
                 <Link href="/work-with-us">Work With Us</Link>
@@ -188,6 +192,7 @@ export const Footer: React.FC = () => {
             <Link href="/privacy" style={{ color: '#94A3B8' }}>
               Privacy Notice
             </Link>
+            <CookieSettingsLink />
           </div>
         </div>
       </div>

@@ -1065,6 +1065,28 @@ export async function submitPartialCancellation(bookingId: string, data: { cance
   return body;
 }
 
+
+export async function listComprehensiveBookings(params: { status?: string; search?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
+  const res = await fetch(`${API_BASE}/api/v1/admin/comprehensive-bookings${qs.toString() ? `?${qs}` : ''}`, { headers: { ...authHeader() } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to load event bookings.');
+  return body as any[];
+}
+
+export async function decideComprehensiveVariation(bookingId: string, variationId: string, decision: 'approved' | 'rejected', notes: string) {
+  const res = await fetch(`${API_BASE}/api/v1/admin/comprehensive-bookings/${bookingId}/variations/${variationId}/decide`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ decision, notes })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to record the decision.');
+  return body;
+}
+
 // ==========================================
 // PHASE 6: FINANCE, PAYMENTS & SETTLEMENTS
 // ==========================================

@@ -6,8 +6,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { FileText, CheckCircle2, XCircle, ArrowLeft, Clock, Shield, AlertCircle } from 'lucide-react';
 import { getQuote, acceptQuote, declineQuote } from '@/lib/api';
 import { QuoteVersionDto } from '@comfort-chauffeurs/contracts';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function CustomerQuotePage() {
+  const dlg = useDialogs();
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
@@ -37,16 +39,16 @@ export default function CustomerQuotePage() {
   }, [id]);
 
   const handleAccept = async () => {
-    if (!confirm('Do you confirm acceptance of this quote and its commercial offline payment terms?')) {
+    if (!(await dlg.confirm({ title: 'Accept this quotation', message: 'Do you accept this quote and its payment terms? Your reservation is confirmed once you do.', confirmLabel: 'Accept quotation' }))) {
       return;
     }
     setActionLoading(true);
     try {
       await acceptQuote(id);
       await loadQuote();
-      alert('Quotation accepted successfully. Your reservation is now confirmed.');
+      dlg.notify('Quotation accepted. Your reservation is now confirmed.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to accept quote.');
+      dlg.notify(err.message || 'Failed to accept quote.', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -59,9 +61,9 @@ export default function CustomerQuotePage() {
       await declineQuote(id, declineReason);
       setShowDeclineModal(false);
       await loadQuote();
-      alert('Quotation has been declined.');
+      dlg.notify('Quotation declined.', 'info');
     } catch (err: any) {
-      alert(err.message || 'Failed to decline quote.');
+      dlg.notify(err.message || 'Failed to decline quote.', 'error');
     } finally {
       setActionLoading(false);
     }

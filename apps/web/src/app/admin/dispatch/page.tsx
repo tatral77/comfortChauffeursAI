@@ -16,6 +16,7 @@ import {
   resolveAllDispatchTasks
 } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 
 type GroupKey = 'unassigned' | 'offered_externally' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
 const GROUPS: Array<{ key: GroupKey; label: string }> = [
@@ -37,6 +38,7 @@ const when = (v: string) => `${new Date(v).toLocaleDateString('en-GB')} ${new Da
 const money = (p: number) => `£${(p / 100).toFixed(2)}`;
 
 export default function AdminDispatchPage() {
+  const dlg = useDialogs();
   const isAdmin = useMemo(() => !!getStoredUser()?.roles?.includes('admin'), []);
   const [overview, setOverview] = useState<any>(null);
   const [board, setBoard] = useState<any>(null);
@@ -170,7 +172,7 @@ export default function AdminDispatchPage() {
   }
 
   async function handleRelease(job: any) {
-    const why = prompt(`Why is the assignment for ${job.booking_reference} being released?`, 'Released by dispatch');
+    const why = await dlg.prompt({ title: 'Release this assignment', message: `Why is the assignment for ${job.booking_reference} being released?`, inputLabel: 'Reason', defaultValue: 'Released by dispatch', required: true, confirmLabel: 'Release', danger: true });
     if (!why) return;
     setSubmitting(true);
     try {
@@ -189,7 +191,7 @@ export default function AdminDispatchPage() {
       if (c.availability_status === 'unavailable') {
         await setChauffeurAvailability(c.id, { availability_status: 'available' });
       } else {
-        const note = prompt(`Mark ${c.callsign} unavailable. Reason (optional):`, '');
+        const note = await dlg.prompt({ title: `Make ${c.callsign} unavailable`, message: 'They will not be offered new work until you allow it again.', inputLabel: 'Reason (optional)', confirmLabel: 'Make unavailable' });
         if (note === null) return;
         await setChauffeurAvailability(c.id, { availability_status: 'unavailable', availability_note: note });
       }
@@ -204,7 +206,7 @@ export default function AdminDispatchPage() {
     catch (err: any) { setMessage({ type: 'error', text: err.message || 'Failed to resolve task.' }); }
   }
   async function handleResolveAll() {
-    if (!confirm('Mark all active operational escalation tasks as resolved?')) return;
+    if (!(await dlg.confirm({ title: 'Resolve all tasks', message: 'Mark all active operational escalation tasks as resolved?', confirmLabel: 'Resolve all' }))) return;
     try { await resolveAllDispatchTasks(); await load(filters); }
     catch (err: any) { setMessage({ type: 'error', text: err.message || 'Failed to resolve tasks.' }); }
   }
@@ -363,20 +365,34 @@ export default function AdminDispatchPage() {
       <div style={{ marginTop: '28px', background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '20px' }}>
         <h2 style={{ fontSize: '1.1rem', color: '#F3F4F6', margin: '0 0 4px 0' }}>Chauffeur availability</h2>
         <p style={{ color: '#9CA3AF', fontSize: '0.8rem', margin: '0 0 12px 0' }}>
-          Being signed in does not make a chauffeur available. Availability also considers leave, blocks, existing jobs and travel buffers.
+          The status line shows what each chauffeur is doing from their assigned jobs. The button only marks whether they take new work. Availability for a job also considers leave, blocks, existing jobs and travel buffers.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
           {overview?.chauffeurs?.map((c: any) => (
             <div key={c.id} style={{ background: '#1A2127', border: '1px solid #28313E', borderRadius: '8px', padding: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
               <div>
                 <div style={{ color: '#F3F4F6', fontWeight: 700 }}>{c.callsign} <span style={{ color: '#9CA3AF', fontWeight: 400 }}>{c.full_name}</span></div>
-                <div style={{ fontSize: '0.75rem', color: c.availability_status === 'unavailable' ? '#FBBF24' : '#34D399' }}>
-                  {c.availability_status === 'unavailable' ? `Unavailable${c.availability_note ? `: ${c.availability_note}` : ''}` : 'Available for work'}
-                </div>
+                {(() => {
+                  // What the chauffeur is doing now comes from their jobs; the button below only sets whether they take new work.
+                  const fmt = (d: string) => new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                  let text = 'Free: no jobs assigned';
+                  let color = '#34D399';
+                  if (c.active_jobs > 0) { text = `On a job now${c.current_ref ? ` (${c.current_ref})` : ''}`; color = '#60A5FA'; }
+                  else if (c.upcoming_jobs > 0) {
+                    text = `Assigned: ${c.upcoming_jobs} job${c.upcoming_jobs > 1 ? 's' : ''}, next ${c.next_job_ref || ''} ${c.next_job_at ? fmt(c.next_job_at) : ''}${c.awaiting_ack > 0 ? ` (${c.awaiting_ack} awaiting confirmation)` : ''}`;
+                    color = '#FBBF24';
+                  }
+                  return (
+                    <>
+                      <div style={{ fontSize: '0.75rem', color, fontWeight: 600 }}>{text}</div>
+                      {c.availability_status === 'unavailable' && <div style={{ fontSize: '0.72rem', color: '#F87171' }}>Marked unavailable for new work{c.availability_note ? `: ${c.availability_note}` : ''}</div>}
+                    </>
+                  );
+                })()}
                 {Array.isArray(c.service_areas) && c.service_areas.length > 0 && <div style={{ fontSize: '0.7rem', color: '#9CA3AF' }}>Areas: {c.service_areas.join(', ')}</div>}
               </div>
               <button onClick={() => toggleAvailability(c)} style={{ padding: '5px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                {c.availability_status === 'unavailable' ? 'Mark available' : 'Mark unavailable'}
+                {c.availability_status === 'unavailable' ? 'Allow new work' : 'Make unavailable'}
               </button>
             </div>
           ))}

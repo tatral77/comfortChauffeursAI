@@ -32,7 +32,7 @@ export default function AirportTransfersPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -65,10 +65,15 @@ export default function AirportTransfersPage() {
                   <span><strong>60 Minutes Complimentary Waiting Time:</strong> Take your time through immigration and baggage reclaim without rushing.</span>
                 </li>
               </ul>
-              <Link href="/book" className="btn btn-primary">
-                <Calendar size={16} />
-                <span>Book an Airport Transfer</span>
-              </Link>
+              <div className="cta-row cta-stack">
+                <Link href="/book" className="btn btn-primary">
+                  <Calendar size={16} />
+                  <span>Book an Airport Transfer</span>
+                </Link>
+                <Link href="/contact-us" className="btn btn-outline">
+                  <span>Contact Us</span>
+                </Link>
+              </div>
             </div>
 
             <div>
@@ -148,9 +153,12 @@ export default function AirportTransfersPage() {
             </p>
           </div>
 
-          <div style={{ textAlign: 'center' }}>
+          <div className="cta-row cta-center">
             <Link href="/book" className="btn btn-primary">
-              Book Your Airport Journey Now
+              <span>Book Your Airport Journey Now</span>
+            </Link>
+            <Link href="/contact-us" className="btn btn-outline">
+              <span>Contact Us</span>
             </Link>
           </div>
         </div>

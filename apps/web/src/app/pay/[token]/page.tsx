@@ -41,6 +41,7 @@ export default function PayPage() {
   }
 
   return (
+    <div className="public-light" style={{ minHeight: '70vh' }}>
     <main style={{ maxWidth: 520, margin: '0 auto', padding: '48px 16px', fontFamily: 'Mulish, sans-serif' }}>
       <h1 style={{ fontFamily: 'Taviraj, serif', fontSize: '1.8rem', marginBottom: 4 }}>Secure payment</h1>
       <p style={{ opacity: 0.75, marginTop: 0 }}>Comfort Chauffeurs</p>
@@ -66,5 +67,6 @@ export default function PayPage() {
         </section>
       )}
     </main>
+    </div>
   );
 }

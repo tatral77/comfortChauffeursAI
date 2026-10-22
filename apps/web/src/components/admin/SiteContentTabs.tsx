@@ -16,6 +16,7 @@ import {
   uploadMemberPhoto
 } from '@/lib/siteContentAdmin';
 import { Area, Check, Grid, Notice, Section, Text, buttonGhost, buttonGold } from './fleetForm';
+import { useDialogs } from '@/components/DialogProvider';
 
 type Msg = { type: 'success' | 'error'; text: string } | null;
 
@@ -36,6 +37,7 @@ const formBox: React.CSSProperties = { background: '#1A2127', border: '1px solid
 const blankMember = { name: '', roleTitle: '', bio: '', isPublished: false, sortOrder: '100' };
 
 export function TeamTab() {
+  const dlg = useDialogs();
   const [items, setItems] = useState<AdminTeamMember[]>([]);
   const [msg, setMsg] = useState<Msg>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -157,7 +159,7 @@ export function TeamTab() {
               {m.isPublished ? 'Hide' : 'Publish'}
             </button>
             <button type="button" style={small} onClick={() => open(m)}>Edit</button>
-            <button type="button" style={{ ...small, color: '#F87171', borderColor: '#7F1D1D' }} onClick={async () => { if (!window.confirm(`Delete ${m.name}?`)) return; try { await deleteMember(m.id); await load(); } catch (err: any) { setMsg({ type: 'error', text: err.message }); } }}>Delete</button>
+            <button type="button" style={{ ...small, color: '#F87171', borderColor: '#7F1D1D' }} onClick={async () => { if (!(await dlg.confirm({ title: 'Delete team member', message: `Delete ${m.name}?`, confirmLabel: 'Delete', danger: true }))) return; try { await deleteMember(m.id); await load(); } catch (err: any) { setMsg({ type: 'error', text: err.message }); } }}>Delete</button>
           </div>
         ))}
       </div>
@@ -170,6 +172,7 @@ export function TeamTab() {
 const blankValue = { title: '', body: '', isPublished: false, sortOrder: '100' };
 
 export function ValuesTab() {
+  const dlg = useDialogs();
   const [items, setItems] = useState<AdminSiteValue[]>([]);
   const [msg, setMsg] = useState<Msg>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -245,7 +248,7 @@ export function ValuesTab() {
               {v.isPublished ? 'Hide' : 'Publish'}
             </button>
             <button type="button" style={small} onClick={() => open(v)}>Edit</button>
-            <button type="button" style={{ ...small, color: '#F87171', borderColor: '#7F1D1D' }} onClick={async () => { if (!window.confirm(`Delete "${v.title}"?`)) return; try { await deleteValue(v.id); await load(); } catch (err: any) { setMsg({ type: 'error', text: err.message }); } }}>Delete</button>
+            <button type="button" style={{ ...small, color: '#F87171', borderColor: '#7F1D1D' }} onClick={async () => { if (!(await dlg.confirm({ title: 'Delete this value', message: `Delete "${v.title}"?`, confirmLabel: 'Delete', danger: true }))) return; try { await deleteValue(v.id); await load(); } catch (err: any) { setMsg({ type: 'error', text: err.message }); } }}>Delete</button>
           </div>
         ))}
       </div>

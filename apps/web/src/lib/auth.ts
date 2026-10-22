@@ -28,6 +28,8 @@ function storeUser(user: UserProfile | null) {
   } catch {
     /* storage unavailable (private mode): the cookie session still works */
   }
+  // Lets the header (and anything else) react to sign-in and sign-out in this tab.
+  window.dispatchEvent(new Event('cc-auth-change'));
 }
 
 /** Removes any token a pre-cookie version of the site left in this browser. */

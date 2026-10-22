@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl, DOCUMENT_ACCEPT } from '../../../lib/api';
+import { useDialogs } from '@/components/DialogProvider';
 
 export default function PartnerCompanyDocuments() {
+  const dlg = useDialogs();
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -60,7 +62,7 @@ export default function PartnerCompanyDocuments() {
       const res = await getDocumentDownloadUrl(docId);
       window.open(res.downloadUrl, '_blank');
     } catch (err: any) {
-      alert(err.message || 'Cannot access document');
+      dlg.notify(err.message || 'Cannot access document', 'error');
     }
   }
 

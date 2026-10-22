@@ -15,6 +15,7 @@ import {
   updateStat,
   updateTestimonial
 } from '@/lib/siteContentAdmin';
+import { useDialogs } from '@/components/DialogProvider';
 
 type Msg = { type: 'success' | 'error'; text: string } | null;
 
@@ -31,6 +32,7 @@ const badge = (on: boolean): React.CSSProperties => ({
 });
 
 export default function SiteContentPage() {
+  const dlg = useDialogs();
   const [tab, setTab] = useState<'reviews' | 'figures' | 'team' | 'values'>('reviews');
   const [reviews, setReviews] = useState<AdminTestimonial[]>([]);
   const [stats, setStats] = useState<AdminSiteStat[]>([]);
@@ -108,7 +110,7 @@ export default function SiteContentPage() {
   }
 
   async function removeReview(r: AdminTestimonial) {
-    if (!window.confirm(`Delete the review from ${r.authorName}?`)) return;
+    if (!(await dlg.confirm({ title: 'Delete this review', message: `Delete the review from ${r.authorName}? It is removed from the website.`, confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteTestimonial(r.id);
       setMsg({ type: 'success', text: 'Review deleted.' });
@@ -143,7 +145,7 @@ export default function SiteContentPage() {
   }
 
   async function removeStat(s: AdminSiteStat) {
-    if (!window.confirm(`Delete the figure "${s.label}"?`)) return;
+    if (!(await dlg.confirm({ title: 'Delete this figure', message: `Delete the figure "${s.label}"?`, confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteStat(s.id);
       setMsg({ type: 'success', text: 'Figure deleted.' });
