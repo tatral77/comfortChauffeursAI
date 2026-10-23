@@ -1539,9 +1539,20 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .app-badge-text small { font-size: 0.62rem; letter-spacing: 0.04em; color: #d1d5db; }
 .app-badge-text b { font-size: 1.05rem; font-weight: 600; color: #ffffff; }
 
-/* Scroll reveal: sections and cards fade up as they come into view (see ScrollReveal) */
-html.reveal-ready .rv { opacity: 0; transform: translateY(26px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: opacity, transform; }
-html.reveal-ready .rv.is-in { opacity: 1; transform: none; will-change: auto; }
-@media (prefers-reduced-motion: reduce) {
-  html.reveal-ready .rv { opacity: 1; transform: none; transition: none; }
+/* Scroll reveal: sections and cards fade up as they come into view. Pure CSS (scroll-driven animation), so it never touches the
+   markup React hydrates; browsers without support simply show everything. Items already on screen when the page opens stay as they are. */
+@keyframes rv-up { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    main > section:not(:first-of-type),
+    main .luxury-card,
+    main .included-grid > li,
+    main .steps-grid > li,
+    main .faq-item,
+    body > footer {
+      animation: rv-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
 }

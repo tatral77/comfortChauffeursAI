@@ -22,7 +22,6 @@ import { AuthKeepAlive } from '../components/AuthKeepAlive';
 import { WhatsAppButton } from '../components/WhatsAppButton';
 import { MobileCtaBar } from '../components/MobileCtaBar';
 import { CookieConsent } from '../components/CookieConsent';
-import { ScrollReveal } from '../components/ScrollReveal';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 export const metadata: Metadata = {
@@ -112,7 +111,6 @@ export default function RootLayout({
           <WhatsAppButton />
           <MobileCtaBar />
           <CookieConsent />
-          <ScrollReveal />
         </DialogProvider>
       </body>
     </html>
