@@ -47,6 +47,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const draftReady = useRef(false);
+  const prefillRef = useRef<any>(undefined);
 
   // Form State
   const [formData, setFormData] = useState<CreateBookingRequestDto>({
@@ -105,12 +106,18 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       flightDate: tomorrow.toISOString().split('T')[0]
     }));
 
-    // Hand-off from the home page quick-quote card (read once, then removed; never in the URL).
+    // Hand-off from the home page quick-quote card (read once, then removed; never in the URL). The value is kept in a ref so
+    // React's development double-run of this effect still sees it after the first run has removed it from storage.
+    let prefilled = false;
     try {
-      const raw = sessionStorage.getItem('cc_quote_prefill');
-      if (raw) {
+      if (prefillRef.current === undefined) {
+        const raw = sessionStorage.getItem('cc_quote_prefill');
         sessionStorage.removeItem('cc_quote_prefill');
-        const q = JSON.parse(raw);
+        prefillRef.current = raw ? JSON.parse(raw) : null;
+      }
+      const q = prefillRef.current;
+      if (q) {
+        prefilled = true;
         const allowed = ['point-to-point', 'airport-pickup', 'airport-dropoff', 'hourly-hire'];
         const when = typeof q.pickupDateTime === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q.pickupDateTime) ? q.pickupDateTime : null;
         const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
@@ -137,7 +144,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     // Unfinished booking from this browser tab (refresh or accidental back). Past dates are dropped so the defaults stay.
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
-      if (raw && !sessionStorage.getItem('cc_quote_prefill')) {
+      // Details just entered on the home page always win over an older unfinished booking.
+      if (raw && !prefilled) {
         const d = JSON.parse(raw);
         if (d && typeof d.formData === 'object') {
           const saved = d.formData as Partial<CreateBookingRequestDto>;
@@ -159,6 +167,19 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     }
     draftReady.current = true;
   }, []);
+
+  // Point-to-point and hourly bookings have no drop-off time to enter: it is worked out from the pickup (a 2 hour estimate, or the hire duration).
+  const derivesEnd = formData.serviceType === SERVICE_TYPES.POINT_TO_POINT || formData.serviceType === SERVICE_TYPES.HOURLY_HIRE;
+  useEffect(() => {
+    if (!derivesEnd || !formData.pickupDateTime) return;
+    const start = new Date(formData.pickupDateTime);
+    if (Number.isNaN(start.getTime())) return;
+    const hours = formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? Math.max(Number(formData.hourlyHours) || 6, 1) : 2;
+    const end = new Date(start.getTime() + hours * 3600000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const iso = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`;
+    setFormData((prev) => (prev.requestedDropoffDateTime === iso ? prev : { ...prev, requestedDropoffDateTime: iso }));
+  }, [derivesEnd, formData.serviceType, formData.pickupDateTime, formData.hourlyHours]);
 
   // Keep the draft up to date while the visitor fills the form; it never leaves this tab.
   useEffect(() => {
@@ -185,7 +206,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       if (!formData.pickupAddress.trim()) errs.push('Pickup address is required.');
       if (!formData.dropoffAddress.trim()) errs.push('Drop-off address is required.');
       if (!formData.pickupDateTime) errs.push('Pickup date and time is required.');
-      if (!formData.requestedDropoffDateTime) errs.push('Requested drop-off date and time is required.');
+      if (!derivesEnd && !formData.requestedDropoffDateTime) errs.push('Requested drop-off date and time is required.');
 
       const pickup = new Date(formData.pickupDateTime);
       const dropoff = new Date(formData.requestedDropoffDateTime);
@@ -193,7 +214,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       if (pickup < new Date(Date.now() - 5 * 60 * 1000)) {
         errs.push('Pickup date and time cannot be in the past.');
       }
-      if (dropoff <= pickup) {
+      if (!derivesEnd && dropoff <= pickup) {
         errs.push('Requested drop-off time must be strictly after pickup time.');
       }
 
@@ -691,7 +712,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             </div>
 
             {/* Dates */}
-            <div className="grid-2">
+            <div className={derivesEnd ? undefined : 'grid-2'}>
               <FormField id="pickupDateTime" label="Pickup Date & Time (Europe/London)" required>
                 <input
                   id="pickupDateTime"
@@ -702,6 +723,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 />
               </FormField>
 
+              {!derivesEnd && (
               <FormField
                 id="requestedDropoffDateTime"
                 label="Requested Drop-off Date & Time"
@@ -716,6 +738,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   onChange={(e) => handleChange('requestedDropoffDateTime', e.target.value)}
                 />
               </FormField>
+              )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '28px' }}>
@@ -1047,8 +1070,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
                 <span style={{ color: '#94A3B8' }}>Drop-off</span>
                 <span style={{ color: '#FFFFFF', textAlign: 'right' }}>
-                  {formData.dropoffAddress} (requested:{' '}
-                  {new Date(formData.requestedDropoffDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })})
+                  {formData.dropoffAddress}
+                  {!derivesEnd && (
+                    <>
+                      {' '}(requested:{' '}
+                      {new Date(formData.requestedDropoffDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })})
+                    </>
+                  )}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
