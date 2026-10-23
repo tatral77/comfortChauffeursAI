@@ -307,8 +307,7 @@ export default function AdminQuotesPage() {
                         </button>
                       )}
                       <Link
-                        href={`/customer/quotes/${q.id}`}
-                        target="_blank"
+                        href={`/admin/quotes/${q.id}`}
                         className="icon-btn"
                         title="Preview the quotation as the client sees it"
                         aria-label="Preview quotation"
