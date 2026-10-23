@@ -16,8 +16,7 @@ import {
   ArrowRight,
   ArrowLeft,
   ShieldCheck,
-  Info,
-  Check
+  Info
 } from 'lucide-react';
 import {
   Vehicle,
@@ -766,28 +765,25 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 const isSelected = formData.vehicleSlug === v.slug;
                 return (
                   <label key={v.slug} className={`veh-card${isSelected ? ' is-selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="vehicleSelection"
-                      className="veh-radio"
-                      checked={isSelected}
-                      onChange={() => handleChange('vehicleSlug', v.slug)}
-                    />
-                    <span className="veh-check" aria-hidden="true"><Check size={14} /></span>
-                    <span className="veh-photo">
-                      <Image src={v.publicImagePath} alt="" width={480} height={270} sizes="(max-width: 700px) 100vw, 320px" />
+                    <span className="veh-main">
+                      <input
+                        type="radio"
+                        name="vehicleSelection"
+                        className="veh-radio"
+                        checked={isSelected}
+                        onChange={() => handleChange('vehicleSlug', v.slug)}
+                      />
+                      <span className="veh-photo">
+                        <Image src={v.publicImagePath} alt="" width={140} height={80} sizes="140px" />
+                      </span>
+                      <span className="veh-body">
+                        <span className="veh-name">{v.displayName}</span>
+                        <span className="veh-specs">{v.publishedSeatLabel} | {v.publishedBagLabel}</span>
+                      </span>
                     </span>
-                    <span className="veh-body">
-                      {v.category && <span className="veh-cat">{v.category}</span>}
-                      <span className="veh-name">{v.displayName}</span>
-                      <span className="veh-specs">
-                        <span><Users size={14} aria-hidden="true" />{v.publishedSeatLabel}</span>
-                        <span><Briefcase size={14} aria-hidden="true" />{v.publishedBagLabel}</span>
-                      </span>
-                      <span className="veh-price">
-                        <b>£{(v.publishedHourlyRatePence / 100).toFixed(0)}</b> / hour
-                        <small>Min {v.publishedMinHours}h hourly hire</small>
-                      </span>
+                    <span className="veh-price">
+                      <b>£{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr</b>
+                      <small>Min {v.publishedMinHours}h</small>
                     </span>
                   </label>
                 );
