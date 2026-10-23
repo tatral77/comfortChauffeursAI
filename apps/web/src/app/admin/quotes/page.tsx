@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail } from 'lucide-react';
+import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail, Eye } from 'lucide-react';
 import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 
@@ -122,7 +122,7 @@ export default function AdminQuotesPage() {
   };
 
   const handleDeleteDraft = async (quoteId: string) => {
-    if (!(await dlg.confirm({ title: 'Remove this draft', message: 'The draft quotation is deleted. The client has not seen it.', confirmLabel: 'Remove draft', danger: true }))) return;
+    if (!(await dlg.confirm({ title: 'Delete this draft', message: 'The draft quotation is deleted. The client has not seen it.', confirmLabel: 'Delete draft', danger: true }))) return;
     setDeletingId(quoteId);
     try {
       await deleteDraftQuote(quoteId);
@@ -279,11 +279,11 @@ export default function AdminQuotesPage() {
                           onClick={() => handleDeleteDraft(q.id)}
                           disabled={deletingId === q.id}
                           className="btn btn-outline"
-                          style={{ padding: '4px 10px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          title="Remove this draft"
+                          style={{ padding: '6px 9px', display: 'inline-flex', alignItems: 'center', borderColor: '#EF4444', color: '#EF4444' }}
+                          title="Delete this draft"
+                          aria-label="Delete this draft"
                         >
-                          <Trash2 size={12} />
-                          <span>{deletingId === q.id ? 'Removing...' : 'Remove draft'}</span>
+                          <Trash2 size={15} aria-hidden="true" />
                         </button>
                       )}
                       {(q.status === 'issued' || q.status === 'accepted') && (
@@ -311,9 +311,11 @@ export default function AdminQuotesPage() {
                         href={`/customer/quotes/${q.id}`}
                         target="_blank"
                         className="btn btn-outline"
-                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                        style={{ padding: '6px 9px', display: 'inline-flex', alignItems: 'center' }}
+                        title="Preview the quotation as the client sees it"
+                        aria-label="Preview quotation"
                       >
-                        Preview &rarr;
+                        <Eye size={15} aria-hidden="true" />
                       </Link>
                     </div>
                   </td>
