@@ -1510,3 +1510,26 @@ textarea:focus-visible {
 .icon-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 .icon-btn-danger { color: #c0392b; border-color: #efc1bb; background: #fff7f6; }
 .icon-btn-danger:hover { background: #fdeceb; border-color: #c0392b; color: #a62a1d; }
+
+/* Vehicle selection cards (booking step 2) */
+.veh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-bottom: 32px; }
+.veh-card { position: relative; display: flex; flex-direction: column; cursor: pointer; overflow: hidden; border-radius: 12px; border: 1.5px solid #d9d2c1; background: #ffffff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }
+.veh-card:hover { border-color: #b08d2f; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14); transform: translateY(-2px); }
+.veh-card.is-selected { border-color: #b08d2f; box-shadow: 0 0 0 3px rgba(176, 141, 47, 0.28), 0 8px 22px rgba(15, 23, 42, 0.14); }
+.veh-radio { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.veh-card:has(.veh-radio:focus-visible) { outline: 2px solid #b08d2f; outline-offset: 3px; }
+.veh-check { position: absolute; top: 10px; right: 10px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ffffff; border: 1.5px solid #cfc7b4; color: transparent; transition: all 0.18s ease; }
+.veh-card.is-selected .veh-check { background: #b08d2f; border-color: #b08d2f; color: #ffffff; }
+.veh-photo { display: block; aspect-ratio: 16 / 9; background: #14181c; overflow: hidden; }
+.veh-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.35s ease; }
+.veh-card:hover .veh-photo img { transform: scale(1.04); }
+.veh-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; }
+.veh-cat { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #8a6d1d; }
+.veh-name { font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600; color: #1f2933; line-height: 1.25; }
+.veh-specs { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.84rem; color: #4b5563; }
+.veh-specs span { display: inline-flex; align-items: center; gap: 6px; }
+.veh-specs svg { color: #8a6d1d; flex-shrink: 0; }
+.veh-price { margin-top: 4px; padding-top: 10px; border-top: 1px solid #ece6d6; font-size: 0.9rem; color: #4b5563; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.veh-price b { font-family: var(--font-serif); font-size: 1.45rem; color: #8a6d1d; }
+.veh-price small { flex-basis: 100%; font-size: 0.76rem; color: #6b7280; }
+@media (max-width: 520px) { .veh-grid { grid-template-columns: 1fr; } }
