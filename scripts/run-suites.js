@@ -8,6 +8,7 @@
  *   ... WEB_URL=http://localhost:3000 node scripts/run-suites.js --web          # cookie-auth/gateway suite (needs the web app too)
  *
  * Every suite writes to the database, so DATABASE_URL must be a NON-production database.
+ * The API must run with CAPTCHA_REQUIRED=false (the suites post the contact form without solving the image CAPTCHA).
  */
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -18,7 +19,7 @@ const SUITES = {
   main: [
     'sprint0_security', 'acceptance', 'phase2_acceptance', 'phase3_acceptance', 'phase4_acceptance',
     'phase5_acceptance', 'phase6_acceptance', 'mobile_phase_m1_acceptance', 'mobile_phase_m2_acceptance',
-    'mobile_phase_m3_acceptance', 'document_uploads', 'idempotency_concurrency', 'defect_dedupe', 'email_flows', 'fleet_admin', 'site_content', 'push_notifications', 'dispatch_foundation', 'money_rules', 'dispatch_assignment', 'dispatch_marketplace', 'dispatch_quotations', 'dispatch_ride', 'dispatch_reviews', 'dispatch_ledger', 'dispatch_payments', 'dispatch_mobile', 'dispatch_acceptance', 'dispatch_security', 'comprehensive_events', 'partner_links', 'quote_drafts'
+    'mobile_phase_m3_acceptance', 'document_uploads', 'idempotency_concurrency', 'defect_dedupe', 'email_flows', 'fleet_admin', 'site_content', 'push_notifications', 'dispatch_foundation', 'money_rules', 'dispatch_assignment', 'dispatch_marketplace', 'dispatch_quotations', 'dispatch_ride', 'dispatch_reviews', 'dispatch_ledger', 'dispatch_payments', 'dispatch_mobile', 'dispatch_acceptance', 'dispatch_security', 'comprehensive_events', 'partner_links', 'quote_drafts', 'captcha'
   ],
   throttled: ['sprint1_security'],
   web: ['web_cookie_auth']

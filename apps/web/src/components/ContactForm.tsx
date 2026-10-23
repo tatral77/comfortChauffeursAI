@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Send, CheckCircle } from 'lucide-react';
+import { Send, CheckCircle, RefreshCw } from 'lucide-react';
 import { CreateContactEnquiryDto, ContactEnquiryResponseDto } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
-import { submitContactEnquiry } from '../lib/api';
+import { submitContactEnquiry, getContactCaptcha } from '../lib/api';
 
 const SERVICE_OPTIONS = ['Airport transfer', 'Business travel', 'Wedding chauffeur', 'Event chauffeur', 'Hourly hire', 'Long-term chauffeur', 'Corporate account', 'Chauffeured tour', 'Roadshow or multi-stop day', 'Not sure yet'];
 
@@ -24,8 +24,25 @@ export const ContactForm: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ContactEnquiryResponseDto | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const [captcha, setCaptcha] = useState<{ token: string; svg: string } | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+
+  const loadCaptcha = async () => {
+    setCaptchaLoading(true);
+    setCaptchaAnswer('');
+    try {
+      setCaptcha(await getContactCaptcha());
+    } catch (e: any) {
+      setCaptcha(null);
+      setErrors([e?.message || 'Could not load the security check.']);
+    } finally {
+      setCaptchaLoading(false);
+    }
+  };
 
   useEffect(() => {
+    loadCaptcha();
     setIdempotencyKey(`cc-enq-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
     // Links such as /contact-us?topic=Corporate%20account start the subject for the visitor.
     try {
@@ -66,6 +83,9 @@ export const ContactForm: React.FC = () => {
       errs.push('You must acknowledge the privacy notice before sending your message.');
     }
 
+    if (!captcha) errs.push('The security check did not load. Press the refresh button beside it.');
+    else if (captchaAnswer.trim().length < 4) errs.push('Type the characters shown in the security check.');
+
     if (errs.length > 0) {
       setErrors(errs);
       return;
@@ -75,10 +95,12 @@ export const ContactForm: React.FC = () => {
     setErrors([]);
 
     try {
-      const res = await submitContactEnquiry(formData, idempotencyKey);
+      const res = await submitContactEnquiry({ ...formData, captchaToken: captcha?.token, captchaAnswer: captchaAnswer.trim() }, idempotencyKey);
       setResult(res);
     } catch (err: any) {
       setErrors([err.message || 'Unable to submit your message. Please try again.']);
+      // Each security check works once, so show a new one whatever went wrong.
+      loadCaptcha();
     } finally {
       setSubmitting(false);
     }
@@ -261,6 +283,40 @@ export const ContactForm: React.FC = () => {
           maxLength={10000}
         />
       </FormField>
+
+      <div className="captcha-box" style={{ marginBottom: '24px' }}>
+        <label htmlFor="contactCaptcha" style={{ display: 'block', fontSize: '0.88rem', marginBottom: '8px', fontWeight: 600 }}>
+          Security check <span aria-hidden="true">*</span>
+        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="captcha-img" style={{ width: '190px', height: '64px', border: '1px solid var(--color-gold-border)', background: '#f6f1e4', flexShrink: 0 }}>
+            {captcha ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`data:image/svg+xml;utf8,${encodeURIComponent(captcha.svg)}`} alt="Security characters. Use the refresh button for a new set." width={190} height={64} style={{ display: 'block' }} />
+            ) : (
+              <span style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', color: '#6b7280' }}>{captchaLoading ? 'Loading...' : 'Not loaded'}</span>
+            )}
+          </div>
+          <button type="button" onClick={loadCaptcha} disabled={captchaLoading} className="icon-btn" aria-label="Show a different set of characters" title="Show different characters">
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
+          <input
+            id="contactCaptcha"
+            type="text"
+            className="form-input"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={10}
+            placeholder="Type the characters"
+            value={captchaAnswer}
+            onChange={(e) => setCaptchaAnswer(e.target.value)}
+            style={{ flex: '1 1 170px', minWidth: '150px', letterSpacing: '0.12em' }}
+            aria-describedby="captcha-hint"
+          />
+        </div>
+        <div id="captcha-hint" style={{ fontSize: '0.78rem', color: 'var(--t-muted)', marginTop: '6px' }}>Letters are not case sensitive.</div>
+      </div>
 
       <div style={{ marginBottom: '24px' }}>
         <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>

@@ -47,6 +47,8 @@ test('contact form sends a multiline Unicode message and shows a received receip
   await page.locator('#contactEmail').fill(`e2e.contact.${Date.now()}@example.test`);
   await page.locator('#contactSubject').fill('E2E enquiry');
   await page.locator('textarea').first().fill('Line one ✓\nLine two: <b>not bold</b> & "quotes"');
+  // The test API runs with CAPTCHA_REQUIRED=false, so any characters pass; the form still asks for them.
+  await page.locator('#contactCaptcha').fill('ABCDE');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Send Message' }).click();
   await expect(page.getByText(/Reference: /)).toBeVisible({ timeout: 30_000 });

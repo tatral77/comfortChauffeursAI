@@ -127,6 +127,13 @@ export async function submitBookingRequest(
   return body;
 }
 
+/** A fresh CAPTCHA image (SVG text) and its signed token for the public contact form. */
+export async function getContactCaptcha(): Promise<{ token: string; svg: string }> {
+  const res = await fetch(`${API_BASE}/api/v1/contact-enquiries/captcha`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Could not load the security check. Please refresh the page.');
+  return res.json();
+}
+
 export async function submitContactEnquiry(
   data: CreateContactEnquiryDto,
   idempotencyKey?: string
