@@ -564,7 +564,6 @@ export class DispatchService {
 
       await client.query('COMMIT');
       this.notifyAssigned(chauffeur.id, job, 'New job assigned', ackDue);
-      this.notifications.notifyCustomerChauffeurAssigned(job.id).catch(() => undefined);
       return assignRes.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
@@ -655,7 +654,6 @@ export class DispatchService {
 
       await client.query('COMMIT');
       this.notifyAssigned(chauffeur.id, job, 'Job reassigned to you', ackDue);
-      this.notifications.notifyCustomerChauffeurAssigned(job.id, { changed: !!previousChauffeurId && previousChauffeurId !== chauffeur.id }).catch(() => undefined);
       if (previousChauffeurId && previousChauffeurId !== chauffeur.id) {
         this.notifications
           .notifyChauffeur(previousChauffeurId, {

@@ -357,6 +357,16 @@ export async function createDraftQuote(data: CreateDraftQuoteDto): Promise<Quote
   return body;
 }
 
+export async function deleteDraftQuote(quoteId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`${API_BASE}/quotes/${quoteId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...authHeader() }
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to remove the draft.');
+  return body;
+}
+
 export async function issueQuote(quoteId: string): Promise<QuoteVersionDto> {
   const res = await fetch(`${API_BASE}/quotes/${quoteId}/issue`, {
     method: 'POST',

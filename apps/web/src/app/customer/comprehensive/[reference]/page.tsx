@@ -156,7 +156,7 @@ export default function CustomerEventBookingPage() {
                   <td style={td}>{j.pickupAddress}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{fmtWhen(j.pickupAt)}</div></td>
                   <td style={td}>{j.dropoffAddress}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{fmtWhen(j.dropoffAt)}</div></td>
                   <td style={td}>{j.passengers}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{j.largeSuitcases} large, {j.cabinBags} cabin</div></td>
-                  <td style={td}>{j.isCancelled ? <Pill text="cancelled" /> : j.assignedStatus === 'assigned' || j.dispatchState === 'assigned' ? <Pill text="chauffeur assigned" tone="good" /> : <Pill text="being arranged" tone="warn" />}</td>
+                  <td style={td}>{j.isCancelled ? <Pill text="cancelled" /> : j.assignedStatus === 'acknowledged' ? <Pill text="chauffeur confirmed" tone="good" /> : <Pill text="being arranged" tone="warn" />}</td>
                 </tr>
               ))}
             </tbody>

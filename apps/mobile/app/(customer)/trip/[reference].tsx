@@ -498,7 +498,7 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
         </View>
-        {!!booking?.job?.id && booking?.job?.assignedChauffeurId !== null && <ChatLink jobId={booking.job.id} label="CHAT WITH YOUR CHAUFFEUR" />}
+        {!!booking?.job?.id && booking?.job?.chauffeurConfirmed && <ChatLink jobId={booking.job.id} label="CHAT WITH YOUR CHAUFFEUR" />}
         {!!reference && <RideReviewCard reference={reference} />}
       </ScrollView>
       </KeyboardAvoidingView>

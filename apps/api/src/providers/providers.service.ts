@@ -752,9 +752,6 @@ export class ProvidersService {
         vehicleId: dto.vehicleId,
         commitmentStatus: 'resources_allocated'
       };
-    }).then((result) => {
-      this.notifications.notifyCustomerChauffeurAssigned(jobId).catch(() => undefined);
-      return result;
     });
   }
 
@@ -809,9 +806,6 @@ export class ProvidersService {
         await client.query(`INSERT INTO resource_reservations (resource_type, resource_id, job_id, start_time, end_time, status) VALUES ($1, $2, $3, $4, $5, 'committed') ON CONFLICT DO NOTHING`, [type, rid, jobId, start, end]);
       }
       return updated.rows[0];
-    }).then((result) => {
-      this.notifications.notifyCustomerChauffeurAssigned(jobId, { changed: true }).catch(() => undefined);
-      return result;
     });
   }
 

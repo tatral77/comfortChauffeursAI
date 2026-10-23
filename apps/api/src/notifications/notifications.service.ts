@@ -139,22 +139,28 @@ export class NotificationsService {
       const vehicle = [j.colour, j.make, j.model].filter(Boolean).join(' ') + (j.registration_plate ? ` (${j.registration_plate})` : '');
       const when = j.pickup_at ? new Date(j.pickup_at).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'full', timeStyle: 'short' }) : 'the agreed time';
       const first = String(j.chauffeur_name || '').trim().split(/\s+/)[0] || 'Your chauffeur';
-      const title = opts.changed ? 'Your chauffeur has changed' : 'Your chauffeur is assigned';
+      // The customer is told once per chauffeur/vehicle pair; a different pair after an earlier notice is a change of chauffeur.
+      const pair = createHash('md5').update(`${j.chauffeur_id}:${j.vehicle_id || ''}`).digest('hex').slice(0, 12);
+      const pairKey = `${jobId}-${pair}`;
+      const prior = (await this.db.query(`SELECT data->>'pairKey' AS k FROM user_notifications WHERE user_id = $1 AND category = 'booking_update' AND data->>'chauffeurNotice' = $2`, [j.customer_user_id, jobId])).rows;
+      if (prior.some((r: any) => r.k === pairKey)) return;
+      const changed = opts.changed ?? prior.length > 0;
+      opts = { ...opts, changed };
+      const title = opts.changed ? 'Your chauffeur has changed' : 'Your chauffeur is confirmed';
       const body = `${j.public_reference}: ${j.chauffeur_name} will drive you in ${vehicle || 'your vehicle'}.`.slice(0, 220);
 
       if (j.customer_user_id) {
-        await this.createNotification({ userId: j.customer_user_id, title, body, category: 'booking_update', reference: j.public_reference, route: `/(customer)/trip/${j.public_reference}`, data: { chauffeurName: j.chauffeur_name, vehicle } });
+        await this.createNotification({ userId: j.customer_user_id, title, body, category: 'booking_update', reference: j.public_reference, route: `/(customer)/trip/${j.public_reference}`, data: { chauffeurName: j.chauffeur_name, vehicle, chauffeurNotice: jobId, pairKey } });
       }
       if (j.booker_email) {
         // event_key is limited to 100 characters, so the chauffeur/vehicle pair is folded into a short hash.
-        const pair = createHash('md5').update(`${j.chauffeur_id}:${j.vehicle_id || ''}`).digest('hex').slice(0, 12);
         const key = `chauffeur-assigned-${jobId}-${pair}`;
         const exists = (await this.db.query(`SELECT 1 FROM email_outbox WHERE event_key = $1`, [key])).rows.length;
         if (!exists) {
           const subject = `${opts.changed ? 'Your chauffeur has changed' : 'Your chauffeur is confirmed'}: ${j.public_reference} - Comfort Chauffeurs`;
           const text = `Dear ${j.booker_name},
 
-${opts.changed ? 'We have changed the chauffeur for your journey.' : 'A chauffeur has been assigned to your journey.'}
+${opts.changed ? 'We have changed the chauffeur for your journey.' : 'Your chauffeur has confirmed your journey.'}
 
 ` +
             `Booking: ${j.public_reference}

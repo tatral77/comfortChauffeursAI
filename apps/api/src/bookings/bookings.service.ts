@@ -340,7 +340,8 @@ export class BookingsService {
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
               j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
-              v.public_image_path
+              v.public_image_path,
+              EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
        LEFT JOIN LATERAL (
          SELECT * FROM booking_jobs x WHERE x.booking_id = b.id
@@ -382,7 +383,9 @@ export class BookingsService {
         airportDetails: r.airport_details,
         vehicleName: r.vehicle_name,
         vehicleCategory: r.vehicle_category,
-        vehicleImagePath: r.public_image_path
+        vehicleImagePath: r.public_image_path,
+        // True only once the chauffeur has accepted the job; until then the customer is not told who is driving.
+        chauffeurConfirmed: !!r.chauffeur_confirmed
       }
     }));
   }
@@ -397,7 +400,8 @@ export class BookingsService {
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
               j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
-              v.public_image_path
+              v.public_image_path,
+              EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
@@ -465,7 +469,8 @@ export class BookingsService {
         airportDetails: b.airport_details,
         vehicleName: b.vehicle_name,
         vehicleCategory: b.vehicle_category,
-        vehicleImagePath: b.public_image_path
+        vehicleImagePath: b.public_image_path,
+        chauffeurConfirmed: !!b.chauffeur_confirmed
       },
       quotes: quotesRes.rows,
       changeRequests: changesRes.rows,

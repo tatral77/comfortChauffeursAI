@@ -230,6 +230,8 @@ export class ChauffeursService {
         [jobId]
       );
       await this.db.query(`UPDATE booking_jobs SET acknowledgement_due_at = NULL WHERE id = $1;`, [jobId]);
+      // The customer hears who is driving only now that the chauffeur has accepted the job.
+      this.notifications.notifyCustomerChauffeurAssigned(jobId).catch(() => undefined);
     }
 
     // If completed, release reservations and update parent booking if applicable

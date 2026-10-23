@@ -116,9 +116,10 @@ export class MessagesService {
             userId: booking.customer_user_id,
             title: `Comfort Chauffeurs: New Message`,
             body: `${user.fullName || 'Operations Desk'}: ${dto.message.trim()}`,
-            category: 'message',
+            category: 'chat',
             reference: booking.public_reference,
-            data: { bookingId, publicReference: booking.public_reference }
+            route: `/chat/booking_${bookingId}`,
+            data: { chat: true, bookingId, threadId: `booking_${bookingId}`, publicReference: booking.public_reference }
           });
         }
       } else {
@@ -131,9 +132,10 @@ export class MessagesService {
             userId: staff.user_id,
             title: `Client Message: ${booking.public_reference}`,
             body: `${user.fullName || 'Client'}: ${dto.message.trim()}`,
-            category: 'message',
+            category: 'chat',
             reference: booking.public_reference,
-            data: { bookingId, publicReference: booking.public_reference }
+            route: `/chat/booking_${bookingId}`,
+            data: { chat: true, bookingId, threadId: `booking_${bookingId}`, publicReference: booking.public_reference }
           });
         }
       }

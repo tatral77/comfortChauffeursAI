@@ -339,6 +339,19 @@ export class QuotesService {
     };
   }
 
+  async deleteDraftQuote(quoteId: string, staffUser: UserProfile): Promise<{ success: boolean }> {
+    const q = (await this.db.query(`SELECT id, booking_id, version_number, status FROM quote_versions WHERE id = $1`, [quoteId])).rows[0];
+    if (!q) throw new NotFoundException(`Quote with ID '${quoteId}' was not found.`);
+    if (q.status !== 'draft') throw new BadRequestException(`Only drafts can be removed. This quotation is '${q.status}'.`);
+    await this.db.query(`DELETE FROM quote_versions WHERE id = $1 AND status = 'draft'`, [quoteId]);
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+       VALUES ($1, 'staff', 'quote_version', $2, 'quote.draft_deleted', $3)`,
+      [staffUser.id, quoteId, JSON.stringify({ bookingId: q.booking_id, versionNumber: q.version_number })]
+    );
+    return { success: true };
+  }
+
   async issueQuote(quoteId: string, staffUser: UserProfile): Promise<QuoteVersionDto> {
     const qRes = await this.db.query(`SELECT * FROM quote_versions WHERE id = $1`, [quoteId]);
     if (qRes.rows.length === 0) {

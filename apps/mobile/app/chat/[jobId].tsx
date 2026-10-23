@@ -38,23 +38,27 @@ export default function ChatThreadScreen() {
   const scroller = useRef<ScrollView>(null);
   const lastCount = useRef(0);
 
+  // "booking_<id>" is the office conversation about a booking; anything else is a journey chat with the chauffeur.
+  const isOffice = typeof jobId === 'string' && jobId.startsWith('booking_');
+  const base = isOffice ? `/conversations/bookings/${jobId.slice('booking_'.length)}` : `/conversations/jobs/${jobId}`;
+
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/' as any));
 
   const load = useCallback(async () => {
     if (!jobId) return;
     try {
-      const r = await api.request<Conversation>(`/conversations/jobs/${jobId}`);
+      const r = await api.request<Conversation>(base);
       setC(r);
       setFatal('');
       if (r.messages.length !== lastCount.current) {
         lastCount.current = r.messages.length;
-        api.request(`/conversations/jobs/${jobId}/read`, { method: 'POST' }).then(() => refresh()).catch(() => undefined);
+        api.request(`${base}/read`, { method: 'POST' }).then(() => refresh()).catch(() => undefined);
         setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 120);
       }
     } catch (e: any) {
-      setFatal(/assigned/i.test(String(e?.message)) ? 'Chat opens once a chauffeur has been assigned to this journey.' : 'This chat is not available.');
+      setFatal(/confirmed/i.test(String(e?.message)) ? 'Chat opens once your chauffeur has confirmed the journey.' : /assigned/i.test(String(e?.message)) ? 'Chat opens once a chauffeur has been assigned to this journey.' : 'This chat is not available.');
     }
-  }, [jobId, refresh]);
+  }, [jobId, base, refresh]);
 
   useEffect(() => {
     load();
@@ -68,7 +72,7 @@ export default function ChatThreadScreen() {
     setBusy(true);
     setError('');
     try {
-      await api.request(`/conversations/jobs/${jobId}`, { method: 'POST', body: JSON.stringify({ message: body }) });
+      await api.request(base, { method: 'POST', body: JSON.stringify({ message: body }) });
       setText('');
       await load();
     } catch (e: any) {
@@ -81,11 +85,11 @@ export default function ChatThreadScreen() {
   const heading = !c
     ? 'Chat'
     : c.yourRole === 'customer'
-      ? c.participants.chauffeur || 'Your chauffeur'
+      ? (isOffice ? 'Comfort Chauffeurs' : c.participants.chauffeur || 'Your chauffeur')
       : c.yourRole === 'chauffeur'
         ? c.participants.customer || 'Customer'
         : c.bookingReference || 'Journey chat';
-  const sub = !c ? '' : c.yourRole === 'customer' ? 'You, your chauffeur and dispatch' : c.yourRole === 'chauffeur' ? 'You, the customer and dispatch' : `${c.participants.customer || 'Customer'}, ${c.participants.chauffeur || 'chauffeur'} and dispatch`;
+  const sub = !c ? '' : c.yourRole === 'customer' ? (isOffice ? 'You and the Comfort Chauffeurs team' : 'You, your chauffeur and dispatch') : c.yourRole === 'chauffeur' ? 'You, the customer and dispatch' : `${c.participants.customer || 'Customer'}, ${c.participants.chauffeur || 'chauffeur'} and dispatch`;
 
   return (
     <SafeAreaView style={styles.safe}>

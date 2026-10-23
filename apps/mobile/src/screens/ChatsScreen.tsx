@@ -13,7 +13,7 @@ interface Row {
   yourRole: 'customer' | 'chauffeur' | 'staff';
   title: string;
   subtitle: string;
-  pickupAt: string;
+  pickupAt: string | null;
   cancelled: boolean;
   last: { text: string; at: string; from: string; mine: boolean } | null;
   unread: number;
@@ -72,7 +72,7 @@ export function ChatsScreen() {
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>💬</Text>
               <Text style={styles.emptyTitle}>No chats yet</Text>
-              <Text style={styles.emptyText}>A chat opens for each journey once a chauffeur has been assigned. You, the chauffeur and our dispatch team can message each other there.</Text>
+              <Text style={styles.emptyText}>Messages from the Comfort Chauffeurs team appear here, and a chat opens for each journey once your chauffeur has confirmed it.</Text>
             </View>
           }
           renderItem={({ item }) => (
@@ -81,7 +81,7 @@ export function ChatsScreen() {
               <View style={styles.body}>
                 <View style={styles.topLine}>
                   <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-                  <Text style={styles.time}>{item.last ? when(item.last.at) : when(item.pickupAt)}</Text>
+                  <Text style={styles.time}>{item.last ? when(item.last.at) : item.pickupAt ? when(item.pickupAt) : ''}</Text>
                 </View>
                 <Text style={styles.sub} numberOfLines={1}>{item.subtitle}{item.cancelled ? ' · cancelled' : ''}</Text>
                 <View style={styles.bottomLine}>

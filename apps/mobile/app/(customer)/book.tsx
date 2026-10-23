@@ -433,12 +433,6 @@ export default function CustomerBookScreen() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {errorMessage && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
-          </View>
-        )}
-
         {/* ---------------- STEP 1: SERVICE TYPE ---------------- */}
         {step === 1 && (
           <View style={styles.sectionCard}>
@@ -536,6 +530,11 @@ export default function CustomerBookScreen() {
               </View>
             </TouchableOpacity>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="CONTINUE TO SCHEDULE" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -695,6 +694,11 @@ export default function CustomerBookScreen() {
               </View>
             )}
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="CONTINUE TO VEHICLE SELECTION" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -823,6 +827,11 @@ export default function CustomerBookScreen() {
               />
             </View>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="CONTINUE TO CONTACT DETAILS" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -928,6 +937,11 @@ export default function CustomerBookScreen() {
               </Text>
             </TouchableOpacity>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="REVIEW JOURNEY SPECIFICATION" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -1000,6 +1014,11 @@ export default function CustomerBookScreen() {
               </Text>
             </View>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton
               title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : 'CONFIRM & SUBMIT REQUEST'}
               onPress={handleSubmitBooking}
@@ -1063,7 +1082,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: layout.cardBorderRadius,
     padding: spacing.md,
-    marginBottom: spacing.md
+    marginTop: spacing.md,
+    marginBottom: spacing.xs
   },
   errorBannerText: {
     color: '#F87171',

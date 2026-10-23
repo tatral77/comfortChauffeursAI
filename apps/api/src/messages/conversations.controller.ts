@@ -30,4 +30,14 @@ export class ConversationsController {
 
   @Post('jobs/:jobId/read')
   read(@Param('jobId', ParseIdPipe) jobId: string, @Request() req: any) { return this.svc.markReadChecked(req.user, jobId); }
+
+  /** Messages between the customer and the office about a booking; shown in the same Chats list as "booking_<id>". */
+  @Get('bookings/:bookingId')
+  getBooking(@Param('bookingId', ParseIdPipe) bookingId: string, @Request() req: any) { return this.svc.getBooking(req.user, bookingId); }
+
+  @Post('bookings/:bookingId')
+  sendBooking(@Param('bookingId', ParseIdPipe) bookingId: string, @Body() dto: SendDto, @Request() req: any) { return this.svc.sendBooking(req.user, bookingId, dto.message); }
+
+  @Post('bookings/:bookingId/read')
+  readBooking(@Param('bookingId', ParseIdPipe) bookingId: string, @Request() req: any) { return this.svc.markReadBookingChecked(req.user, bookingId); }
 }

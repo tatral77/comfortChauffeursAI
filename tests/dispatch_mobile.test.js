@@ -88,6 +88,13 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
   await check('after assignment the three parties talk; outsiders get 404', async () => {
     const a = await call('POST', '/api/v1/admin/assignments', admin, { job_id: J.jobId, chauffeur_id: ch1.id, vehicle_id: lux.id });
     assert.strictEqual(a.status, 201, msg(a));
+    // The customer is told nothing about the chauffeur until that chauffeur accepts the job.
+    assert.strictEqual((await call('GET', `/api/v1/conversations/jobs/${J.jobId}`, cust)).status, 409, 'customer chat stays closed until the chauffeur accepts');
+    assert.strictEqual((await call('GET', '/api/v1/conversations', cust)).body.some((r) => r.jobId === J.jobId), false, 'not in the customer chat list yet');
+    assert.strictEqual((await q(`SELECT count(*)::int n FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.reference = $1 AND n.title LIKE 'Your chauffeur%'`, [J.reference]))[0].n, 0, 'no chauffeur notice before acceptance');
+    assert.strictEqual((await call('GET', `/customer/bookings/${J.reference}`, cust)).body.job.chauffeurConfirmed, false);
+    assert.strictEqual((await call('POST', `/api/v1/chauffeur/jobs/${J.jobId}/actions/acknowledged`, ch1T, {})).status < 300, true, 'chauffeur accepts');
+    assert.strictEqual((await call('GET', `/customer/bookings/${J.reference}`, cust)).body.job.chauffeurConfirmed, true);
     assert.strictEqual((await call('GET', `/api/v1/conversations/jobs/${J.jobId}`, other)).status, 404);
     assert.strictEqual((await call('GET', `/api/v1/conversations/jobs/${J.jobId}`, ch2T)).status, 404);
     assert.strictEqual((await call('POST', `/api/v1/conversations/jobs/${J.jobId}`, ch2T, { message: 'hello' })).status, 404);
@@ -101,8 +108,8 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     assert(!/@|\+44/.test(JSON.stringify(view.participants)), 'no contact details inside the conversation');
   });
 
-  await check('assigning a chauffeur tells the customer who it is, in the app and by email, without a personal phone number', async () => {
-    const n = await q(`SELECT n.title, n.body, n.data->>'route' AS route FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.reference = $1 AND n.title = 'Your chauffeur is assigned'`, [J.reference]);
+  await check('once the chauffeur accepts, the customer is told who it is, in the app and by email, without a personal phone number', async () => {
+    const n = await q(`SELECT n.title, n.body, n.data->>'route' AS route FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.reference = $1 AND n.title = 'Your chauffeur is confirmed'`, [J.reference]);
     assert.strictEqual(n.length, 1, 'one in-app notification');
     assert.match(n[0].body, /will drive you in/);
     assert.strictEqual(n[0].route, `/(customer)/trip/${J.reference}`);
@@ -157,6 +164,25 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     assert.strictEqual(n, 3);
     const booking = await call('GET', `/customer/bookings/${J.reference}`, cust);
     assert(!JSON.stringify(booking.body).includes('holding a sign'));
+  });
+
+  await check('office messages to the customer arrive in the Chats list as chat alerts, and replies work', async () => {
+    const sent = await call('POST', `/api/v1/messages/booking/${J.bookingId}`, ops, { message: 'Hello from the office about your booking.' });
+    assert.strictEqual(sent.status < 300, true, msg(sent));
+    const key = `booking_${J.bookingId}`;
+    const list = (await call('GET', '/api/v1/conversations', cust)).body;
+    const row = list.find((r) => r.jobId === key);
+    assert(row && row.unread >= 1 && row.last.text.startsWith('Hello from the office'), 'the office thread is in the customer chat list');
+    assert((await call('GET', '/api/v1/conversations/unread', cust)).body.conversations.some((c) => c.jobId === key), 'and counts as unread');
+    const n = await q(`SELECT n.category, n.data->>'route' AS route FROM user_notifications n JOIN profiles p ON p.id = n.user_id WHERE p.email = 'customer1@example.com' AND n.reference = $1 AND n.data->>'threadId' = $2`, [J.reference, key]);
+    assert(n.length >= 1 && n[0].category === 'chat' && n[0].route === `/chat/${key}`, JSON.stringify(n));
+    const thread = (await call('GET', `/api/v1/conversations/bookings/${J.bookingId}`, cust)).body;
+    assert.strictEqual(thread.messages.length >= 1 && thread.messages[0].from === 'dispatch', true);
+    assert.strictEqual((await call('POST', `/api/v1/conversations/bookings/${J.bookingId}`, cust, { message: 'Thank you, noted.' })).status < 300, true);
+    assert.strictEqual((await call('GET', `/api/v1/conversations/bookings/${J.bookingId}`, other)).status, 404, 'other customers cannot open it');
+    await call('POST', `/api/v1/conversations/bookings/${J.bookingId}/read`, cust);
+    assert.strictEqual((await call('GET', '/api/v1/conversations', cust)).body.find((r) => r.jobId === key).unread, 0);
+    assert.strictEqual((await call('GET', '/api/v1/conversations', ops)).body.some((r) => r.jobId === key), true, 'staff see it too');
   });
 
   await check('editing needs a reason, valid dates, and staff access', async () => {
@@ -246,6 +272,7 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     // Pushes are disabled or unreachable in this environment; the message must still be stored.
     const L = await newJob();
     await call('POST', '/api/v1/admin/assignments', admin, { job_id: L.jobId, chauffeur_id: ch1.id, vehicle_id: lux.id });
+    await call('POST', `/api/v1/chauffeur/jobs/${L.jobId}/actions/acknowledged`, ch1T, {});
     await q(`INSERT INTO user_devices (user_id, device_token, platform) VALUES ($1, 'ExponentPushToken[unreachable-p9]', 'android') ON CONFLICT DO NOTHING`, [ch1.user_id]).catch(() => null);
     const before = (await q(`SELECT service_status FROM booking_jobs WHERE id = $1`, [L.jobId]))[0].service_status;
     const r = await call('POST', `/api/v1/conversations/jobs/${L.jobId}`, cust, { message: 'Push may fail but this must not.' });

@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail } from 'lucide-react';
-import { getAdminQuotes, createDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
+import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 
 export default function AdminQuotesPage() {
@@ -27,6 +27,8 @@ export default function AdminQuotesPage() {
   const [exclusions, setExclusions] = useState('Additional wait time after complimentary allowance (£45/hr)\nUnscheduled route diversions');
   const [terms, setTerms] = useState('Payment terms: Commercial 14-day invoice or corporate card on file.');
   const [submitting, setSubmitting] = useState(false);
+  const saving = useRef(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
@@ -38,10 +40,6 @@ export default function AdminQuotesPage() {
       ]);
       setQuotes(qData);
       setBookings(bData);
-      if (preselectedBookingId) {
-        setBookingId(preselectedBookingId);
-        setShowDrawer(true);
-      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -51,7 +49,20 @@ export default function AdminQuotesPage() {
 
   useEffect(() => {
     loadData();
+    // A link from a booking opens the form once; saving or cancelling must not bring it back.
+    if (preselectedBookingId) {
+      setBookingId(preselectedBookingId);
+      setShowDrawer(true);
+    }
   }, []);
+
+  const resetForm = () => {
+    setLines([
+      { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 },
+      { lineType: 'airport_fee', description: 'Airport Parking & Terminal Meet & Greet', unitPriceGbp: 25, quantity: 1 }
+    ]);
+    setBookingId('');
+  };
 
   const handleAddLine = () => {
     setLines([...lines, { lineType: 'custom', description: 'Additional Service Item', unitPriceGbp: 20, quantity: 1 }]);
@@ -73,10 +84,12 @@ export default function AdminQuotesPage() {
 
   const handleCreateDraft = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return; // a second click while the first save is still running
     if (!bookingId) {
       dlg.notify('Please select a booking.', 'error');
       return;
     }
+    saving.current = true;
     setSubmitting(true);
     try {
       const formattedLines = lines.map((l) => ({
@@ -97,12 +110,28 @@ export default function AdminQuotesPage() {
       });
 
       setShowDrawer(false);
+      resetForm();
       await loadData();
-      dlg.notify('Draft quote created.', 'success');
+      dlg.notify('Draft quotation saved. Issue it to the client from the list when you are ready.', 'success');
     } catch (err: any) {
       dlg.notify(err.message || 'Failed to create quote.', 'error');
     } finally {
+      saving.current = false;
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteDraft = async (quoteId: string) => {
+    if (!(await dlg.confirm({ title: 'Remove this draft', message: 'The draft quotation is deleted. The client has not seen it.', confirmLabel: 'Remove draft', danger: true }))) return;
+    setDeletingId(quoteId);
+    try {
+      await deleteDraftQuote(quoteId);
+      await loadData();
+      dlg.notify('Draft removed.', 'success');
+    } catch (err: any) {
+      dlg.notify(err.message || 'Failed to remove the draft.', 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -242,6 +271,19 @@ export default function AdminQuotesPage() {
                         >
                           <Send size={12} />
                           <span>{issuingId === q.id ? 'Issuing...' : 'Issue to Client'}</span>
+                        </button>
+                      )}
+                      {q.status === 'draft' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDraft(q.id)}
+                          disabled={deletingId === q.id}
+                          className="btn btn-outline"
+                          style={{ padding: '4px 10px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          title="Remove this draft"
+                        >
+                          <Trash2 size={12} />
+                          <span>{deletingId === q.id ? 'Removing...' : 'Remove draft'}</span>
                         </button>
                       )}
                       {(q.status === 'issued' || q.status === 'accepted') && (
