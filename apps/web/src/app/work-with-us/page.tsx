@@ -20,8 +20,8 @@ const REQUIREMENTS = [
 ];
 
 const STEPS = [
-  { t: 'Create an account', d: 'Register or sign in, then choose Independent Chauffeur or Company below.' },
-  { t: 'Complete the application', d: 'Enter your details and upload your licence, insurance and vehicle documents. You can save a draft and come back.' },
+  { t: 'Apply and create your sign-in', d: 'Choose Independent Chauffeur or Company, complete the form and choose a password. Your account is created when you apply; you can save a draft first.' },
+  { t: 'Upload your documents', d: 'Add your licence, insurance and vehicle documents on this page or from your account.' },
   { t: 'We review it', d: 'Our team checks your application and documents and may ask for more information. You can follow the status in your account.' },
   { t: 'Start receiving work', d: 'Once approved you can see and respond to jobs that match you. Groups and preferred status are managed by our operations team.' }
 ];

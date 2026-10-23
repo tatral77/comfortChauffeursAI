@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { getStoredUser } from '../../lib/auth';
+import { getStoredUser, registerUser } from '../../lib/auth';
+import PasswordInput from '../../components/PasswordInput';
 import { applyPartner, getMyApplications, submitPartnerApplication, uploadComplianceDocument, DOCUMENT_ACCEPT } from '../../lib/api';
 
 export default function WorkWithUsPage() {
@@ -12,6 +13,10 @@ export default function WorkWithUsPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [accountExists, setAccountExists] = useState(false);
+  const [submittedApp, setSubmittedApp] = useState<{ email: string; type: 'independent_chauffeur' | 'company' } | null>(null);
 
   // Form State
   const [businessName, setBusinessName] = useState('');
@@ -68,15 +73,53 @@ export default function WorkWithUsPage() {
   }
 
   async function handleSave(isDraft: boolean) {
-    if (!user) {
-      setError('Please log in or register before submitting your partner application.');
-      return;
-    }
-    setLoading(true);
     setError(null);
     setMessage(null);
+    setAccountExists(false);
+
+    // A new applicant creates their sign-in at the same time: password typed twice, then registered before the application is saved.
+    if (!user) {
+      const problems: string[] = [];
+      if (!contactName.trim()) problems.push('Full name is required.');
+      if (!/^\S+@\S+\.\S+$/.test(contactEmail.trim())) problems.push('A valid email address is required.');
+      if (password.length < 10) problems.push('Choose a password of at least 10 characters.');
+      else if (password !== confirmPassword) problems.push('The two passwords do not match.');
+      if (problems.length) {
+        setError(problems.join(' '));
+        return;
+      }
+    }
+    if (!isDraft) {
+      const missing: string[] = [];
+      if (!contactName.trim()) missing.push('full name');
+      if (!contactPhone.trim()) missing.push('phone number');
+      if (!addressLine1.trim()) missing.push('address');
+      if (!postcode.trim()) missing.push('postcode');
+      if (applicantType === 'independent_chauffeur' && (!phvDriverLicence.trim() || !phvDriverExpiry)) missing.push('PHV driver licence number and expiry date');
+      if (applicantType === 'company' && !businessName.trim()) missing.push('registered business name');
+      if (missing.length) {
+        setError(`Please complete: ${missing.join(', ')}.`);
+        return;
+      }
+    }
+    setLoading(true);
 
     try {
+      let signedIn = user;
+      if (!signedIn) {
+        try {
+          const reg = await registerUser(contactEmail.trim(), password, contactName.trim(), contactPhone.trim() || undefined);
+          signedIn = reg.user;
+          setUser(reg.user);
+        } catch (regErr: any) {
+          const text = String(regErr?.message || '');
+          if (/already|exists|registered|in use|taken/i.test(text)) {
+            setAccountExists(true);
+            throw new Error('An account with this email address already exists. Please log in to continue your application.');
+          }
+          throw regErr;
+        }
+      }
       const payload = {
         applicantType,
         businessName: applicantType === 'company' ? businessName : `${contactName} Chauffeur Services`,
@@ -100,7 +143,13 @@ export default function WorkWithUsPage() {
       };
 
       await applyPartner(payload);
-      setMessage(isDraft ? 'Application draft saved successfully!' : 'Application submitted successfully for review!');
+      setPassword('');
+      setConfirmPassword('');
+      if (isDraft) {
+        setMessage('Your account is created and your draft is saved. You can return to finish it at any time.');
+      } else {
+        setSubmittedApp({ email: contactEmail.trim(), type: applicantType });
+      }
       await fetchExistingApps();
     } catch (err: any) {
       setError(err.message || 'Failed to save application');
@@ -183,20 +232,14 @@ export default function WorkWithUsPage() {
           </div>
         )}
 
-        {/* Auth Notice if guest */}
-        {!user && (
-          <div style={{ background: '#1F2937', border: '1px solid #374151', borderRadius: '8px', padding: '20px', marginBottom: '32px', textAlign: 'center' }}>
-            <p style={{ color: '#D1D5DB', marginBottom: '14px' }}>
-              To apply as a chauffeur or company operator, please log in with your verified credentials or create an account.
+        {/* Guest notice: the account is created together with the application */}
+        {!user && !submittedApp && (
+          <div style={{ background: '#1F2937', border: '1px solid #374151', borderRadius: '8px', padding: '16px 20px', marginBottom: '32px', textAlign: 'center' }}>
+            <p style={{ color: '#D1D5DB', margin: 0 }}>
+              New here? Complete the form below and choose a password: your account is created when you apply.{' '}
+              Already registered?{' '}
+              <Link href="/auth/login?redirect=/work-with-us" style={{ color: '#D7B65D', fontWeight: 700, textDecoration: 'underline' }}>Log in</Link>.
             </p>
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-              <Link href="/auth/login?redirect=/work-with-us" style={{ background: '#D7B65D', color: '#0A0D12', padding: '8px 18px', borderRadius: '4px', fontWeight: 700, textDecoration: 'none' }}>
-                Log In
-              </Link>
-              <Link href="/auth/register?redirect=/work-with-us" style={{ background: 'transparent', border: '1px solid #D7B65D', color: '#D7B65D', padding: '8px 18px', borderRadius: '4px', fontWeight: 600, textDecoration: 'none' }}>
-                Register Account
-              </Link>
-            </div>
           </div>
         )}
 
@@ -206,12 +249,20 @@ export default function WorkWithUsPage() {
           </div>
         )}
         {error && (
-          <div style={{ background: '#7F1D1D', color: '#FCA5A5', padding: '12px 18px', borderRadius: '6px', marginBottom: '24px' }}>
+          <div role="alert" style={{ background: '#7F1D1D', color: '#FCA5A5', padding: '12px 18px', borderRadius: '6px', marginBottom: '24px' }}>
             {error}
+            {accountExists && (
+              <> <Link href="/auth/login?redirect=/work-with-us" style={{ color: '#FDE68A', fontWeight: 700, textDecoration: 'underline' }}>Log in</Link></>
+            )}
           </div>
         )}
 
+        {submittedApp && (
+          <SubmittedPanel type={submittedApp.type} email={submittedApp.email} reference={myApps[0]?.id ? String(myApps[0].id).slice(0, 8) : undefined} />
+        )}
+
         {/* Applicant Path Selector */}
+        {!submittedApp && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '32px' }}>
           <button
             type="button"
@@ -255,8 +306,10 @@ export default function WorkWithUsPage() {
             </div>
           </button>
         </div>
+        )}
 
         {/* Main Application Form */}
+        {!submittedApp && (
         <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '8px', padding: '32px', marginBottom: '32px' }}>
           <h2 style={{ fontFamily: 'Taviraj, serif', fontSize: '1.4rem', color: '#D7B65D', marginBottom: '24px' }}>
             {applicantType === 'company' ? 'Company Fleet Operator Application' : 'Independent Chauffeur Application'}
@@ -409,7 +462,29 @@ export default function WorkWithUsPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '16px', marginTop: '28px' }}>
+          {!user && (
+            <div style={{ marginTop: '8px', paddingTop: '24px', borderTop: '1px solid #28313E' }}>
+              <h3 style={{ fontFamily: 'Taviraj, serif', fontSize: '1.15rem', color: '#D7B65D', marginBottom: '6px' }}>Create your sign-in</h3>
+              <p style={{ color: '#9CA3AF', fontSize: '0.85rem', marginBottom: '16px' }}>
+                You will sign in with <strong>{contactEmail || 'your email address'}</strong> and this password to follow your application and, once it is approved, use your console.
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
+                <div>
+                  <label htmlFor="wwu-password" style={{ display: 'block', fontSize: '0.85rem', color: '#9CA3AF', marginBottom: '6px' }}>Password * (at least 10 characters)</label>
+                  <PasswordInput id="wwu-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Choose a password" />
+                </div>
+                <div>
+                  <label htmlFor="wwu-password2" style={{ display: 'block', fontSize: '0.85rem', color: '#9CA3AF', marginBottom: '6px' }}>Retype password *</label>
+                  <PasswordInput id="wwu-password2" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Type it again" />
+                  {confirmPassword && password !== confirmPassword && (
+                    <div style={{ color: '#F87171', fontSize: '0.8rem', marginTop: '6px' }}>The passwords do not match yet.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '16px', marginTop: '28px', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => handleSave(true)}
@@ -428,6 +503,7 @@ export default function WorkWithUsPage() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Upload Compliance Evidence Section */}
         <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '8px', padding: '32px' }}>
@@ -498,6 +574,52 @@ export default function WorkWithUsPage() {
             </div>
           </form>
         </div>
+      </div>
+    </div>
+  );
+}
+
+
+const NEXT_STEPS = [
+  { t: 'Application received', d: 'We have your details and your account is created. A confirmation reference is shown above.' },
+  { t: 'Upload your documents', d: 'Add your PHV driver licence, driving licence, insurance, MOT and V5C in the document section below, or later from your account. Applications cannot be reviewed without them.' },
+  { t: 'Our team reviews your application', d: 'Compliance and operations check your details and documents. We may contact you if something is missing; you can see the status when you sign in.' },
+  { t: 'Decision', d: 'If approved you will be notified and your partner console opens. If we need more information we will tell you exactly what.' },
+  { t: 'Start receiving work', d: 'Sign in to your console to see and respond to jobs that match you. Groups and preferred status are managed by our operations team.' }
+];
+
+function SubmittedPanel({ type, email, reference }: { type: 'independent_chauffeur' | 'company'; email: string; reference?: string }) {
+  const consoleHref = type === 'company' ? '/partner-company/dashboard' : '/external-chauffeur/dashboard';
+  const ref = useRef<HTMLDivElement>(null);
+  // Bring the confirmation into view: the form it replaced is far down this page.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div ref={ref} id="application-submitted" tabIndex={-1} role="status" style={{ background: '#161C24', border: '1px solid #D7B65D', borderRadius: '8px', padding: '32px', marginBottom: '32px' }}>
+      <div style={{ color: '#4ADE80', fontWeight: 700, fontSize: '0.8rem', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '8px' }}>Success</div>
+      <h2 style={{ fontFamily: 'Taviraj, serif', fontSize: '1.7rem', color: '#D7B65D', marginBottom: '10px' }}>Thank you, your application has been submitted</h2>
+      <p style={{ color: '#E5E7EB', marginBottom: '6px' }}>
+        Your account has been created with <strong>{email}</strong>{reference ? <> and your application reference is <strong>#{reference}</strong></> : null}.
+      </p>
+      <p style={{ color: '#9CA3AF', fontSize: '0.92rem', marginBottom: '22px' }}>Here is what happens next:</p>
+      <ol style={{ listStyle: 'none', padding: 0, margin: '0 0 24px 0', display: 'grid', gap: '14px' }}>
+        {NEXT_STEPS.map((st, i) => (
+          <li key={st.t} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
+            <span aria-hidden="true" style={{ flexShrink: 0, width: '30px', height: '30px', borderRadius: '50%', border: '1px solid #D7B65D', color: '#D7B65D', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>{i + 1}</span>
+            <span>
+              <strong style={{ color: '#F3F4F6' }}>{st.t}</strong>
+              <span style={{ display: 'block', color: '#9CA3AF', fontSize: '0.9rem', lineHeight: 1.5 }}>{st.d}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div style={{ borderTop: '1px solid #28313E', paddingTop: '20px', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <Link href={`/auth/login?redirect=${consoleHref}`} style={{ background: '#D7B65D', color: '#0A0D12', padding: '12px 24px', borderRadius: '6px', fontWeight: 700, textDecoration: 'none' }}>
+          Log in to your console
+        </Link>
+        <span style={{ color: '#9CA3AF', fontSize: '0.85rem' }}>Your console opens once your application has been approved. Until then you can sign in to check its status and upload documents.</span>
       </div>
     </div>
   );
