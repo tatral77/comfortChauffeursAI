@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Phone, Mail, MapPin, Clock, Shield, MessageCircle } from 'lucide-react';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { CookieSettingsLink } from './CookieConsent';
+import { AppBadges } from './AppBadges';
 import { LEGAL_DETAILS, SOCIAL_LINKS, whatsappUrl } from '../lib/siteConfig';
 
 export const Footer: React.FC = () => {
@@ -156,6 +157,10 @@ export const Footer: React.FC = () => {
                 <span>{BUSINESS_INFO.operatingHours}</span>
               </li>
             </ul>
+            <div style={{ marginTop: '22px' }}>
+              <div style={{ color: '#FFFFFF', fontSize: '0.95rem', marginBottom: '10px' }}>Get the Comfort Chauffeurs app</div>
+              <AppBadges />
+            </div>
           </div>
         </div>
 

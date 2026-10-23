@@ -38,3 +38,9 @@ export const TRUSTED_BY: string[] = (process.env.NEXT_PUBLIC_TRUSTED_BY || '')
   .map((n) => n.trim())
   .filter(Boolean)
   .slice(0, 12);
+
+/** Store listings of the Comfort Chauffeurs mobile app. Until a link is set the footer shows the badge as "Coming soon". */
+export const APP_LINKS = {
+  ios: /^https:\/\//.test(process.env.NEXT_PUBLIC_IOS_APP_URL || '') ? (process.env.NEXT_PUBLIC_IOS_APP_URL as string) : '',
+  android: /^https:\/\//.test(process.env.NEXT_PUBLIC_ANDROID_APP_URL || '') ? (process.env.NEXT_PUBLIC_ANDROID_APP_URL as string) : ''
+};

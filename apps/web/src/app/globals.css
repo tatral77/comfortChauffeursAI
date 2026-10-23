@@ -1528,3 +1528,13 @@ textarea:focus-visible {
 .veh-price b { font-size: 1.2rem; font-weight: 600; color: #8a6d1d; }
 .veh-price small { font-size: 0.8rem; color: #6b7280; }
 @media (max-width: 520px) { .veh-card { padding: 20px 16px; } .veh-card.is-selected { padding: 19px 15px; } .veh-photo { width: 96px; height: 56px; } .veh-price { text-align: left; } }
+
+/* Mobile app download badges (footer) */
+.app-badges { display: flex; flex-wrap: wrap; gap: 10px; }
+.app-badge { display: inline-flex; align-items: center; gap: 10px; min-width: 150px; padding: 8px 14px; border-radius: 9px; border: 1px solid #5b6570; background: #000000; color: #ffffff; text-decoration: none; transition: border-color 0.15s ease, transform 0.15s ease; }
+a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
+.app-badge.is-soon { opacity: 0.75; cursor: default; }
+.app-badge-glyph { display: inline-flex; flex-shrink: 0; }
+.app-badge-text { display: flex; flex-direction: column; line-height: 1.15; }
+.app-badge-text small { font-size: 0.62rem; letter-spacing: 0.04em; color: #d1d5db; }
+.app-badge-text b { font-size: 1.05rem; font-weight: 600; color: #ffffff; }
