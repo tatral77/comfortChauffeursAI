@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
 const APP_AREAS = ['/admin', '/customer', '/chauffeur', '/external-chauffeur', '/partner-company', '/auth', '/pay'];
-const TARGETS = 'main > section:not(:first-of-type), main .luxury-card, main .included-grid > li, main .steps-grid > li, main .faq-item, body > footer';
+// Sections only: animating the cards inside them as well made two layers fade at once and looked like flicker.
+const TARGETS = 'main > section:not(:first-of-type), body > footer';
 
 /**
  * Scroll reveal for browsers without CSS scroll-driven animations (the CSS in globals.css does the job everywhere else).
@@ -26,16 +27,18 @@ export function ScrollRevealFallback() {
         for (const e of entries) {
           const before = wasIn.get(e.target) ?? false;
           wasIn.set(e.target, e.isIntersecting);
-          // Only when it comes up into view from below, not while scrolling back up past it.
-          if (e.isIntersecting && !before && e.boundingClientRect.top > 0) {
+          // Only when it comes up from below and is still at the very bottom edge: an element that is already well on screen is left
+          // alone, because fading it from invisible at that point is what makes it flash.
+          if (e.isIntersecting && !before && e.boundingClientRect.top > window.innerHeight * 0.8) {
             (e.target as HTMLElement).animate(
-              [{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }],
-              { duration: 700, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'backwards' }
+              [{ opacity: 0, transform: 'translateY(32px)' }, { opacity: 1, transform: 'none' }],
+              { duration: 800, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', fill: 'backwards' }
             );
           }
         }
       },
-      { threshold: 0, rootMargin: '0px 0px -10% 0px' }
+      // Start a little before the section appears so it is still just off screen when the animation begins.
+      { threshold: 0, rootMargin: '0px 0px 8% 0px' }
     );
 
     const seen = new WeakSet<Element>();
