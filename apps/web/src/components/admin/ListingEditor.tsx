@@ -17,6 +17,7 @@ import {
 } from '@/lib/fleetAdmin';
 import { Area, Check, Grid, Notice, Section, Select, Text, buttonGhost, buttonGold, lines, penceToPounds, poundsToPence } from './fleetForm';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 interface PendingImage {
   key: string;
@@ -273,7 +274,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
     }
   }
 
-  if (loading) return <div style={{ color: '#D7B65D', padding: '24px 0' }}>Loading listing...</div>;
+  if (loading) return <LoadingState message="Loading listing..." />;
 
   const hasPhotos = images.length > 0 || pending.length > 0;
 

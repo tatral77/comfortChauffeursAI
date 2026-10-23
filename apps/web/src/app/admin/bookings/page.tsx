@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, Search, Filter, Clock, MapPin, Eye } from 'lucide-react';
 import { getAdminBookings } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminBookingsListPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -96,7 +97,7 @@ export default function AdminBookingsListPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+          <LoadingState message="Loading bookings..." />
         ) : bookings.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No bookings matching your criteria.</div>
         ) : (

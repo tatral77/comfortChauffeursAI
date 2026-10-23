@@ -5,6 +5,7 @@ import { LayoutDashboard, Briefcase, ClipboardCheck, CalendarDays, IdCard } from
 import { PortalShell } from '../../components/PortalShell';
 import { getStoredUser, clearAuthSession } from '../../lib/auth';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ChauffeurLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -31,9 +32,7 @@ export default function ChauffeurLayout({ children }: { children: React.ReactNod
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0F1318', color: '#D7B65D', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Mulish, sans-serif' }}>
-        Loading chauffeur workspace...
-      </div>
+      <LoadingState message="Loading chauffeur workspace..." />
     );
   }
 

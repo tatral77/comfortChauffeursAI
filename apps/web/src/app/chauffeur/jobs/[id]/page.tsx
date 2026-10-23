@@ -8,6 +8,7 @@ import {
   progressChauffeurJob,
   submitChauffeurExpense
 } from '../../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 const MILESTONES = [
   { key: 'planned', label: 'Assigned' },
@@ -105,7 +106,7 @@ export default function ChauffeurJobDetailPage() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading journey workspace...</div>;
+    return <LoadingState message="Loading journey workspace..." />;
   }
 
   if (!job) {

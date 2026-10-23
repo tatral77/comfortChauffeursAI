@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl, DOCUMENT_ACCEPT } from '../../../lib/api';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurDocuments() {
   const dlg = useDialogs();
@@ -67,7 +68,7 @@ export default function ExternalChauffeurDocuments() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading compliance vault...</div>;
+    return <LoadingState message="Loading compliance vault..." />;
   }
 
   return (

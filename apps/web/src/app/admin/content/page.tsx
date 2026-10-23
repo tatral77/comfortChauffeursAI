@@ -5,6 +5,7 @@ import { FileCode, Edit, Save, CheckCircle2 } from 'lucide-react';
 import { getAdminCmsPages, updateAdminCmsPage } from '@/lib/api';
 import { CmsPageDto } from '@comfort-chauffeurs/contracts';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminContentPage() {
   const dlg = useDialogs();
@@ -89,7 +90,7 @@ export default function AdminContentPage() {
           </div>
 
           {loading ? (
-            <div style={{ color: '#888', fontSize: '0.85rem' }}>Loading pages...</div>
+            <LoadingState message="Loading pages..." />
           ) : (
             <div style={{ display: 'grid', gap: '6px' }}>
               {pages.map((p) => {

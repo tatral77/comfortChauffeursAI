@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { getCustomerBookings } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -34,7 +35,7 @@ export default function CustomerBookingsPage() {
       </div>
 
       {loading ? (
-        <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+        <LoadingState message="Loading bookings..." />
       ) : bookings.length === 0 ? (
         <div
           style={{

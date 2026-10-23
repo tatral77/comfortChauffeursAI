@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Clock, User, ArrowRight } from 'lucide-react';
 import { getAdminAuditLogs } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminAuditPage() {
   const [logs, setLogs] = useState<any[]>([]);
@@ -34,7 +35,7 @@ export default function AdminAuditPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading audit records...</div>
+          <LoadingState message="Loading audit records..." />
         ) : logs.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No audit records found.</div>
         ) : (

@@ -10,6 +10,7 @@ import {
   reviewPayable,
   recordSettlementBatch
 } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminProvidersPage() {
   const [activeTab, setActiveTab] = useState<'applications' | 'documents' | 'payables'>('applications');
@@ -143,7 +144,7 @@ export default function AdminProvidersPage() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading partner management center...</div>;
+    return <LoadingState message="Loading partner management center..." />;
   }
 
   const approvedPayables = payables.filter((p) => p.status === 'approved');

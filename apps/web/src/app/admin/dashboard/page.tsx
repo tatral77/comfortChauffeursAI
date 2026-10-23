@@ -14,6 +14,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { getAdminDashboard } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<any>(null);
@@ -27,7 +28,7 @@ export default function AdminDashboardPage() {
   }, []);
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading dashboard metrics...</div>;
+    return <LoadingState message="Loading dashboard metrics..." />;
   }
 
   const kpis = [

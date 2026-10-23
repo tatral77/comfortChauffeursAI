@@ -5,6 +5,7 @@ import { Briefcase, FileCheck, LayoutDashboard, Mail, Receipt, Search, User, Wal
 import { PortalShell } from '../../components/PortalShell';
 import { getStoredUser, clearAuthSession } from '../../lib/auth';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -28,7 +29,7 @@ export default function ExternalChauffeurLayout({ children }: { children: React.
   if (loading) {
     return (
       <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: 'var(--color-gold)', fontFamily: 'var(--font-serif)' }}>Loading partner session...</div>
+        <LoadingState message="Loading partner session..." />
       </div>
     );
   }

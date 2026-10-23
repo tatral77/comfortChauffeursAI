@@ -17,6 +17,7 @@ import {
 } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 type GroupKey = 'unassigned' | 'offered_externally' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
 const GROUPS: Array<{ key: GroupKey; label: string }> = [
@@ -216,7 +217,7 @@ export default function AdminDispatchPage() {
   const setF = (k: keyof typeof EMPTY_FILTERS) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setFilters((f) => ({ ...f, [k]: e.target.value }));
 
-  if (loading) return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading dispatch board...</div>;
+  if (loading) return <LoadingState message="Loading dispatch board..." />;
 
   const rows: any[] = board?.[group] || [];
 

@@ -8,6 +8,7 @@ import { getQuote, acceptQuote, declineQuote } from '@/lib/api';
 import { QuoteVersionDto } from '@comfort-chauffeurs/contracts';
 import { useDialogs } from '@/components/DialogProvider';
 import { QuoteDocument } from '@/components/QuoteDocument';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function CustomerQuotePage() {
   const dlg = useDialogs();
@@ -71,7 +72,7 @@ export default function CustomerQuotePage() {
   };
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading quote...</div>;
+    return <LoadingState message="Loading quote..." />;
   }
 
   if (error || !quote) {

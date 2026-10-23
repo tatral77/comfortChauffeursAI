@@ -14,6 +14,7 @@ import {
 import { getStoredUser, clearAuthSession } from '@/lib/auth';
 import { PortalShell } from '@/components/PortalShell';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (loading) {
     return (
       <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: 'var(--color-gold)', fontFamily: 'var(--font-serif)' }}>Loading operations desk...</div>
+        <LoadingState message="Loading operations desk..." />
       </div>
     );
   }

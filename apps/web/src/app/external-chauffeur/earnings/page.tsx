@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyEarnings, updateBankDetails } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurEarnings() {
   const [earnings, setEarnings] = useState<any>(null);
@@ -48,7 +49,7 @@ export default function ExternalChauffeurEarnings() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading earnings summary...</div>;
+    return <LoadingState message="Loading earnings summary..." />;
   }
 
   const summary = earnings?.summary || {};

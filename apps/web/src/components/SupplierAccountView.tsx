@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { myAccount } from '@/lib/ledgerApi';
+import { LoadingState } from '@/components/LoadingState';
 
 const gbp = (p: number) => `£${(Math.abs(p) / 100).toFixed(2)}`;
 const box: React.CSSProperties = { background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
@@ -12,7 +13,7 @@ export default function SupplierAccountView() {
   const [err, setErr] = useState('');
   useEffect(() => { myAccount().then(setA).catch((e) => setErr(e.message)); }, []);
   if (err) return <div role="alert" style={{ color: '#FCA5A5' }}>{err}</div>;
-  if (!a) return <div style={{ color: '#D7B65D' }}>Loading...</div>;
+  if (!a) return <LoadingState message="Loading..." />;
   const owes = a.position === 'Supplier owes company';
   return (
     <div>

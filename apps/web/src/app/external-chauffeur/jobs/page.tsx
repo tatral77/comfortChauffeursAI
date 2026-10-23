@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getExternalJobs } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurJobs() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -24,7 +25,7 @@ export default function ExternalChauffeurJobs() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading scheduled assignments...</div>;
+    return <LoadingState message="Loading scheduled assignments..." />;
   }
 
   return (

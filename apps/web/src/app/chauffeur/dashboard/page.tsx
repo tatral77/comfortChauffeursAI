@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getChauffeurJobs, getChauffeurAvailability } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ChauffeurDashboardPage() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -29,7 +30,7 @@ export default function ChauffeurDashboardPage() {
   }, []);
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading your assigned duties...</div>;
+    return <LoadingState message="Loading your assigned duties..." />;
   }
 
   const activeJob = jobs.find((j) => ['acknowledged', 'en_route', 'arrived', 'passenger_onboard', 'in_progress'].includes(j.service_status));

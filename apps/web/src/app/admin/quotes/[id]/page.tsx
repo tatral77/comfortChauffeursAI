@@ -8,6 +8,7 @@ import { getQuote, issueQuote } from '@/lib/api';
 import { QuoteVersionDto } from '@comfort-chauffeurs/contracts';
 import { QuoteDocument } from '@/components/QuoteDocument';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 /** Staff view of a quotation, inside the admin area, exactly as the client sees it (without the client's accept/decline buttons). */
 export default function AdminQuotePreviewPage() {
@@ -48,7 +49,7 @@ export default function AdminQuotePreviewPage() {
     }
   };
 
-  if (loading) return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading quotation...</div>;
+  if (loading) return <LoadingState message="Loading quotation..." />;
 
   if (error || !quote) {
     return (

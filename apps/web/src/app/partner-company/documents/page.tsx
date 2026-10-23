@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl, DOCUMENT_ACCEPT } from '../../../lib/api';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function PartnerCompanyDocuments() {
   const dlg = useDialogs();
@@ -67,7 +68,7 @@ export default function PartnerCompanyDocuments() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading company compliance records...</div>;
+    return <LoadingState message="Loading company compliance records..." />;
   }
 
   return (

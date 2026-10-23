@@ -29,6 +29,7 @@ import {
   submitCancellationRequest
 } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function BookingDetailPage() {
   const dlg = useDialogs();
@@ -150,7 +151,7 @@ export default function BookingDetailPage() {
   };
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading reservation details...</div>;
+    return <LoadingState message="Loading reservation details..." />;
   }
 
   if (error || !booking) {

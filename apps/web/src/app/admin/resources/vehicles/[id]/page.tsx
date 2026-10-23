@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import ListingEditor from '@/components/admin/ListingEditor';
 import { Area, Check, Grid, Notice, Section, Select, Text, buttonGhost, buttonGold, dateOnly, lines, penceToPounds, poundsToPence } from '@/components/admin/fleetForm';
 import { AdminListing, createFleetVehicle, getFleetVehicle, listListings, updateFleetVehicle } from '@/lib/fleetAdmin';
+import { LoadingState } from '@/components/LoadingState';
 
 type F = Record<string, string>;
 
@@ -160,7 +161,7 @@ export default function FleetVehiclePage() {
     }
   }
 
-  if (loading) return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading vehicle...</div>;
+  if (loading) return <LoadingState message="Loading vehicle..." />;
 
   return (
     <div style={{ maxWidth: '1000px' }}>

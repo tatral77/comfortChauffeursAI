@@ -5,6 +5,7 @@ import { Briefcase, Car, FileCheck, LayoutDashboard, Mail, Receipt, Search, User
 import { PortalShell } from '../../components/PortalShell';
 import { getStoredUser, clearAuthSession } from '../../lib/auth';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function PartnerCompanyLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -28,7 +29,7 @@ export default function PartnerCompanyLayout({ children }: { children: React.Rea
   if (loading) {
     return (
       <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: 'var(--color-gold)', fontFamily: 'var(--font-serif)' }}>Loading company session...</div>
+        <LoadingState message="Loading company session..." />
       </div>
     );
   }

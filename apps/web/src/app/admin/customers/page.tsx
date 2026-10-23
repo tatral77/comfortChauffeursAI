@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Users, Mail, Phone, Calendar, ShieldCheck } from 'lucide-react';
 import { getAdminCustomers } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminCustomersPage() {
   const [customers, setCustomers] = useState<any[]>([]);
@@ -34,7 +35,7 @@ export default function AdminCustomersPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading customer accounts...</div>
+          <LoadingState message="Loading customer accounts..." />
         ) : customers.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No customer accounts found.</div>
         ) : (

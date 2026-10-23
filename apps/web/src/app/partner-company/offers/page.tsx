@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyOffers, acceptOffer, declineOffer } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function PartnerCompanyOffers() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -60,7 +61,7 @@ export default function PartnerCompanyOffers() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading company offers...</div>;
+    return <LoadingState message="Loading company offers..." />;
   }
 
   return (

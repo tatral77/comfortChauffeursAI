@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getMyOffers, getExternalJobs, getMyEarnings, getMyComplianceDocuments } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurDashboard() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -32,7 +33,7 @@ export default function ExternalChauffeurDashboard() {
   }, []);
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading dashboard overview...</div>;
+    return <LoadingState message="Loading dashboard overview..." />;
   }
 
   const pendingOffers = offers.filter((o) => o.status === 'pending');

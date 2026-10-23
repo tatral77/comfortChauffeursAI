@@ -29,6 +29,7 @@ import {
   sendBookingMessage
 } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminBookingDetailPage() {
   const dlg = useDialogs();
@@ -123,7 +124,7 @@ export default function AdminBookingDetailPage() {
   };
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading booking details...</div>;
+    return <LoadingState message="Loading booking details..." />;
   }
 
   if (error || !booking) {

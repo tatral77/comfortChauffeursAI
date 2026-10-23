@@ -16,6 +16,7 @@ import {
   updateTestimonial
 } from '@/lib/siteContentAdmin';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 type Msg = { type: 'success' | 'error'; text: string } | null;
 
@@ -155,7 +156,7 @@ export default function SiteContentPage() {
     }
   }
 
-  if (loading) return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading...</div>;
+  if (loading) return <LoadingState message="Loading..." />;
 
   const publishedReviews = reviews.filter((r) => r.isPublished).length;
   const publishedStats = stats.filter((s) => s.isPublished).length;

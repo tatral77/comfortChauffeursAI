@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, KeyRound, ArrowRight, CheckCircle2, AlertCircle, Clock, MapPin, Car } from 'lucide-react';
 import { getCustomerBookings, claimBooking, requestClaimToken } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function CustomerDashboardPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -216,7 +217,7 @@ export default function CustomerDashboardPage() {
         </div>
 
         {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+          <LoadingState message="Loading bookings..." />
         ) : bookings.length === 0 ? (
           <div
             style={{

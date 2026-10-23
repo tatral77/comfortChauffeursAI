@@ -8,6 +8,7 @@ import {
   allocateCompanyResources,
   substituteCompanyResources
 } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function PartnerCompanyJobs() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -100,7 +101,7 @@ export default function PartnerCompanyJobs() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading company assignments...</div>;
+    return <LoadingState message="Loading company assignments..." />;
   }
 
   return (

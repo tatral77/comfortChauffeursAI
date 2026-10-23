@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { BrandSpinner } from './BrandSpinner';
 
 interface LoadingStateProps {
   message?: string;
@@ -16,33 +17,17 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
+        gap: '14px',
         padding: '60px 20px',
         color: '#CBD5E1'
       }}
       role="status"
       aria-live="polite"
     >
-      <div
-        style={{
-          width: '44px',
-          height: '44px',
-          border: '3px solid rgba(215, 182, 93, 0.2)',
-          borderTopColor: 'var(--color-gold)',
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite',
-          marginBottom: '16px'
-        }}
-      />
-      <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', color: 'var(--color-gold)' }}>
+      <BrandSpinner size={76} />
+      <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', color: 'var(--color-gold)', margin: 0 }}>
         {message}
       </p>
-      <style jsx>{`
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-      `}</style>
     </div>
   );
 };

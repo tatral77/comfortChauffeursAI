@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail, Eye } from 'lucide-react';
 import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminQuotesPage() {
   const dlg = useDialogs();
@@ -202,7 +203,7 @@ export default function AdminQuotesPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading quotes...</div>
+          <LoadingState message="Loading quotes..." />
         ) : quotes.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No quotes generated yet.</div>
         ) : (

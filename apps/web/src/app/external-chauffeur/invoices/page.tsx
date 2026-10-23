@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMySupplierInvoices, submitSupplierInvoice } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ExternalChauffeurInvoices() {
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -63,7 +64,7 @@ export default function ExternalChauffeurInvoices() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading invoice records...</div>;
+    return <LoadingState message="Loading invoice records..." />;
   }
 
   return (

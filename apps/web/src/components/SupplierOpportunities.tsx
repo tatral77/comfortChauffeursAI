@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { getSupplierOpportunities, acceptSupplierOpportunity, withdrawSupplierResponse, getSupplierOptions, submitSupplierQuotation } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' });
@@ -122,7 +123,7 @@ export default function SupplierOpportunities({ title }: { title: string }) {
 
       {notice && <div role="status" style={{ background: '#064E3B', color: '#A7F3D0', padding: '12px 16px', borderRadius: '6px', marginBottom: '16px' }}>{notice}</div>}
       {error && <div role="alert" style={{ background: '#450A0A', color: '#FCA5A5', padding: '12px 16px', borderRadius: '6px', marginBottom: '16px' }}>{error}</div>}
-      {!data && !error && <div style={{ color: '#D7B65D' }}>Loading...</div>}
+      {!data && !error && <LoadingState message="Loading..." />}
 
       {data && data.available.length === 0 && <div style={{ ...card, color: '#9CA3AF', textAlign: 'center' }}>No jobs are available right now. This page updates by itself.</div>}
 
@@ -181,7 +182,7 @@ export default function SupplierOpportunities({ title }: { title: string }) {
         <div role="dialog" aria-modal="true" aria-label="Send a quotation" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' }}>
           <form onSubmit={sendQuote} style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '560px', maxHeight: '92vh', overflowY: 'auto', display: 'grid', gap: '12px' }}>
             <h3 style={{ color: '#F3F4F6', margin: 0 }}>Quotation for {quoting.reference}</h3>
-            {!options ? <div style={{ color: '#D7B65D' }}>Loading your vehicles...</div> : (
+            {!options ? <LoadingState message="Loading your vehicles..." /> : (
               <>
                 <label style={lab}>Your price before VAT (£)
                   <input required inputMode="decimal" value={form.pounds} onChange={(e) => setForm({ ...form, pounds: e.target.value })} placeholder="150.00" style={fld} />

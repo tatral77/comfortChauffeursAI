@@ -12,6 +12,7 @@ import {
   resolveAdminDefectReport
 } from '@/lib/api';
 import { AdminListing, listListings } from '@/lib/fleetAdmin';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminResourcesPage() {
   const [activeTab, setActiveTab] = useState<'vehicles' | 'chauffeurs' | 'leave_defects'>('vehicles');
@@ -109,7 +110,7 @@ export default function AdminResourcesPage() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading resource directory...</div>;
+    return <LoadingState message="Loading resource directory..." />;
   }
 
   return (

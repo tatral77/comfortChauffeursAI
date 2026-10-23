@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getChauffeurProfile } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function ChauffeurProfilePage() {
   const [profile, setProfile] = useState<any>(null);
@@ -22,7 +23,7 @@ export default function ChauffeurProfilePage() {
   }, []);
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading profile & credentials...</div>;
+    return <LoadingState message="Loading profile & credentials..." />;
   }
 
   if (!profile) {

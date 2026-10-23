@@ -1556,3 +1556,15 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
     }
   }
 }
+
+/* Branded waiting spinner (BrandSpinner) */
+.brand-spinner { display: inline-block; position: relative; }
+.brand-spinner svg { display: block; overflow: visible; }
+.brand-spinner .bs-track { stroke: rgba(215, 182, 93, 0.22); }
+.brand-spinner .bs-arc { stroke: var(--color-gold, #d7b65d); transform-origin: 50px 50px; animation: bs-spin 1.15s linear infinite; }
+.brand-spinner .bs-mark path { stroke: var(--color-gold, #d7b65d); }
+.brand-spinner .bs-mark text { fill: var(--color-gold, #d7b65d); }
+.brand-spinner .bs-mark { animation: bs-pulse 2.3s ease-in-out infinite; transform-origin: 50px 50px; }
+@keyframes bs-spin { to { transform: rotate(360deg); } }
+@keyframes bs-pulse { 0%, 100% { opacity: 0.78; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .brand-spinner .bs-arc { animation-duration: 3s; } .brand-spinner .bs-mark { animation: none; } }

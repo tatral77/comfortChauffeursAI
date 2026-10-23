@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyEarnings } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function PartnerCompanySettlements() {
   const [earnings, setEarnings] = useState<any>(null);
@@ -23,7 +24,7 @@ export default function PartnerCompanySettlements() {
   }, []);
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading company settlement ledger...</div>;
+    return <LoadingState message="Loading company settlement ledger..." />;
   }
 
   const summary = earnings?.summary || {};
