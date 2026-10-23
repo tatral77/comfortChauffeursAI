@@ -206,7 +206,7 @@ export default function AdminQuotesPage() {
         ) : quotes.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No quotes generated yet.</div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+          <table style={{ width: '100%', minWidth: '980px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Ref</th>
@@ -260,7 +260,7 @@ export default function AdminQuotesPage() {
                     {new Date(q.createdAt).toLocaleDateString('en-GB')}
                   </td>
                   <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                       {q.status === 'draft' && (
                         <button
                           type="button"
@@ -278,12 +278,11 @@ export default function AdminQuotesPage() {
                           type="button"
                           onClick={() => handleDeleteDraft(q.id)}
                           disabled={deletingId === q.id}
-                          className="btn btn-outline"
-                          style={{ padding: '6px 9px', display: 'inline-flex', alignItems: 'center', borderColor: '#EF4444', color: '#EF4444' }}
+                          className="icon-btn icon-btn-danger"
                           title="Delete this draft"
                           aria-label="Delete this draft"
                         >
-                          <Trash2 size={15} aria-hidden="true" />
+                          <Trash2 size={17} aria-hidden="true" />
                         </button>
                       )}
                       {(q.status === 'issued' || q.status === 'accepted') && (
@@ -310,12 +309,11 @@ export default function AdminQuotesPage() {
                       <Link
                         href={`/customer/quotes/${q.id}`}
                         target="_blank"
-                        className="btn btn-outline"
-                        style={{ padding: '6px 9px', display: 'inline-flex', alignItems: 'center' }}
+                        className="icon-btn"
                         title="Preview the quotation as the client sees it"
                         aria-label="Preview quotation"
                       >
-                        <Eye size={15} aria-hidden="true" />
+                        <Eye size={17} aria-hidden="true" />
                       </Link>
                     </div>
                   </td>

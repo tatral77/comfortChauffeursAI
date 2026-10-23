@@ -1488,3 +1488,25 @@ textarea:focus-visible {
   .top-contact svg { color: var(--color-gold); }
 }
 @media (max-width: 380px) { .top-contact span { font-size: 0.72rem; } }
+
+/* Square icon buttons for table row actions (preview, delete) */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid #d6cfbf;
+  background: #ffffff;
+  color: #3d4852;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.icon-btn:hover { background: #f6f1e4; border-color: #b08d2f; color: #7a5f12; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+.icon-btn:focus-visible { outline: 2px solid #b08d2f; outline-offset: 2px; }
+.icon-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+.icon-btn-danger { color: #c0392b; border-color: #efc1bb; background: #fff7f6; }
+.icon-btn-danger:hover { background: #fdeceb; border-color: #c0392b; color: #a62a1d; }
