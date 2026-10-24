@@ -1659,3 +1659,20 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .pm-date.pm-good { color: #1d6b46; }
 .pm-date.pm-warn { color: #a8620c; font-weight: 700; }
 .pm-date.pm-bad { color: #b3372b; font-weight: 700; }
+
+
+/* Partner vehicles page and staff vehicle actions */
+.pm-center { text-align: center; color: #8a6d1d; padding: 28px 20px; }
+.pm-plate { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 6px; background: #f6ecc9; border: 1px solid #e3d08a; color: #4a3d12; font-size: 0.82rem; letter-spacing: 0.08em; vertical-align: middle; }
+.pm-dates { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 0.88rem; color: #4b5563; margin: 8px 0 4px; }
+.pm-h3 { font-family: var(--font-serif); font-size: 1rem; margin: 14px 0 6px; color: #1f2933; }
+.pm-docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pm-docs li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #efe9da; }
+.pm-doc-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 0.9rem; color: #2b3640; }
+.pm-doc-ico { display: inline-flex; flex-shrink: 0; }
+.pm-upload { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; padding: 14px; border: 1px dashed #c9bf9f; border-radius: 10px; background: #fbf8ee; }
+.pm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.pm-link-btn { background: none; border: 0; color: #8a6d1d; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-decoration: underline; }
+.pm-field select { padding: 9px 11px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; font-size: 0.92rem; }
+.pm-vact { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pm-gaps { margin: 6px 0 0; padding-left: 18px; font-size: 0.78rem; color: #a8620c; }

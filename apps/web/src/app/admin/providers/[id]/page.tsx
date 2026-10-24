@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, PauseCircle, PlayCircle, Ban, Save } from 'lucide-react';
-import { getPartner, updatePartner, setPartnerStatus } from '@/lib/api';
+import { getPartner, updatePartner, setPartnerStatus, reviewVehicleLink } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 import { statusTone } from '@/components/admin/PartnersTab';
@@ -111,6 +111,32 @@ export default function PartnerDetailPage() {
     }
   };
 
+  const decideVehicle = async (v: any, decision: 'approve' | 'reject' | 'suspend') => {
+    let reason: string | undefined;
+    if (decision === 'approve') {
+      if (!(await dlg.confirm({ title: `Approve ${v.registration_plate}`, message: 'All required documents are approved and in date. The partner can then be added to supplier groups with this vehicle.', confirmLabel: 'Approve vehicle' }))) return;
+    } else {
+      const r = await dlg.prompt({
+        title: decision === 'reject' ? `Send ${v.registration_plate} back to the partner` : `Suspend ${v.registration_plate}`,
+        message: 'The partner sees this reason in their console and by notice.',
+        inputLabel: 'Reason',
+        required: true,
+        minLength: 5,
+        confirmLabel: decision === 'reject' ? 'Send back' : 'Suspend',
+        danger: decision === 'suspend'
+      });
+      if (!r) return;
+      reason = r;
+    }
+    try {
+      await reviewVehicleLink(v.link_id, decision, reason);
+      dlg.notify(decision === 'approve' ? 'Vehicle approved.' : decision === 'reject' ? 'Sent back to the partner.' : 'Vehicle suspended.', 'success');
+      await load();
+    } catch (e: any) {
+      dlg.notify(e?.message || 'Could not record the decision.', 'error');
+    }
+  };
+
   const app = data.application;
   const form0 = app ? (typeof app.form_data === 'string' ? JSON.parse(app.form_data) : app.form_data || {}) : {};
 
@@ -184,7 +210,7 @@ export default function PartnerDetailPage() {
         {data.vehicles.length === 0 ? <p className="pm-empty">No vehicles added yet. The partner cannot join a supplier group until a vehicle is added and approved.</p> : (
           <div className="pm-table-wrap">
             <table className="pm-table">
-              <thead><tr><th>Vehicle</th><th>Registration</th><th>Status</th><th>MOT</th><th>Insurance</th><th>PHV licence</th></tr></thead>
+              <thead><tr><th>Vehicle</th><th>Registration</th><th>Status</th><th>MOT</th><th>Insurance</th><th>PHV licence</th><th>Decision</th></tr></thead>
               <tbody>
                 {data.vehicles.map((v: any) => (
                   <tr key={v.link_id}>
@@ -194,6 +220,17 @@ export default function PartnerDetailPage() {
                     <td><span className={`pm-date pm-${soon(v.mot_expiry_date)}`}>{dmy(v.mot_expiry_date)}</span></td>
                     <td><span className={`pm-date pm-${soon(v.insurance_expiry_date)}`}>{dmy(v.insurance_expiry_date)}</span></td>
                     <td><span className={`pm-date pm-${soon(v.phv_licence_expiry_date)}`}>{dmy(v.phv_licence_expiry_date)}</span></td>
+                    <td>
+                      {v.gaps?.length > 0 && v.link_status !== 'approved' && (
+                        <ul className="pm-gaps">{v.gaps.map((g: string) => <li key={g}>{g}</li>)}{data.partnerGaps?.map((g: string) => <li key={`p${g}`}>Partner: {g}</li>)}</ul>
+                      )}
+                      {v.review_note && <div className="pm-sub">Note: {v.review_note}</div>}
+                      <div className="pm-vact">
+                        {v.link_status !== 'approved' && <button type="button" className="btn btn-primary pm-btn" onClick={() => decideVehicle(v, 'approve')} disabled={(v.gaps?.length || 0) > 0 || (data.partnerGaps?.length || 0) > 0}>Approve</button>}
+                        {v.link_status === 'pending_compliance' && <button type="button" className="btn btn-outline pm-btn" onClick={() => decideVehicle(v, 'reject')}>Send back</button>}
+                        {v.link_status !== 'suspended' && <button type="button" className="btn btn-outline pm-btn pm-danger" onClick={() => decideVehicle(v, 'suspend')}>Suspend</button>}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

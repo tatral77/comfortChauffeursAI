@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { documentGaps, isoDate } from './partner-requirements';
 
 export const PARTNER_STATUSES = ['active', 'suspended', 'inactive'] as const;
 type PartnerStatus = (typeof PARTNER_STATUSES)[number];
@@ -78,7 +79,7 @@ export class PartnersAdminService {
          FROM provider_memberships m JOIN profiles u ON u.id = m.user_id WHERE m.provider_id = $1 ORDER BY m.created_at`, [id]
       ),
       this.db.query(
-        `SELECT l.id AS link_id, l.status AS link_status, l.created_at AS linked_at, v.id AS vehicle_id, v.registration_plate, v.make, v.model, v.year, v.colour,
+        `SELECT l.id AS link_id, l.status AS link_status, l.review_note, l.created_at AS linked_at, v.id AS vehicle_id, v.registration_plate, v.make, v.model, v.year, v.colour,
                 v.seating_capacity, v.operating_status, v.mot_expiry_date, v.insurance_expiry_date, v.phv_licence_expiry_date, mv.category
          FROM provider_resource_links l JOIN physical_vehicles v ON v.id = l.vehicle_id LEFT JOIN vehicles mv ON mv.id = v.marketing_vehicle_id
          WHERE l.provider_id = $1 ORDER BY l.created_at`, [id]
@@ -102,11 +103,13 @@ export class PartnersAdminService {
       )
     ]);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDate(new Date());
     const vehiclesOut = vehicles.rows.map((v: any) => ({
       ...v,
-      expired: [v.mot_expiry_date, v.insurance_expiry_date, v.phv_licence_expiry_date].some((d) => d && String(d).slice(0, 10) < today)
+      expired: [v.mot_expiry_date, v.insurance_expiry_date, v.phv_licence_expiry_date].some((d) => d && isoDate(d) < today)
     }));
+    for (const v of vehiclesOut as any[]) v.gaps = await documentGaps(this.db, id, provider.type, v.vehicle_id);
+    const partnerGaps = await documentGaps(this.db, id, provider.type);
     const open = jobs.rows.filter((j: any) => !j.is_cancelled && !['completed', 'no_show'].includes(j.service_status)).length;
     return {
       provider,
@@ -118,6 +121,7 @@ export class PartnersAdminService {
       hold: holds.rows[0] || null,
       jobs: jobs.rows,
       openJobs: open,
+      partnerGaps,
       history: audit.rows
     };
   }
@@ -138,7 +142,7 @@ export class PartnersAdminService {
       if (key === 'contactEmail' && !/^\S+@\S+\.\S+$/.test(v)) throw new BadRequestException('contactEmail is not a valid email address.');
       if (rule.date && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequestException(`${key} must be a date (YYYY-MM-DD).`);
       const value = v === '' ? null : v;
-      const old = before[rule.column] instanceof Date ? before[rule.column].toISOString().slice(0, 10) : before[rule.column];
+      const old = before[rule.column] instanceof Date ? isoDate(before[rule.column]) : before[rule.column];
       if ((old ?? null) === value) continue;
       params.push(value);
       sets.push(`${rule.column} = $${params.length}`);

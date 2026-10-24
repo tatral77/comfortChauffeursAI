@@ -244,9 +244,14 @@ export class ProvidersController {
 
   @Post(['admin/providers/resource-links/:id/:decision', 'api/v1/admin/providers/resource-links/:id/:decision'])
   @Roles('admin', 'operations')
-  async reviewResourceLink(@Param('id', new ParseUUIDPipe()) id: string, @Param('decision') decision: string) {
-    if (decision !== 'approve' && decision !== 'suspend') throw new BadRequestException('Decision must be approve or suspend');
-    return this.providersService.reviewResourceLink(id, decision);
+  async reviewResourceLink(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('decision') decision: string,
+    @Body() body: { reason?: string },
+    @Request() req: any
+  ) {
+    if (decision !== 'approve' && decision !== 'suspend' && decision !== 'reject') throw new BadRequestException('Decision must be approve, reject or suspend');
+    return this.providersService.reviewResourceLink(id, decision, req.user.id, body?.reason);
   }
 
   // 6. INVOICES, EARNINGS & SETTLEMENTS

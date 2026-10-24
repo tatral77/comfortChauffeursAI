@@ -9,6 +9,7 @@ import {
 import { approximateLocation } from '../common/location';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { documentGaps } from './partner-requirements';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   ApplyPartnerDto,
@@ -995,11 +996,48 @@ Comfort Chauffeurs Operations`;
     return res.rows;
   }
 
-  /** Only staff can approve or suspend a company's chauffeur/vehicle link. */
-  async reviewResourceLink(linkId: string, decision: 'approve' | 'suspend') {
-    const status = decision === 'approve' ? 'approved' : 'suspended';
-    const res = await this.db.query(`UPDATE provider_resource_links SET status = $2 WHERE id = $1 RETURNING *;`, [linkId, status]);
-    if (!res.rows[0]) throw new NotFoundException('Link not found');
+  /**
+   * Staff decision on a chauffeur or vehicle link: approve, reject (with a reason) or suspend. A VEHICLE can only be approved once
+   * its own documents and the partner's documents are approved and in date, so nobody can be in a supplier group on paper alone.
+   */
+  async reviewResourceLink(linkId: string, decision: 'approve' | 'suspend' | 'reject', reviewerId?: string, reason?: string) {
+    const link = (
+      await this.db.query(
+        `SELECT l.*, p.type AS provider_type, p.status AS provider_status, p.business_name, v.registration_plate
+         FROM provider_resource_links l JOIN providers p ON p.id = l.provider_id LEFT JOIN physical_vehicles v ON v.id = l.vehicle_id WHERE l.id = $1`, [linkId]
+      )
+    ).rows[0];
+    if (!link) throw new NotFoundException('Link not found');
+    const note = String(reason || '').trim();
+    if ((decision === 'reject' || decision === 'suspend') && link.vehicle_id && note.length < 5) {
+      throw new BadRequestException('Give the partner a reason (at least 5 characters).');
+    }
+    if (decision === 'approve' && link.vehicle_id) {
+      const vehicleGaps = await documentGaps(this.db, link.provider_id, link.provider_type, link.vehicle_id);
+      const partnerGaps = await documentGaps(this.db, link.provider_id, link.provider_type);
+      const gaps = [...vehicleGaps, ...partnerGaps.map((g) => `Partner: ${g}`)];
+      if (gaps.length) throw new BadRequestException(`Cannot approve yet. ${gaps.join('; ')}.`);
+      if (link.provider_status !== 'active') throw new BadRequestException(`The partner account is ${link.provider_status}, so the vehicle cannot be approved.`);
+    }
+    const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'suspended';
+    const res = await this.db.query(
+      `UPDATE provider_resource_links SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = NOW() WHERE id = $1 RETURNING *;`,
+      [linkId, status, decision === 'approve' ? null : note || null, reviewerId || null]
+    );
+
+    if (link.vehicle_id) {
+      // The partner is told what staff decided about the vehicle.
+      const plate = link.registration_plate || 'your vehicle';
+      const copy = {
+        approve: { title: `Vehicle approved: ${plate}`, body: 'Staff approved your vehicle. You can now be added to supplier groups.' },
+        reject: { title: `Vehicle needs attention: ${plate}`, body: note.slice(0, 180) },
+        suspend: { title: `Vehicle suspended: ${plate}`, body: note.slice(0, 180) }
+      }[decision];
+      const users = await this.db.query(`SELECT DISTINCT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [link.provider_id]);
+      for (const u of users.rows) {
+        await this.notifications.createNotification({ userId: u.user_id, title: copy.title, body: copy.body, category: 'alert', route: link.provider_type === 'company' ? '/(partner-company)' : '/(external-chauffeur)', data: { vehicleId: link.vehicle_id, decision } });
+      }
+    }
     return res.rows[0];
   }
 

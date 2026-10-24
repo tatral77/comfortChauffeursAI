@@ -170,10 +170,134 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.strictEqual((await call('POST', `/api/v1/admin/partners/${providerId}/status`, A.token, { status: 'inactive', reason: 'trying it on' })).status, 403);
   });
 
+  // ---------------- Phase 3: partner vehicles, staff approval, mandatory documents
+  const loginAs = async (email, password) => (await call('POST', '/api/v1/auth/login', null, { email, password })).body.token;
+  const pt = await loginAs(A.email, 'Applicant-Pass-99'); // signed in again so the new partner role is on the token
+  const plate = `PV${stamp.toUpperCase()}`;
+  const nextYear = `${new Date().getFullYear() + 1}-06-30`;
+  const vehicleBody = (extra = {}) => ({ category: 'Executive Saloon', make: 'Mercedes-Benz', model: 'E-Class', year: 2023, colour: 'Black', registrationPlate: plate, seatingCapacity: 4, motExpiryDate: nextYear, insuranceExpiryDate: nextYear, phvLicenceNumber: 'PHV-V-1234', phvLicenceExpiryDate: nextYear, ...extra });
+  let vehicleId;
+  let linkId;
+
+  await check('the partner screen data lists the vehicle types and the documents that are required', async () => {
+    const m = await call('GET', '/api/v1/supplier/vehicles/meta', pt);
+    assert.strictEqual(m.status, 200, m.text);
+    assert(m.body.categories.length > 0);
+    assert.deepStrictEqual(m.body.vehicleDocuments.map((d) => d.type).sort(), ['hire_and_reward_insurance', 'mot_certificate', 'phv_vehicle_licence', 'v5c_logbook']);
+    assert.deepStrictEqual(m.body.partnerDocuments.map((d) => d.type).sort(), ['dvla_licence', 'phv_driver_licence']);
+    assert(m.body.partnerGaps.length === 2, 'both chauffeur documents are still missing');
+    assert.strictEqual((await call('GET', '/api/v1/supplier/vehicles/meta', await loginAs('customer1@example.com', 'ComfortChauffeur2026!'))).status, 403, 'customers cannot use it');
+  });
+
+  await check('adding a vehicle is validated, creates it as to-review and tells the staff', async () => {
+    assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody({ category: 'Flying Carpet' }))).status, 400);
+    assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody({ motExpiryDate: '2020-01-01' }))).status, 400, 'past MOT date');
+    assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody({ registrationPlate: '!!' }))).status, 400);
+    assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody({ seatingCapacity: 40 }))).status, 400);
+    const r = await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody());
+    assert.strictEqual(r.status, 201, r.text);
+    assert.strictEqual(r.body.status, 'pending_compliance');
+    assert.strictEqual(r.body.gaps.length, 4, 'all four vehicle documents are missing');
+    vehicleId = r.body.id;
+    const link = (await q(`SELECT id, status FROM provider_resource_links WHERE provider_id = $1 AND vehicle_id = $2`, [providerId, vehicleId]))[0];
+    linkId = link.id;
+    assert.strictEqual(link.status, 'pending_compliance');
+    const staffNote = await call('GET', '/api/v1/notifications?limit=100', admin);
+    assert(staffNote.body.notifications.some((n) => n.title === 'Partner vehicle to review' && n.body.includes(plate) && n.group === 'partners'));
+    assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody())).status, 409, 'the same registration cannot be added twice');
+  });
+
+  await check('another partner cannot see, change or remove it', async () => {
+    const D = await newApplicant('other');
+    assert(ok(await review(D.appId, { action: 'approve' })));
+    const dt = await loginAs(D.email, 'Applicant-Pass-99');
+    assert.strictEqual((await call('GET', '/api/v1/supplier/vehicles', dt)).body.vehicles.length, 0);
+    assert.strictEqual((await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, dt, vehicleBody({ colour: 'Red' }))).status, 404);
+    assert.strictEqual((await call('DELETE', `/api/v1/supplier/vehicles/${vehicleId}`, dt)).status, 404);
+    await db.query(`DELETE FROM providers WHERE id = (SELECT provider_id FROM partner_applications WHERE id = $1)`, [D.appId]);
+    await db.query(`DELETE FROM user_notifications WHERE user_id = $1`, [D.userId]);
+  });
+
+  await check('the vehicle list shows what is missing, and uploads of expiring documents must carry an expiry date', async () => {
+    const l = await call('GET', '/api/v1/supplier/vehicles', pt);
+    assert.strictEqual(l.body.vehicles.length, 1);
+    assert.strictEqual(l.body.vehicles[0].readyForReview, false);
+    assert(l.body.vehicles[0].gaps.some((g) => /MOT certificate: not uploaded/.test(g)));
+    const noExpiry = await call('POST', '/api/v1/providers/documents/uploads', pt, { documentType: 'mot_certificate', documentName: 'mot.pdf', mimeType: 'application/pdf', sizeBytes: 1000, vehicleId });
+    assert.strictEqual(noExpiry.status, 400, noExpiry.text);
+    const withExpiry = await call('POST', '/api/v1/providers/documents/uploads', pt, { documentType: 'mot_certificate', documentName: 'mot.pdf', mimeType: 'application/pdf', sizeBytes: 1000, expiryDate: nextYear, vehicleId });
+    assert.strictEqual(withExpiry.status, 201, withExpiry.text);
+    await db.query(`DELETE FROM compliance_documents WHERE id = $1`, [withExpiry.body.document.id]);
+  });
+
+  await check('staff cannot approve the vehicle until its documents and the chauffeur documents are approved and in date', async () => {
+    const early = await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/approve`, ops);
+    assert.strictEqual(early.status, 400, early.text);
+    assert.match(early.body.error.message, /MOT certificate: not uploaded/);
+    assert.match(early.body.error.message, /Partner: PHV driver licence: not uploaded/);
+    // one vehicle document is still waiting for review, one expired: both are reported
+    await db.query(`INSERT INTO compliance_documents (provider_id, vehicle_id, document_type, document_name, file_url, status, expiry_date, uploaded_by) VALUES ($1, $2, 'mot_certificate', 'mot', 't://m', 'pending_review', $3, $4)`, [providerId, vehicleId, nextYear, A.userId]);
+    await db.query(`INSERT INTO compliance_documents (provider_id, vehicle_id, document_type, document_name, file_url, status, expiry_date, uploaded_by) VALUES ($1, $2, 'v5c_logbook', 'v5c', 't://v', 'approved', '2020-01-01', $3)`, [providerId, vehicleId, A.userId]);
+    const mid = await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/approve`, ops);
+    assert.match(mid.body.error.message, /MOT certificate: waiting for review/);
+    assert.match(mid.body.error.message, /V5C logbook: expired/);
+  });
+
+  await check('with every required document approved and in date the vehicle is approved, and the partner is told', async () => {
+    await db.query(`DELETE FROM compliance_documents WHERE vehicle_id = $1`, [vehicleId]);
+    for (const t of ['mot_certificate', 'hire_and_reward_insurance', 'v5c_logbook', 'phv_vehicle_licence']) {
+      await db.query(`INSERT INTO compliance_documents (provider_id, vehicle_id, document_type, document_name, file_url, status, expiry_date, uploaded_by) VALUES ($1, $2, $3, $3, 't://x', 'approved', $4, $5)`, [providerId, vehicleId, t, nextYear, A.userId]);
+    }
+    for (const t of ['phv_driver_licence', 'dvla_licence']) {
+      await db.query(`INSERT INTO compliance_documents (provider_id, document_type, document_name, file_url, status, expiry_date, uploaded_by) VALUES ($1, $2, $2, 't://x', 'approved', $3, $4)`, [providerId, t, nextYear, A.userId]);
+    }
+    const r = await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/approve`, ops);
+    assert(ok(r), r.text);
+    assert.strictEqual(r.body.status, 'approved');
+    assert((await notes(A.userId)).some((n) => /Vehicle approved/.test(n.title) && n.title.includes(plate)));
+    const l = await call('GET', '/api/v1/supplier/vehicles', pt);
+    assert.strictEqual(l.body.vehicles[0].link_status, 'approved');
+    assert.strictEqual(l.body.vehicles[0].category, 'Executive Saloon');
+    assert.deepStrictEqual(l.body.partnerGaps, []);
+  });
+
+  await check('any edit sends an approved vehicle back for approval; an unchanged save does nothing', async () => {
+    const same = await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, pt, vehicleBody());
+    assert.strictEqual(same.body.changed, false);
+    assert.strictEqual((await q(`SELECT status FROM provider_resource_links WHERE id = $1`, [linkId]))[0].status, 'approved');
+    const edit = await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, pt, vehicleBody({ colour: 'Dark grey' }));
+    assert.strictEqual(edit.status, 200, edit.text);
+    assert.strictEqual(edit.body.changed, true);
+    assert.strictEqual(edit.body.status, 'pending_compliance');
+    assert.strictEqual((await q(`SELECT status FROM provider_resource_links WHERE id = $1`, [linkId]))[0].status, 'pending_compliance');
+    assert((await call('GET', '/api/v1/notifications?limit=100', admin)).body.notifications.some((n) => n.title === 'Partner vehicle changed' && n.body.includes(plate)));
+  });
+
+  await check('staff can reject with a reason (shown to the partner) and the partner can resubmit', async () => {
+    assert.strictEqual((await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/reject`, ops, {})).status, 400, 'reason needed');
+    const r = await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/reject`, ops, { reason: 'The colour does not match the V5C.' });
+    assert(ok(r), r.text);
+    const l = (await call('GET', '/api/v1/supplier/vehicles', pt)).body.vehicles[0];
+    assert.strictEqual(l.link_status, 'rejected');
+    assert.strictEqual(l.review_note, 'The colour does not match the V5C.');
+    const fix = await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, pt, vehicleBody({ colour: 'Black' }));
+    assert.strictEqual(fix.body.status, 'pending_compliance');
+  });
+
+  await check('a partner can remove a vehicle that is not on a job; it leaves the list and cannot count toward groups', async () => {
+    const r = await call('DELETE', `/api/v1/supplier/vehicles/${vehicleId}`, pt);
+    assert(ok(r), r.text);
+    assert.strictEqual((await call('GET', '/api/v1/supplier/vehicles', pt)).body.vehicles.length, 0);
+    assert.strictEqual((await q(`SELECT status FROM provider_resource_links WHERE id = $1`, [linkId]))[0].status, 'suspended');
+  });
+
   // clean up everything this run created
   for (const x of [A, B, C]) {
     await db.query(`DELETE FROM user_notifications WHERE user_id = $1`, [x.userId]);
   }
+  await db.query(`DELETE FROM compliance_documents WHERE provider_id = $1`, [providerId]);
+  await db.query(`DELETE FROM provider_resource_links WHERE provider_id = $1`, [providerId]);
+  await db.query(`DELETE FROM physical_vehicles WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM providers WHERE id = $1`, [providerId]);
   await db.end();
   console.log(failed ? `\n${failed} check(s) failed` : '\nAll partner onboarding checks passed.');

@@ -20,7 +20,7 @@ export function notificationGroup(n: { category?: string; title?: string; body?:
   const text = `${n.title || ''} ${n.body || ''}`;
   if (n.category === 'chat' || n.category === 'message') return 'messages';
   if (/expir/i.test(text)) return 'expiry';
-  if (/partners|marketplace|supplier|opportunit/i.test(route) || /partner application|compliance document|work with us|supplier|opportunit/i.test(text)) return 'partners';
+  if (/partners|marketplace|supplier|opportunit/i.test(route) || /partner application|partner vehicle|compliance document|work with us|supplier|opportunit/i.test(text)) return 'partners';
   if (/\/booking\/|\/bookings|enquir|dispatch/i.test(route) || ['booking_update', 'quote', 'dispatch'].includes(String(n.category))) return 'bookings';
   return 'other';
 }

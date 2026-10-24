@@ -747,6 +747,7 @@ export async function uploadComplianceDocument(data: {
   documentName?: string;
   expiryDate?: string;
   applicationId?: string;
+  vehicleId?: string;
 }) {
   const { file } = data;
   if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
@@ -765,7 +766,8 @@ export async function uploadComplianceDocument(data: {
       mimeType: file.type,
       sizeBytes: file.size,
       expiryDate: data.expiryDate || undefined,
-      applicationId: data.applicationId || undefined
+      applicationId: data.applicationId || undefined,
+      vehicleId: data.vehicleId || undefined
     })
   });
   const init = await initRes.json().catch(() => ({}));
@@ -1308,3 +1310,12 @@ export const getPartners = (filters: Record<string, string> = {}) => {
 export const getPartner = (id: string) => dispatchRequest('GET', `/admin/partners/${id}`);
 export const updatePartner = (id: string, data: Record<string, unknown>) => dispatchRequest('PATCH', `/admin/partners/${id}`, data);
 export const setPartnerStatus = (id: string, status: string, reason?: string) => dispatchRequest('POST', `/admin/partners/${id}/status`, { status, reason });
+
+/* PARTNER VEHICLES (freelance chauffeur / company coordinator, own provider only) */
+export const getSupplierVehicleMeta = () => dispatchRequest('GET', '/supplier/vehicles/meta');
+export const getSupplierVehicles = () => dispatchRequest('GET', '/supplier/vehicles');
+export const createSupplierVehicle = (data: Record<string, unknown>) => dispatchRequest('POST', '/supplier/vehicles', data);
+export const updateSupplierVehicle = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/supplier/vehicles/${id}`, data);
+export const removeSupplierVehicle = (id: string) => dispatchRequest('DELETE', `/supplier/vehicles/${id}`);
+export const reviewVehicleLink = (linkId: string, decision: 'approve' | 'reject' | 'suspend', reason?: string) =>
+  dispatchRequest('POST', `/admin/providers/resource-links/${linkId}/${decision}`, { reason });

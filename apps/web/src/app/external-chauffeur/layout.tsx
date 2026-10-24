@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Briefcase, FileCheck, LayoutDashboard, Mail, Receipt, Search, User, Wallet } from 'lucide-react';
+import { Briefcase, Car, FileCheck, LayoutDashboard, Mail, Receipt, Search, User, Wallet } from 'lucide-react';
 import { PortalShell } from '../../components/PortalShell';
 import { getStoredUser, clearAuthSession } from '../../lib/auth';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
@@ -39,6 +39,7 @@ export default function ExternalChauffeurLayout({ children }: { children: React.
     { href: '/external-chauffeur/opportunities', label: 'Available Jobs', icon: Search },
     { href: '/external-chauffeur/offers', label: 'Job Offers', icon: Mail },
     { href: '/external-chauffeur/jobs', label: 'Committed Jobs', icon: Briefcase },
+    { href: '/external-chauffeur/vehicles', label: 'My Vehicles', icon: Car },
     { href: '/external-chauffeur/documents', label: 'Compliance Documents', icon: FileCheck },
     { href: '/external-chauffeur/earnings', label: 'Earnings & Bank', icon: Wallet },
     { href: '/external-chauffeur/invoices', label: 'Invoices', icon: Receipt },

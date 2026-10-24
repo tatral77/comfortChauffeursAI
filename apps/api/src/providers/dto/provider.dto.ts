@@ -130,6 +130,7 @@ export const DOCUMENT_TYPES = [
   'hire_and_reward_insurance',
   'mot_certificate',
   'v5c_logbook',
+  'phv_vehicle_licence',
   'public_liability_insurance',
   'dbs_certificate'
 ] as const;

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { EXPIRING_DOC_TYPES } from './partner-requirements';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ProvidersService } from './providers.service';
 import { InitiateDocumentUploadDto, ReviewDocumentDto } from './dto/provider.dto';
@@ -98,6 +99,11 @@ export class DocumentsService {
     }
     if (dto.sizeBytes > DOCUMENT_MAX_BYTES) {
       throw new BadRequestException(`Files must be ${DOCUMENT_MAX_BYTES / 1024 / 1024} MB or smaller.`);
+    }
+
+    // Licences, insurance and MOT only mean something with their expiry date.
+    if (EXPIRING_DOC_TYPES.includes(dto.documentType) && !dto.expiryDate) {
+      throw new BadRequestException('Enter the expiry date shown on this document.');
     }
 
     // A resource a document is attached to must be linked to the SAME provider.
