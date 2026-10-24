@@ -15,6 +15,9 @@ export class PartnerVehiclesController {
     private readonly groups: PartnerGroupsService
   ) {}
 
+  @Get('checklist')
+  checklist(@Request() req: any) { return this.svc.checklist(req.user.id); }
+
   @Get('meta')
   meta(@Request() req: any) { return this.svc.meta(req.user.id); }
 

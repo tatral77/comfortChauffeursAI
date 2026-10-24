@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LogOut, User } from 'lucide-react';
 import { clearAuthSession, getStoredUser, syncSession } from '../lib/auth';
+import { portalFor } from '../lib/portals';
 
 const STAFF = ['admin', 'operations', 'finance', 'customer_support', 'content_editor'];
 // These areas draw their own account bar.
-const OWN_BAR = ['/customer', '/admin', '/chauffeur', '/auth'];
+const OWN_BAR = ['/customer', '/admin', '/chauffeur', '/external-chauffeur', '/partner-company', '/auth'];
 
 /**
  * Slim signed-in strip for the public pages, so a signed-in person always sees who they are and can sign out, whichever
@@ -33,8 +34,7 @@ export function AccountBar() {
   if (!user || OWN_BAR.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
 
   const roles = user.roles || [];
-  const home = roles.includes('company_chauffeur') ? '/chauffeur/dashboard' : roles.some((r) => STAFF.includes(r)) ? '/admin/dashboard' : '/customer/dashboard';
-  const portal = roles.includes('company_chauffeur') ? 'Chauffeur portal' : roles.some((r) => STAFF.includes(r)) ? 'Staff portal' : 'Client portal';
+  const { href: home, label: portal } = portalFor(roles);
 
   return (
     <div

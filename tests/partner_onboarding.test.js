@@ -209,6 +209,19 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.strictEqual((await call('POST', '/api/v1/supplier/vehicles', pt, vehicleBody())).status, 409, 'the same registration cannot be added twice');
   });
 
+  await check('the getting-started checklist shows where the partner is: vehicle added, not yet approved, no group', async () => {
+    const c = await call('GET', '/api/v1/supplier/vehicles/checklist', pt);
+    assert.strictEqual(c.status, 200, c.text);
+    const by = Object.fromEntries(c.body.steps.map((x) => [x.key, x]));
+    assert.strictEqual(by.approved.done, true);
+    assert.strictEqual(by.vehicle.done, true);
+    assert.strictEqual(by.vehicle_approved.done, false);
+    assert.strictEqual(by.documents.done, false);
+    assert.strictEqual(by.group.done, false);
+    assert.strictEqual(by.coverage.optional, true);
+    assert(c.body.progress > 0 && c.body.progress < 100);
+  });
+
   await check('another partner cannot see, change or remove it', async () => {
     const D = await newApplicant('other');
     assert(ok(await review(D.appId, { action: 'approve' })));
@@ -314,6 +327,14 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.strictEqual(m.status, 'approved');
     assert((await notes(A.userId)).some((n) => n.title === 'You can now receive jobs'));
     assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' })).body.autoJoin, 'off', 'set back to off');
+  });
+
+  await check('once approved and in a group the checklist moves on; only bank details are left', async () => {
+    const c = (await call('GET', '/api/v1/supplier/vehicles/checklist', pt)).body;
+    const by = Object.fromEntries(c.steps.map((x) => [x.key, x]));
+    for (const k of ['approved', 'documents', 'vehicle', 'vehicle_approved', 'group']) assert.strictEqual(by[k].done, true, k);
+    assert.strictEqual(by.bank.done, false);
+    assert.strictEqual(c.progress, 83, 'five of the six required steps');
   });
 
   await check('a group that switched automatic membership off is never auto-joined', async () => {

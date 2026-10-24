@@ -31,7 +31,7 @@ const PDF_JS = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/OpenAction<</S/Java
 async function upload(token, bytes, mime, extra = {}) {
   const init = await call('POST', '/api/v1/providers/documents/uploads', {
     token,
-    body: { documentType: 'tfl_operator_licence', documentName: 'licence.pdf', mimeType: mime, sizeBytes: bytes.length, ...extra }
+    body: { documentType: 'tfl_operator_licence', documentName: 'licence.pdf', mimeType: mime, sizeBytes: bytes.length, expiryDate: '2029-01-31', ...extra }
   });
   if (init.status !== 201) return { init };
   const put = await call('PUT', init.body.upload.path, { token, raw: bytes, type: mime });
@@ -159,7 +159,7 @@ async function check(name, fn) {
   });
 
   await check('provider cannot attach documents to another provider\'s chauffeur/vehicle', async () => {
-    const r = await call('POST', '/api/v1/providers/documents/uploads', { token: A.token, body: { documentType: 'mot_certificate', documentName: 'x', mimeType: 'application/pdf', sizeBytes: 100, vehicleId: crypto.randomUUID() } });
+    const r = await call('POST', '/api/v1/providers/documents/uploads', { token: A.token, body: { documentType: 'mot_certificate', documentName: 'x', expiryDate: '2029-01-31', mimeType: 'application/pdf', sizeBytes: 100, vehicleId: crypto.randomUUID() } });
     assert.strictEqual(r.status, 403);
   });
 

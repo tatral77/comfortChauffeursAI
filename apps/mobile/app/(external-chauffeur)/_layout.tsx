@@ -63,6 +63,7 @@ export default function ExternalChauffeurTabsLayout() {
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>£</Text>
         }}
       />
+      <Tabs.Screen name="vehicles" options={{ href: null }} />
       <Tabs.Screen
         name="account"
         options={{

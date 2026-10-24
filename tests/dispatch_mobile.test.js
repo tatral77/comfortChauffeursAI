@@ -252,7 +252,7 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
     const files = [];
     (function walk(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(path.join(d, f.name)) : files.push(path.join(d, f.name)); })(root);
     const rel = files.map((f) => path.relative(root, f).replace(/\\/g, '/').replace(/\.tsx$/, ''));
-    const toPattern = (r) => new RegExp('^' + r.replace(/\//g, '/').replace(/\[[^\]]+\]/g, '[^/]+').replace(/\/index$/, '(/index)?').replace(/([()])/g, '\\$1') + '$');
+    const toPattern = (r) => new RegExp('^' + r.replace(/\//g, '/').replace(/\[[^\]]+\]/g, '[^/]+').replace(/([()])/g, '\\$1').replace(/\/index$/, '(/index)?') + '$');
     const patterns = rel.map(toPattern);
     const src = [];
     (function walk(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'node_modules' && f.name !== 'dist') walk(p); } else if (p.endsWith('.ts')) src.push(p); } })(path.join(__dirname, '..', 'apps', 'api', 'src'));

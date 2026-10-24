@@ -56,6 +56,34 @@ export class PartnerVehiclesService {
     return r as { id: string; type: string; status: string; business_name: string };
   }
 
+  /** The partner's onboarding steps, for the dashboard checklist. */
+  async checklist(userId: string) {
+    const p = await this.provider(userId);
+    const [partnerGaps, vehicles, coverage, bank, groups] = await Promise.all([
+      documentGaps(this.db, p.id, p.type),
+      this.db.query(
+        `SELECT l.status FROM provider_resource_links l JOIN physical_vehicles v ON v.id = l.vehicle_id WHERE l.provider_id = $1 AND v.operating_status <> 'decommissioned'`, [p.id]
+      ),
+      this.db.query(`SELECT COUNT(*)::int AS n FROM provider_coverage WHERE provider_id = $1 AND is_active = true`, [p.id]),
+      this.db.query(`SELECT bank_details IS NOT NULL AS has FROM providers WHERE id = $1`, [p.id]),
+      this.db.query(`SELECT COUNT(*)::int AS n FROM dispatch_group_members WHERE provider_id = $1 AND status = 'approved'`, [p.id])
+    ]);
+    const hasVehicle = vehicles.rows.length > 0;
+    const approved = vehicles.rows.some((v: any) => v.status === 'approved');
+    const base = p.type === 'company' ? '/partner-company' : '/external-chauffeur';
+    const steps = [
+      { key: 'approved', label: 'Application approved', done: true, href: null as string | null, hint: '' },
+      { key: 'documents', label: p.type === 'company' ? 'Company documents approved' : 'Your licences approved', done: partnerGaps.length === 0, href: `${base}/documents`, hint: partnerGaps.join('; ') },
+      { key: 'vehicle', label: 'Add a vehicle', done: hasVehicle, href: `${base}/vehicles`, hint: 'Type, make, model, MOT, insurance and PHV licence.' },
+      { key: 'vehicle_approved', label: 'Vehicle approved by our team', done: approved, href: `${base}/vehicles`, hint: hasVehicle ? 'Upload its four documents; we check them and approve.' : 'Add a vehicle first.' },
+      { key: 'coverage', label: 'Areas you cover (needed for some groups)', done: coverage.rows[0].n > 0, href: `${base}/vehicles`, hint: 'Optional, but groups for an area need it.', optional: true },
+      { key: 'bank', label: 'Bank details for payments', done: !!bank.rows[0]?.has, href: `${base}/earnings`, hint: 'So we can pay you.' },
+      { key: 'group', label: 'In at least one supplier group', done: groups.rows[0].n > 0, href: `${base}/vehicles`, hint: approved ? 'Our team adds you to groups that fit your vehicle.' : 'Possible once a vehicle is approved.' }
+    ];
+    const required = steps.filter((s: any) => !s.optional);
+    return { steps, progress: Math.round((required.filter((s) => s.done).length / required.length) * 100) };
+  }
+
   async providerIdFor(userId: string): Promise<string> {
     return (await this.provider(userId)).id;
   }

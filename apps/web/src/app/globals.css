@@ -1686,3 +1686,14 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .pm-cov-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(170px, 1fr) auto; gap: 10px; align-items: end; }
 .pm-cov-del { align-self: end; margin-bottom: 2px; }
 @media (max-width: 640px) { .pm-cov-row { grid-template-columns: 1fr; } }
+
+
+/* Partner getting-started checklist */
+.pm-bar { height: 8px; border-radius: 999px; background: #efe9da; overflow: hidden; margin: 4px 0 14px; }
+.pm-bar span { display: block; height: 100%; background: linear-gradient(90deg, #c4a44e, #8a6d1d); border-radius: 999px; transition: width 0.4s ease; }
+.pm-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pm-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #efe9da; }
+.pm-steps li.is-done { opacity: 0.7; }
+.pm-steps li.is-next { background: #fbf7ea; margin: 0 -10px; padding: 10px; border-radius: 8px; border-top-color: transparent; }
+.pm-step-ico { display: inline-flex; flex-shrink: 0; }
+.pm-step-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 0.9rem; color: #2b3640; }

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getMyOffers, getExternalJobs, getMyEarnings, getMyComplianceDocuments } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import OnboardingChecklist from '@/components/OnboardingChecklist';
 
 export default function ExternalChauffeurDashboard() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -42,6 +43,7 @@ export default function ExternalChauffeurDashboard() {
 
   return (
     <div>
+      <OnboardingChecklist />
       <div style={{ marginBottom: '32px' }}>
         <h1 style={{ fontFamily: 'Taviraj, serif', fontSize: '2rem', color: '#D7B65D', margin: '0 0 8px 0' }}>
           Chauffeur Partner Workspace

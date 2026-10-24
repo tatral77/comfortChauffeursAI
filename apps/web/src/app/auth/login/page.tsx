@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Shield, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { portalFor } from '@/lib/portals';
 import { loginUser } from '@/lib/auth';
 import PasswordInput from '@/components/PasswordInput';
 
@@ -25,24 +26,13 @@ export default function LoginPage() {
 
     try {
       const res = await loginUser(email, password);
-      const isChauffeur = res.user.roles.includes('company_chauffeur');
-      const isStaff = res.user.roles.some((r) =>
-        ['admin', 'operations', 'finance', 'customer_support', 'content_editor'].includes(r)
-      );
-
       const next = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
       if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
         window.location.assign(next);
         return;
       }
 
-      if (isChauffeur) {
-        router.push('/chauffeur/dashboard');
-      } else if (isStaff) {
-        router.push('/admin/dashboard');
-      } else {
-        router.push('/customer/dashboard');
-      }
+      router.push(portalFor(res.user.roles).href);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
     } finally {

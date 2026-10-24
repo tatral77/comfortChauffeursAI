@@ -38,6 +38,8 @@ export default function ExternalAccountScreen() {
           <Text style={styles.status}>Status: Verified Fleet Partner</Text>
         </View>
 
+        <SecondaryButton title="MY VEHICLES AND GROUPS" onPress={() => router.push('/(external-chauffeur)/vehicles' as any)} style={styles.logoutBtn} />
+
         <NotificationSettingsCard />
         <RoleSwitcher />
 

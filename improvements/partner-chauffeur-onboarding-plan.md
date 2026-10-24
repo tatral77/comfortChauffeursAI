@@ -118,3 +118,16 @@ Suggested sequence: **1, then 2, then 3, then 4, then 5**. After phases 1 and 2 
 - Document expiry: the daily alerts already warn staff; also warn the partner by notification and email 30 and 7 days before.
 - Rejected applicants who re-apply: reuse the account, start a new application.
 - Data protection: partner documents and vehicle records are covered by the retention rules; add them to the deletion/export procedure.
+
+---
+
+## 8. Build status (2026-10-25)
+
+| Phase | Status |
+|---|---|
+| 1 Acceptance, rejection and "more information" email and notice | Done |
+| 2 Partner directory, detail, edit, status (API, web, mobile admin list and status) | Done |
+| 3 Partner vehicles: add and edit (web, mobile), mandatory documents, staff approval gate, re-approval on every edit | Done. Vehicle document upload is on the web console; the phone app shows what is missing but does not yet upload (needs an image/document picker package). |
+| 4 Eligibility, groups from the partner page, auto-join setting (off / pending / approved), areas covered | Done (web); phone shows the partner's group view |
+| 5 Getting-started checklist on the partner dashboard | Done (web). Not done: a Partners badge count in the Staff Desk menu (the staff bell already announces new items). |
+| 6 Tests | `tests/partner_onboarding.test.js` (35+ checks) is part of the suite runner |
