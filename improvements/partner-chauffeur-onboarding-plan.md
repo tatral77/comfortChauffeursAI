@@ -104,6 +104,13 @@ Suggested sequence: **1, then 2, then 3, then 4, then 5**. After phases 1 and 2 
 6. Sender name and address for the acceptance email, and any wording you want in it.
 7. Can the partner **edit their own business/contact details** after approval, or only staff? (Plan: staff only, partner requests changes.)
 
+## 6b. Decisions taken (2026-10-25)
+1. **Staff re-approve every vehicle edit.** Any change to an approved vehicle's details sends it back to pending until staff approve it again.
+2. **Documents are mandatory** for both the vehicle (MOT, insurance, V5C, PHV vehicle licence) and the chauffeur (PHV driver licence, DVLA driving licence). A vehicle cannot be approved, and a partner cannot join a group, until they are approved and in date.
+3. **Auto-join is a setting, controlled by admins** (default off): when on, a partner whose vehicle has just been approved is added as *pending* to every group they are eligible for.
+4. **A partner cannot be added to any group until a vehicle of theirs is approved** (the API refuses, not just the screen).
+5. Still open (defaults used): who may suspend (admin and operations, reason required), sender of the acceptance email (the standard company sender), partner edits to their own business details (staff only).
+
 ## 7. Risks and edge cases
 - A suspended partner with committed jobs: staff see a warning listing them; jobs are not silently dropped.
 - Duplicate registration plates between partners or with company fleet vehicles: reject with a clear message.

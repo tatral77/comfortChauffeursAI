@@ -19,6 +19,12 @@ export interface EmailOutboxPayload {
   rawContent?: string;
   fullData?: Record<string, any>;
   submittedAt?: string;
+  /** Friendly emails (partner decisions): own heading, badge, button and plain-text body. */
+  heading?: string;
+  badge?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  plainText?: string;
   [key: string]: any;
 }
 
@@ -188,7 +194,9 @@ export class EmailOutboxService implements OnModuleInit {
       const hasLogo = fs.existsSync(LOGO_PATH);
       const plainText = isQuote
         ? this.buildQuotationPlainText(payload, item)
-        : this.buildDefaultPlainText(payload, item);
+        : payload.plainText
+          ? `${payload.plainText}${plainFooter()}`
+          : this.buildDefaultPlainText(payload, item);
 
       const htmlContent = isQuote
         ? this.renderQuotationEmail(payload, item, hasLogo)
@@ -287,7 +295,10 @@ export class EmailOutboxService implements OnModuleInit {
     let badge = 'Notice';
     let clientFacing = true;
 
-    if (rawType.includes('booking_acknowledgment') || rawType.includes('booking_customer')) {
+    if (rawType.includes('partner_decision')) {
+      title = payload.heading || 'Your application';
+      badge = payload.badge || 'Partner application';
+    } else if (rawType.includes('booking_acknowledgment') || rawType.includes('booking_customer')) {
       title = 'Booking Request Received';
       badge = 'Client confirmation';
     } else if (rawType.includes('booking')) {
@@ -371,6 +382,7 @@ export class EmailOutboxService implements OnModuleInit {
     if (rawType.includes('password_reset') && firstUrl) cta = { label: 'Reset password', url: firstUrl };
     else if (rawType.includes('verification') && firstUrl) cta = { label: 'Verify email', url: firstUrl };
     else if (rawType.includes('payment_link') && firstUrl) cta = { label: 'Pay securely', url: firstUrl };
+    else if (payload.ctaUrl) cta = { label: payload.ctaLabel || 'Open', url: String(payload.ctaUrl) };
     else if (clientFacing && !token) cta = { label: 'Contact us', url: BUSINESS_INFO.emailMailto };
 
     if (clientFacing && !token) {

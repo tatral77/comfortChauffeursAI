@@ -200,6 +200,22 @@ Comfort Chauffeurs Concierge`;
     }
   }
 
+  /** Queues one email through the outbox. The event key makes it safe to call twice: the second call does nothing. Never throws. */
+  async queueEmail(opts: { eventKey: string; recordType: string; recordId: string; template: string; to: string; subject: string; payload: Record<string, any> }) {
+    try {
+      if (!opts.to) return;
+      const from = process.env.EMAIL_FROM || 'info@comfortchauffeur.com';
+      await this.db.query(
+        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, reply_to, subject, payload, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending') ON CONFLICT DO NOTHING`,
+        [opts.eventKey.slice(0, 100), opts.recordType, opts.recordId, opts.template, opts.to, from, opts.subject,
+         JSON.stringify({ senderName: 'Comfort Chauffeurs', senderEmail: from, subject: opts.subject, submittedAt: new Date().toISOString(), ...opts.payload })]
+      );
+    } catch (err: any) {
+      this.logger.warn(`queueEmail failed: ${err.message}`);
+    }
+  }
+
   /** Notifies a company chauffeur by their chauffeur record id. Never throws. */
   async notifyChauffeur(chauffeurId: string, dto: Omit<CreateNotificationDto, 'userId'>) {
     try {

@@ -19,7 +19,7 @@ const SUITES = {
   main: [
     'sprint0_security', 'acceptance', 'phase2_acceptance', 'phase3_acceptance', 'phase4_acceptance',
     'phase5_acceptance', 'phase6_acceptance', 'mobile_phase_m1_acceptance', 'mobile_phase_m2_acceptance',
-    'mobile_phase_m3_acceptance', 'document_uploads', 'idempotency_concurrency', 'defect_dedupe', 'email_flows', 'fleet_admin', 'site_content', 'push_notifications', 'dispatch_foundation', 'money_rules', 'dispatch_assignment', 'dispatch_marketplace', 'dispatch_quotations', 'dispatch_ride', 'dispatch_reviews', 'dispatch_ledger', 'dispatch_payments', 'dispatch_mobile', 'dispatch_acceptance', 'dispatch_security', 'comprehensive_events', 'partner_links', 'quote_drafts', 'captcha', 'staff_notifications'
+    'mobile_phase_m3_acceptance', 'document_uploads', 'idempotency_concurrency', 'defect_dedupe', 'email_flows', 'fleet_admin', 'site_content', 'push_notifications', 'dispatch_foundation', 'money_rules', 'dispatch_assignment', 'dispatch_marketplace', 'dispatch_quotations', 'dispatch_ride', 'dispatch_reviews', 'dispatch_ledger', 'dispatch_payments', 'dispatch_mobile', 'dispatch_acceptance', 'dispatch_security', 'comprehensive_events', 'partner_links', 'quote_drafts', 'captcha', 'staff_notifications', 'partner_onboarding'
   ],
   throttled: ['sprint1_security'],
   web: ['web_cookie_auth']

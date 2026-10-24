@@ -9,6 +9,7 @@ import {
 import { approximateLocation } from '../common/location';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   ApplyPartnerDto,
   ReviewApplicationDto,
@@ -276,8 +277,111 @@ export class ProvidersService {
       return {
         applicationId,
         status: newStatus,
-        providerId: createdProviderId
+        providerId: createdProviderId,
+        _decision: { userId: app.user_id, applicantType: app.applicant_type, formData: typeof app.form_data === 'string' ? JSON.parse(app.form_data) : app.form_data || {}, notes: dto.notes || dto.rejectionReason || '' }
       };
+    }).then((result: any) => {
+      // Told after the decision is saved, so a failed email never undoes it.
+      const { _decision, ...clean } = result;
+      this.notifyApplicantOfDecision(applicationId, clean.status, _decision).catch(() => undefined);
+      return clean;
+    });
+  }
+
+  /** In-app notice and email to the applicant for approve, reject and "more information": one email per decision. */
+  private async notifyApplicantOfDecision(
+    applicationId: string,
+    status: string,
+    d: { userId: string; applicantType: string; formData: any; notes: string }
+  ) {
+    const user = (await this.db.query(`SELECT email, full_name FROM profiles WHERE id = $1`, [d.userId])).rows[0];
+    if (!user) return;
+    const web = process.env.WEB_BASE_URL || 'https://comfortchauffeur.com';
+    const isCompany = d.applicantType === 'company';
+    const consolePath = isCompany ? '/partner-company/dashboard' : '/external-chauffeur/dashboard';
+    const name = String(d.formData?.contactName || user.full_name || '').trim().split(/\s+/)[0] || 'there';
+    const note = String(d.notes || '').trim();
+    const ref = applicationId.slice(0, 8);
+
+    let subject = '';
+    let heading = '';
+    let badge = 'Partner application';
+    let text = '';
+    let ctaLabel = '';
+    let ctaUrl = '';
+    let title = '';
+    let body = '';
+    let route: string | undefined;
+
+    if (status === 'approved') {
+      title = 'Your application is approved';
+      body = 'Welcome to Comfort Chauffeurs. Sign in to add your vehicle details.';
+      subject = 'Welcome to Comfort Chauffeurs: your application is approved';
+      heading = 'Your application is approved';
+      badge = 'Accepted';
+      ctaLabel = 'Log in to your console';
+      ctaUrl = `${web}/auth/login?redirect=${encodeURIComponent(consolePath)}`;
+      route = isCompany ? '/(partner-company)' : '/(external-chauffeur)';
+      text = `Dear ${name},
+
+We are pleased to tell you that your application to work with Comfort Chauffeurs has been approved. Welcome to the network.
+
+What to do next:
+1. Log in to your console: ${ctaUrl}
+2. Add your vehicle details: type, make, model, registration, MOT, insurance and PHV licence dates, with the supporting documents.
+3. Our team will check them. Once your vehicle is approved you become eligible to join our supplier groups and receive job opportunities.
+
+If anything is unclear, call us on ${BUSINESS_INFO.phone} or reply to this email.
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else if (status === 'information_required') {
+      title = 'We need more information';
+      body = note ? `${note}`.slice(0, 200) : 'Please review your application and send us the details we asked for.';
+      subject = 'Comfort Chauffeurs: we need a little more information';
+      heading = 'We need more information';
+      badge = 'Action needed';
+      ctaLabel = 'Update your application';
+      ctaUrl = `${web}/work-with-us`;
+      text = `Dear ${name},
+
+Thank you for applying to work with Comfort Chauffeurs. Before we can decide, we need a little more information:
+
+${note || 'Please check your application and documents and send us anything that is missing.'}
+
+You can update your application here: ${ctaUrl}
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else if (status === 'rejected') {
+      title = 'Update on your application';
+      body = 'We are sorry: we cannot take your application forward at this time.';
+      subject = 'Comfort Chauffeurs: an update on your application';
+      heading = 'An update on your application';
+      badge = 'Decision';
+      text = `Dear ${name},
+
+Thank you for your interest in working with Comfort Chauffeurs and for the time you took to apply.
+
+After reviewing your application we are not able to take it forward at this time.${note ? `\n\nReviewer's note: ${note}` : ''}
+
+You are welcome to apply again in future if your circumstances change.
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else {
+      return;
+    }
+
+    await this.notifications.createNotification({ userId: d.userId, title, body, category: 'booking_update', reference: ref, route, data: { applicationId, decision: status } });
+    await this.notifications.queueEmail({
+      eventKey: `partner-decision-${applicationId}-${status}-${Date.now().toString(36)}`,
+      recordType: 'partner_application',
+      recordId: applicationId,
+      template: 'partner_decision',
+      to: user.email,
+      subject,
+      payload: { type: 'partner_decision', reference: ref, heading, badge, ctaLabel, ctaUrl, rawContent: text, plainText: text }
     });
   }
 
