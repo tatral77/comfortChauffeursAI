@@ -103,6 +103,16 @@ export class ProvidersService {
        RETURNING *;`,
       [applicationId]
     );
+    // Staff are told when an applicant sends an application back in (for example after we asked for more information).
+    const again = app.status !== 'draft' && app.status !== 'submitted';
+    this.notifications
+      .notifyRoles({
+        title: again ? 'Partner application updated' : 'New partner application',
+        body: again ? 'An applicant has sent their application back in for review.' : 'A chauffeur or company has applied to work with us.',
+        category: 'alert',
+        route: '/(admin)/partners'
+      })
+      .catch(() => undefined);
     return res.rows[0];
   }
 

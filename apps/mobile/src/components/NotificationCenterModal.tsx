@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   FlatList,
   Platform,
+  ScrollView,
   TouchableWithoutFeedback
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -14,10 +15,12 @@ import { useAuth } from '../auth/AuthContext';
 import { safeRoute } from '../notifications/NotificationService';
 import { colors, layout, spacing, typography } from '../theme/tokens';
 import { useNotifications, AppNotification } from '../notifications/NotificationContext';
+import { GROUP_TABS, groupOf, NotificationGroup } from '../notifications/groups';
 
 export const NotificationCenterModal: React.FC = () => {
   const router = useRouter();
   const { activeRole } = useAuth();
+  const [tab, setTab] = React.useState<'all' | NotificationGroup>('all');
   const {
     notifications,
     unreadCount,
@@ -54,6 +57,25 @@ export const NotificationCenterModal: React.FC = () => {
       /* navigation not ready: the item stays in the list */
     }
   };
+
+  const getGroupBadge = (item: AppNotification) => {
+    switch (groupOf(item)) {
+      case 'messages':
+        return { label: 'MESSAGE', bg: 'rgba(16, 185, 129, 0.15)', text: '#34D399' };
+      case 'expiry':
+        return { label: 'EXPIRING', bg: 'rgba(239, 68, 68, 0.15)', text: '#F87171' };
+      case 'partners':
+        return { label: 'WORK WITH US', bg: 'rgba(168, 85, 247, 0.15)', text: '#C4B5FD' };
+      case 'bookings':
+        return { label: 'BOOKING', bg: 'rgba(59, 130, 246, 0.15)', text: '#60A5FA' };
+      default:
+        return getCategoryBadge(item.category);
+    }
+  };
+
+  const isStaff = activeRole === 'admin';
+  const shown = isStaff && tab !== 'all' ? notifications.filter((n) => groupOf(n) === tab) : notifications;
+  const unreadIn = (key: 'all' | NotificationGroup) => notifications.filter((n) => !n.isRead && (key === 'all' || groupOf(n) === key)).length;
 
   const getCategoryBadge = (category: string) => {
     switch (category) {
@@ -130,22 +152,37 @@ export const NotificationCenterModal: React.FC = () => {
             )}
           </View>
 
+          {isStaff && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+              {GROUP_TABS.map((t) => {
+                const n = unreadIn(t.key);
+                const active = tab === t.key;
+                return (
+                  <TouchableOpacity key={t.key} onPress={() => setTab(t.key)} style={[styles.tabChip, active && styles.tabChipActive]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+                    <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{t.label}</Text>
+                    {n > 0 && <View style={styles.tabCount}><Text style={styles.tabCountText}>{n > 99 ? '99+' : n}</Text></View>}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+
           {/* Notification List */}
-          {notifications.length === 0 ? (
+          {shown.length === 0 ? (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyIcon}>🛡️</Text>
-              <Text style={styles.emptyTitle}>All Clear</Text>
+              <Text style={styles.emptyTitle}>{tab === 'all' || !isStaff ? 'All Clear' : 'Nothing here'}</Text>
               <Text style={styles.emptyBody}>
                 You have no active alerts. Journey communications, chauffeur dispatch updates, and quotes will appear here live.
               </Text>
             </View>
           ) : (
             <FlatList
-              data={notifications}
+              data={shown}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
               renderItem={({ item }) => {
-                const badge = getCategoryBadge(item.category);
+                const badge = isStaff ? getGroupBadge(item) : getCategoryBadge(item.category);
                 return (
                   <TouchableOpacity
                     style={[styles.itemCard, !item.isRead && styles.itemCardUnread]}
@@ -192,6 +229,13 @@ export const NotificationCenterModal: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  tabRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: 8 },
+  tabChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.charcoalBorder },
+  tabChipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
+  tabChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  tabChipTextActive: { color: colors.charcoal },
+  tabCount: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  tabCountText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',

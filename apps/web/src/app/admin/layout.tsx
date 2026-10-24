@@ -15,6 +15,7 @@ import { getStoredUser, clearAuthSession } from '@/lib/auth';
 import { PortalShell } from '@/components/PortalShell';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
 import { LoadingState } from '@/components/LoadingState';
+import { StaffNotificationBell } from '@/components/StaffNotificationBell';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -78,7 +79,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   );
 
   return (
-    <PortalShell portal="Staff Desk" user={user} items={visibleItems} onLogout={handleLogout} maxWidth={1440}>
+    <PortalShell portal="Staff Desk" user={user} items={visibleItems} onLogout={handleLogout} maxWidth={1440} accountExtra={<StaffNotificationBell />}>
       {children}
     </PortalShell>
   );

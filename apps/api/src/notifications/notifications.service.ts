@@ -14,6 +14,17 @@ export interface CreateNotificationDto {
   route?: string;
 }
 
+/** The tab a notification belongs to in the staff bell: messages, expiry reminders, partner (work with us) items, bookings, or other. */
+export function notificationGroup(n: { category?: string; title?: string; body?: string; data?: any }): 'messages' | 'expiry' | 'partners' | 'bookings' | 'other' {
+  const route = String(n.data?.route || '');
+  const text = `${n.title || ''} ${n.body || ''}`;
+  if (n.category === 'chat' || n.category === 'message') return 'messages';
+  if (/expir/i.test(text)) return 'expiry';
+  if (/partners|marketplace|supplier|opportunit/i.test(route) || /partner application|compliance document|work with us|supplier|opportunit/i.test(text)) return 'partners';
+  if (/\/booking\/|\/bookings|enquir|dispatch/i.test(route) || ['booking_update', 'quote', 'dispatch'].includes(String(n.category))) return 'bookings';
+  return 'other';
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -51,7 +62,8 @@ export class NotificationsService {
         data: r.data,
         isRead: r.is_read,
         readAt: r.read_at,
-        createdAt: r.created_at
+        createdAt: r.created_at,
+        group: notificationGroup(r)
       })),
       unreadCount: countRes.rows[0]?.unread_count || 0
     };

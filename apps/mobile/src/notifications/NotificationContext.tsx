@@ -12,6 +12,7 @@ export interface AppNotification {
   title: string;
   body: string;
   category: string;
+  group?: string;
   reference?: string;
   data?: any;
   isRead: boolean;
@@ -44,7 +45,9 @@ const NotificationContext = createContext<NotificationContextType>({
 });
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token } = useAuth();
+  const { token, activeRole } = useAuth();
+  // Staff see every notice in the bell, messages included; everyone else counts messages on the Chats tab instead.
+  const isStaff = activeRole === 'admin';
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isCenterVisible, setIsCenterVisible] = useState(false);
@@ -102,8 +105,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const res = await api.getNotifications(30);
       const all: AppNotification[] = res.notifications || [];
       // Chat messages are counted on the Chats tab, so the bell lists and counts everything else.
-      const items = all.filter((n) => n.category !== 'chat');
-      const chatUnread = all.filter((n) => n.category === 'chat' && !n.isRead).length;
+      const items = isStaff ? all : all.filter((n) => n.category !== 'chat');
+      const chatUnread = isStaff ? 0 : all.filter((n) => n.category === 'chat' && !n.isRead).length;
       const allUnread = res.unreadCount || 0;
       const unread = Math.max(0, allUnread - chatUnread);
 
@@ -131,7 +134,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     } catch {
       // Silently handle background polling failures
     }
-  }, [token]);
+  }, [token, isStaff]);
 
   useEffect(() => {
     if (!token) {

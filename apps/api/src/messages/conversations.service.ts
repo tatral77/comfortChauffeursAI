@@ -117,7 +117,7 @@ export class ConversationsService {
       this.notifications.createNotification({ userId: j.customer_user_id, title: `Message from ${role === 'chauffeur' ? 'your chauffeur' : 'Comfort Chauffeurs'}`, body: preview, category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId } }).catch(() => undefined);
     }
     if (role !== 'staff') {
-      this.notifications.notifyRoles({ title: `${role === 'customer' ? 'Customer' : 'Chauffeur'} message`, body: `${j.public_reference}: ${preview}`.slice(0, 220), category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId } }, ['admin', 'operations'], user.id).catch(() => undefined);
+      this.notifications.notifyRoles({ title: `${role === 'customer' ? 'Customer' : 'Chauffeur'} message`, body: `${j.public_reference}: ${preview}`.slice(0, 220), category: 'chat', reference: j.public_reference, route: `/chat/${jobId}`, data: { chat: true, jobId, bookingId: j.booking_id } }, ['admin', 'operations'], user.id).catch(() => undefined);
     }
     return { id: row.id, at: row.created_at };
   }

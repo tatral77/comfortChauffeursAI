@@ -25,7 +25,7 @@ const initials = (name?: string) =>
  * screens the menu becomes a compact, scrollable strip under the main menu.
  */
 export function PortalShell({
-  portal, user, items, onLogout, children, maxWidth = 1280
+  portal, user, items, onLogout, children, maxWidth = 1280, accountExtra
 }: {
   portal: string;
   user: { fullName?: string; roles: string[] } | null;
@@ -33,6 +33,8 @@ export function PortalShell({
   onLogout: () => void;
   children: React.ReactNode;
   maxWidth?: number;
+  /** Shown beside the person's name at the top of the side menu (the staff notification bell). */
+  accountExtra?: React.ReactNode;
 }) {
   const pathname = usePathname() || '';
   const all = user?.roles || [];
@@ -42,11 +44,18 @@ export function PortalShell({
     <div className="portal-shell">
       <aside className="portal-side" aria-label={`${portal} menu`}>
         <div className="portal-account">
-          <div className="portal-avatar" aria-hidden="true">{initials(user?.fullName)}</div>
-          <div className="portal-account-text">
-            <div className="portal-name" title={user?.fullName}>{user?.fullName || 'Signed in'}</div>
-            <div className="portal-role">{roles.slice(0, 2).map((r) => ROLE_LABEL[r] || r.replace(/_/g, ' ')).join(' · ')}</div>
+          <div className="portal-account-top">
+            <div className="portal-avatar" aria-hidden="true">{initials(user?.fullName)}</div>
+            <div className="portal-account-text">
+              <div className="portal-name" title={user?.fullName}>{user?.fullName || 'Signed in'}</div>
+              <div className="portal-role">{roles.slice(0, 2).map((r) => ROLE_LABEL[r] || r.replace(/_/g, ' ')).join(' · ')}</div>
+            </div>
+            {accountExtra && <div className="portal-account-extra">{accountExtra}</div>}
           </div>
+          <button type="button" className="portal-signout-top" onClick={onLogout} aria-label={`Sign out ${user?.fullName || ''}`.trim()}>
+            <LogOut size={14} aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
         </div>
 
         <div className="portal-label">{portal}</div>
@@ -63,10 +72,6 @@ export function PortalShell({
           })}
         </nav>
 
-        <button type="button" className="portal-signout" onClick={onLogout}>
-          <LogOut size={16} aria-hidden="true" />
-          <span>Sign out</span>
-        </button>
       </aside>
 
       <div className="portal-content portal-light">

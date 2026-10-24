@@ -103,6 +103,25 @@ export class ComplianceAlertsService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
+      // Partner paperwork (licences, insurance, MOT...) that is approved but about to run out.
+      const docs = await this.db.query(
+        `SELECT d.id, d.document_type, d.expiry_date, COALESCE(p.business_name, c.full_name, 'a partner') AS owner
+         FROM compliance_documents d
+         LEFT JOIN providers p ON p.id = d.provider_id
+         LEFT JOIN chauffeurs c ON c.id = d.chauffeur_id
+         WHERE d.status = 'approved' AND d.expiry_date IS NOT NULL AND d.expiry_date <= CURRENT_DATE + ${WARN_DAYS}`
+      );
+      for (const d of docs.rows) {
+        const left = this.days(d.expiry_date);
+        const kind = String(d.document_type || 'document').replace(/_/g, ' ');
+        items.push({
+          key: `document:${d.id}:${this.dateKey(d.expiry_date)}`,
+          title: left < 0 ? `Partner document EXPIRED: ${kind}` : `Partner document expiring: ${kind}`,
+          body: `${d.owner}: ${left < 0 ? `expired ${-left} day${left === -1 ? '' : 's'} ago` : `expires in ${left} day${left === 1 ? '' : 's'} (${this.dateKey(d.expiry_date)})`}.`,
+          route: '/(admin)/partners'
+        });
+      }
+
       for (const item of items) {
         if (sent >= MAX_PER_RUN) break;
         const claimed = await this.db.query(
