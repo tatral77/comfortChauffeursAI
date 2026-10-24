@@ -1613,3 +1613,49 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .nb-empty, .nb-error { padding: 28px 16px; text-align: center; color: #6b7280; font-size: 0.9rem; }
 .nb-error { color: #b3372b; }
 @media (max-width: 900px) { .nb-panel { max-height: 70vh; } }
+
+
+/* Staff Desk: partners directory and detail (light surfaces) */
+.pm-wrap { display: flex; flex-direction: column; gap: 18px; }
+.pm-back { display: inline-flex; align-items: center; gap: 6px; color: #8a6d1d; font-weight: 700; font-size: 0.88rem; }
+.pm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.pm-head h1 { font-family: var(--font-serif); font-size: 1.9rem; margin: 0 0 4px; color: #1f2933; }
+.pm-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pm-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; font-size: 0.82rem; }
+.pm-danger { color: #b3372b; border-color: #e5b3ad; }
+.pm-card { background: #ffffff; border: 1px solid #e3dccb; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05); }
+.pm-card h2 { font-family: var(--font-serif); font-size: 1.15rem; margin: 0 0 12px; color: #1f2933; }
+.pm-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.pm-card-head h2 { margin: 0; }
+.pm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.pm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; }
+.pm-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.78rem; color: #6b7280; }
+.pm-field input { padding: 9px 11px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; font-size: 0.92rem; }
+.pm-field input:focus { outline: 2px solid #b08d2f; outline-offset: 1px; }
+.pm-sub { font-size: 0.78rem; color: #6b7280; }
+.pm-warn-text { color: #a8620c; font-weight: 600; }
+.pm-empty { color: #6b7280; font-size: 0.9rem; margin: 6px 0; }
+.pm-error { padding: 10px 14px; border-radius: 8px; background: #fde8e6; color: #9b2c22; font-size: 0.9rem; margin-bottom: 12px; }
+.pm-banner { padding: 10px 14px; border-radius: 8px; background: #f3efe4; border: 1px solid #e3dccb; color: #3d4852; font-size: 0.9rem; }
+.pm-banner-warn { background: #fff3e0; border-color: #f0c987; color: #8a5200; }
+.pm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; font-size: 0.9rem; color: #2b3640; }
+.pm-link { color: #8a6d1d; font-weight: 700; text-decoration: underline; }
+.pm-name { font-weight: 700; color: #1f2933; text-decoration: none; }
+.pm-name:hover { color: #8a6d1d; text-decoration: underline; }
+.pm-filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.pm-filters select { padding: 9px 11px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; }
+.pm-search { display: flex; align-items: center; gap: 8px; flex: 1 1 280px; padding: 0 12px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #6b7280; }
+.pm-search input { flex: 1; border: 0; outline: none; padding: 9px 0; background: transparent; color: #1f2933; font-size: 0.92rem; }
+.pm-table-wrap { overflow-x: auto; border: 1px solid #e3dccb; border-radius: 10px; background: #fff; }
+.pm-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #2b3640; }
+.pm-table th { text-align: left; padding: 10px 12px; background: #f6f1e4; color: #6b5a22; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.pm-table td { padding: 11px 12px; border-top: 1px solid #efe9da; vertical-align: top; }
+.pm-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: capitalize; margin-right: 6px; }
+.pm-chip-lg { font-size: 0.82rem; padding: 4px 12px; }
+.pm-good { background: #e1f3ea; color: #1d6b46; }
+.pm-warn { background: #fff0d6; color: #8a5200; }
+.pm-bad { background: #fde8e6; color: #9b2c22; }
+.pm-gold { background: #f6ecc9; color: #6b5a22; }
+.pm-date.pm-good { color: #1d6b46; }
+.pm-date.pm-warn { color: #a8620c; font-weight: 700; }
+.pm-date.pm-bad { color: #b3372b; font-weight: 700; }

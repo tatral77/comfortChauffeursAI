@@ -11,9 +11,18 @@ import {
   recordSettlementBatch
 } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { PartnersTab } from '@/components/admin/PartnersTab';
 
 export default function AdminProvidersPage() {
-  const [activeTab, setActiveTab] = useState<'applications' | 'documents' | 'payables'>('applications');
+  const [activeTab, setActiveTab] = useState<'applications' | 'partners' | 'documents' | 'payables'>('applications');
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'partners' || t === 'documents' || t === 'payables') setActiveTab(t);
+    } catch {
+      /* no query string */
+    }
+  }, []);
   const [applications, setApplications] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
   const [payables, setPayables] = useState<any[]>([]);
@@ -188,6 +197,20 @@ export default function AdminProvidersPage() {
           Partner Applications ({applications.length})
         </button>
         <button
+          onClick={() => setActiveTab('partners')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: '6px',
+            background: activeTab === 'partners' ? '#28313E' : 'transparent',
+            color: activeTab === 'partners' ? '#D7B65D' : '#9CA3AF',
+            border: 'none',
+            fontWeight: 700,
+            cursor: 'pointer'
+          }}
+        >
+          Partners
+        </button>
+        <button
           onClick={() => setActiveTab('documents')}
           style={{
             padding: '8px 18px',
@@ -216,6 +239,9 @@ export default function AdminProvidersPage() {
           Payables & Settlements ({payables.length})
         </button>
       </div>
+
+      {/* 0. PARTNERS TAB: every approved supplier */}
+      {activeTab === 'partners' && <PartnersTab />}
 
       {/* 1. APPLICATIONS TAB */}
       {activeTab === 'applications' && (

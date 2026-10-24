@@ -104,10 +104,77 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert(!plain.includes('{') && !plain.includes('FULL STRUCTURED'), 'plain text is a letter, not JSON');
   });
 
+  // ---------------- Phase 2: staff can see, edit and change the status of a partner
+  const providerId = (await q(`SELECT provider_id FROM partner_applications WHERE id = $1`, [A.appId]))[0].provider_id;
+  await check('the partner directory lists the approved partner with counts, and searches by name and email', async () => {
+    const list = await call('GET', '/api/v1/admin/partners', ops);
+    assert.strictEqual(list.status, 200, list.text);
+    const row = list.body.find((r) => r.id === providerId);
+    assert(row, 'partner is in the list');
+    assert.strictEqual(row.status, 'active');
+    assert.strictEqual(row.vehicles_total, 0);
+    const found = await call('GET', `/api/v1/admin/partners?q=${encodeURIComponent(A.email)}`, ops);
+    assert(found.body.some((r) => r.id === providerId));
+    const none = await call('GET', '/api/v1/admin/partners?q=zzz-no-such-partner', ops);
+    assert.strictEqual(none.body.length, 0);
+    assert.strictEqual((await call('GET', '/api/v1/admin/partners', A.token)).status, 403, 'a partner cannot open the directory');
+  });
+
+  await check('the partner detail shows the original application, members, vehicles, documents, groups and history', async () => {
+    const d = await call('GET', `/api/v1/admin/partners/${providerId}`, ops);
+    assert.strictEqual(d.status, 200, d.text);
+    assert.strictEqual(d.body.provider.contact_email, A.email);
+    assert.strictEqual(d.body.provider.bank_details, undefined, 'bank details are not sent to this screen');
+    assert.strictEqual(d.body.application.id, A.appId);
+    assert(d.body.members.some((m) => m.email === A.email && m.role === 'driver'));
+    for (const k of ['vehicles', 'documents', 'groups', 'jobs', 'history']) assert(Array.isArray(d.body[k]), k);
+    assert.strictEqual(d.body.openJobs, 0);
+    assert.strictEqual((await call('GET', `/api/v1/admin/partners/${crypto.randomUUID()}`, ops)).status, 404);
+  });
+
+  await check('staff edit partner details: validated, audited with before and after, and only by admin or operations', async () => {
+    const bad = await call('PATCH', `/api/v1/admin/partners/${providerId}`, ops, { contactEmail: 'not-an-email' });
+    assert.strictEqual(bad.status, 400, bad.text);
+    assert.strictEqual((await call('PATCH', `/api/v1/admin/partners/${providerId}`, ops, { businessName: '   ' })).status, 400);
+    const r = await call('PATCH', `/api/v1/admin/partners/${providerId}`, ops, { contactPhone: '+44 7700 900999', city: 'Reading', notAField: 'ignored' });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.body.fields.sort(), ['city', 'contactPhone']);
+    const row = (await q(`SELECT contact_phone, city FROM providers WHERE id = $1`, [providerId]))[0];
+    assert.strictEqual(row.city, 'Reading');
+    const ev = (await q(`SELECT previous_state, new_state FROM audit_events WHERE entity_type = 'partner' AND entity_id = $1 AND action = 'partner.updated' ORDER BY created_at DESC LIMIT 1`, [providerId]))[0];
+    assert.strictEqual(ev.previous_state.city, 'London');
+    assert.strictEqual(ev.new_state.city, 'Reading');
+    assert.strictEqual((await call('PATCH', `/api/v1/admin/partners/${providerId}`, A.token, { city: 'Leeds' })).status, 403);
+    assert.strictEqual((await call('PATCH', `/api/v1/admin/partners/${providerId}`, ops, { city: 'Reading' })).body.changed, false, 'no change, no audit row');
+  });
+
+  await check('suspending needs a reason, is recorded, tells the partner by notice and email, and reactivating restores them', async () => {
+    assert.strictEqual((await call('POST', `/api/v1/admin/partners/${providerId}/status`, ops, { status: 'suspended' })).status, 400, 'reason required');
+    assert.strictEqual((await call('POST', `/api/v1/admin/partners/${providerId}/status`, ops, { status: 'banana', reason: 'whatever it is' })).status, 400);
+    const s1 = await call('POST', `/api/v1/admin/partners/${providerId}/status`, ops, { status: 'suspended', reason: 'Insurance certificate under review' });
+    assert.strictEqual(s1.status, 201, s1.text);
+    assert.strictEqual(s1.body.changed, true);
+    const row = (await q(`SELECT status, status_reason, status_changed_by FROM providers WHERE id = $1`, [providerId]))[0];
+    assert.strictEqual(row.status, 'suspended');
+    assert.strictEqual(row.status_reason, 'Insurance certificate under review');
+    assert((await notes(A.userId)).some((n) => /suspended/i.test(n.title)));
+    assert((await mails(A.email)).some((m) => /suspended/i.test(m.subject) && /Insurance certificate under review/.test(m.payload.plainText)));
+    assert.strictEqual((await call('POST', `/api/v1/admin/partners/${providerId}/status`, ops, { status: 'suspended', reason: 'Insurance certificate under review' })).body.changed, false, 'same status again is a no-op');
+    const s2 = await call('POST', `/api/v1/admin/partners/${providerId}/status`, ops, { status: 'active' });
+    assert.strictEqual(s2.status, 201, s2.text);
+    const back = (await q(`SELECT status, status_reason FROM providers WHERE id = $1`, [providerId]))[0];
+    assert.strictEqual(back.status, 'active');
+    assert.strictEqual(back.status_reason, null);
+    const hist = (await call('GET', `/api/v1/admin/partners/${providerId}`, ops)).body.history.map((h) => h.action);
+    assert(hist.includes('partner.status_changed') && hist.includes('partner.updated'));
+    assert.strictEqual((await call('POST', `/api/v1/admin/partners/${providerId}/status`, A.token, { status: 'inactive', reason: 'trying it on' })).status, 403);
+  });
+
   // clean up everything this run created
   for (const x of [A, B, C]) {
     await db.query(`DELETE FROM user_notifications WHERE user_id = $1`, [x.userId]);
   }
+  await db.query(`DELETE FROM providers WHERE id = $1`, [providerId]);
   await db.end();
   console.log(failed ? `\n${failed} check(s) failed` : '\nAll partner onboarding checks passed.');
   process.exit(failed ? 1 : 0);

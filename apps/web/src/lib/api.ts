@@ -1299,3 +1299,12 @@ export const withdrawSupplierResponse = (id: string) => dispatchRequest('POST', 
 export const getSupplierOptions = (id: string) => dispatchRequest('GET', `/supplier/opportunities/${id}/options`);
 export const submitSupplierQuotation = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/supplier/opportunities/${id}/quotation`, data);
 export const getOpportunityComparison = (id: string) => dispatchRequest('GET', `/admin/opportunities/${id}/comparison`);
+
+/* PARTNERS (suppliers): staff directory, detail, edit and status */
+export const getPartners = (filters: Record<string, string> = {}) => {
+  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+  return dispatchRequest('GET', `/admin/partners${qs ? `?${qs}` : ''}`);
+};
+export const getPartner = (id: string) => dispatchRequest('GET', `/admin/partners/${id}`);
+export const updatePartner = (id: string, data: Record<string, unknown>) => dispatchRequest('PATCH', `/admin/partners/${id}`, data);
+export const setPartnerStatus = (id: string, status: string, reason?: string) => dispatchRequest('POST', `/admin/partners/${id}/status`, { status, reason });

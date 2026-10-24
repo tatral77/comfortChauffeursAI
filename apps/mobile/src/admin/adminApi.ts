@@ -92,6 +92,11 @@ export const adminApi = {
   reviewDocument: (id: string, action: 'approved' | 'rejected' | 'flagged', notes?: string) =>
     api.request<any>(`/admin/providers/documents/${encodeURIComponent(id)}/review`, { method: 'POST', body: j({ action, notes }) }),
 
+  // partners (approved suppliers)
+  partners: (status?: string, q?: string) => listReq(`/admin/partners${qs({ status, q })}`),
+  setPartnerStatus: (id: string, status: 'active' | 'suspended' | 'inactive', reason?: string) =>
+    api.request<any>(`/admin/partners/${encodeURIComponent(id)}/status`, { method: 'POST', body: j({ status, reason }) }),
+
   // finance
   financeSummary: () => api.request<any>('/finance/reports/summary'),
   payables: () => listReq('/admin/finance/payables'),

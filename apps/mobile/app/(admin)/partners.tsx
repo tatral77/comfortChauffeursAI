@@ -2,20 +2,24 @@ import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { api } from '../../src/api/client';
 import { adminApi } from '../../src/admin/adminApi';
-import { AdminScreen, Btn, Card, Chips, Empty, Notice, Pill, PromptModal, Row, fmtDate, fmtDateTime, label, statusTone, useAction, useLoad } from '../../src/admin/ui';
+import { AdminScreen, Btn, Card, Chips, Empty, Notice, Pill, PromptModal, Row, SearchField, fmtDate, fmtDateTime, label, statusTone, useAction, useLoad } from '../../src/admin/ui';
 import { colors, spacing } from '../../src/theme/tokens';
 
 type AppAction = 'approve' | 'reject' | 'request_information';
 type DocAction = 'approved' | 'rejected' | 'flagged';
 
 export default function AdminPartnersScreen() {
-  const [tab, setTab] = useState<'applications' | 'documents'>('applications');
+  const [tab, setTab] = useState<'applications' | 'partners' | 'documents'>('applications');
+  const [partnerFilter, setPartnerFilter] = useState('active');
+  const [partnerSearch, setPartnerSearch] = useState('');
+  const [partnerPrompt, setPartnerPrompt] = useState<{ id: string; name: string; status: 'suspended' | 'inactive' } | null>(null);
   const [appFilter, setAppFilter] = useState('submitted');
   const [docFilter, setDocFilter] = useState('pending_review');
 
   const apps = useLoad(() => adminApi.applications(appFilter), [appFilter]);
   const docs = useLoad(() => adminApi.documents(docFilter), [docFilter]);
-  const act = useAction(() => { apps.reload(); docs.reload(); });
+  const partners = useLoad(() => adminApi.partners(partnerFilter === 'all' ? undefined : partnerFilter, partnerSearch.trim() || undefined), [partnerFilter, partnerSearch]);
+  const act = useAction(() => { apps.reload(); docs.reload(); partners.reload(); });
   const [appPrompt, setAppPrompt] = useState<{ id: string; action: AppAction } | null>(null);
   const [docPrompt, setDocPrompt] = useState<{ id: string; action: DocAction } | null>(null);
 
@@ -32,9 +36,9 @@ export default function AdminPartnersScreen() {
   const appTitle = { approve: 'Approve application', reject: 'Reject application', request_information: 'Ask for more information' };
 
   return (
-    <AdminScreen title="Partners & Compliance" subtitle="Applications and documents" back onRefresh={() => { apps.pull(); docs.pull(); }} refreshing={apps.refreshing} error={tab === 'applications' ? apps.error : docs.error} onRetry={() => { apps.reload(); docs.reload(); }}>
+    <AdminScreen title="Partners & Compliance" subtitle="Applications, partners and documents" back onRefresh={() => { apps.pull(); docs.pull(); partners.pull(); }} refreshing={apps.refreshing} error={tab === 'applications' ? apps.error : tab === 'partners' ? partners.error : docs.error} onRetry={() => { apps.reload(); docs.reload(); partners.reload(); }}>
       {act.notice && <Notice type={act.notice.type} text={act.notice.text} />}
-      <Chips options={[{ value: 'applications', label: 'Applications' }, { value: 'documents', label: 'Documents' }]} value={tab} onChange={setTab} />
+      <Chips options={[{ value: 'applications', label: 'Applications' }, { value: 'partners', label: 'Partners' }, { value: 'documents', label: 'Documents' }]} value={tab} onChange={setTab} />
 
       {tab === 'applications' && (
         <>
@@ -64,6 +68,38 @@ export default function AdminPartnersScreen() {
                   <Btn title="Reject" small variant="danger" onPress={() => setAppPrompt({ id: a.id, action: 'reject' })} />
                 </View>
               )}
+            </Card>
+          ))}
+        </>
+      )}
+
+      {tab === 'partners' && (
+        <>
+          <SearchField value={partnerSearch} onChangeText={setPartnerSearch} placeholder="Search name, email, phone or registration" />
+          <Chips
+            options={[{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]}
+            value={partnerFilter}
+            onChange={setPartnerFilter}
+          />
+          {!partners.loading && (partners.data || []).length === 0 && <Empty text="No partners in this list. Approved applications appear here." />}
+          {(partners.data || []).slice(0, 60).map((p: any) => (
+            <Card key={p.id} accent={p.vehicles_pending > 0 || p.documents_pending > 0 ? '#FBBF24' : undefined}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+                <Text style={{ color: colors.white, fontSize: 16, flexShrink: 1 }}>{p.business_name}</Text>
+                <Pill text={p.status} tone={p.status === 'active' ? 'good' : p.status === 'suspended' ? 'warn' : 'bad'} />
+              </View>
+              <Row k="Type" v={p.type === 'company' ? 'Company' : 'Freelance chauffeur'} />
+              <Row k="Contact" v={`${p.contact_name} · ${p.contact_phone}`} />
+              <Row k="Email" v={p.contact_email} />
+              <Row k="Vehicles" v={`${p.vehicles_approved} approved${p.vehicles_pending ? `, ${p.vehicles_pending} to review` : ''}${p.vehicles_total === 0 ? ' (none added yet)' : ''}`} />
+              <Row k="Documents" v={p.documents_pending ? `${p.documents_pending} to review` : 'up to date'} vColor={p.documents_pending ? '#FBBF24' : undefined} />
+              <Row k="Groups" v={`${p.groups_approved} approved${p.groups_pending ? `, ${p.groups_pending} pending` : ''}`} />
+              {p.status_reason ? <Row k="Reason" v={p.status_reason} /> : null}
+              <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+                {p.status !== 'active' && <Btn title="Reactivate" small variant="good" onPress={() => act.run(`partner${p.id}`, () => adminApi.setPartnerStatus(p.id, 'active'), 'Partner reactivated.')} />}
+                {p.status === 'active' && <Btn title="Suspend" small variant="secondary" onPress={() => setPartnerPrompt({ id: p.id, name: p.business_name, status: 'suspended' })} />}
+                {p.status !== 'inactive' && <Btn title="Deactivate" small variant="danger" onPress={() => setPartnerPrompt({ id: p.id, name: p.business_name, status: 'inactive' })} />}
+              </View>
             </Card>
           ))}
         </>
@@ -101,6 +137,21 @@ export default function AdminPartnersScreen() {
         </>
       )}
 
+      <PromptModal
+        visible={!!partnerPrompt}
+        title={partnerPrompt ? `${partnerPrompt.status === 'suspended' ? 'Suspend' : 'Deactivate'} ${partnerPrompt.name}` : ''}
+        message="The partner stops receiving new job opportunities and is told the reason by email."
+        inputLabel="Reason (sent to the partner)"
+        required
+        confirmLabel={partnerPrompt?.status === 'suspended' ? 'Suspend' : 'Deactivate'}
+        danger
+        onCancel={() => setPartnerPrompt(null)}
+        onConfirm={async (text) => {
+          const p = partnerPrompt!;
+          setPartnerPrompt(null);
+          await act.run(`partner${p.id}`, () => adminApi.setPartnerStatus(p.id, p.status, text), `Partner ${p.status}.`);
+        }}
+      />
       <PromptModal
         visible={!!appPrompt}
         title={appPrompt ? appTitle[appPrompt.action] : ''}
