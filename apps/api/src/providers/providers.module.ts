@@ -9,11 +9,13 @@ import { PartnerVehiclesService } from './partner-vehicles.service';
 import { DatabaseModule } from '../database/database.module';
 import { OpportunitiesModule } from '../opportunities/opportunities.module';
 import { PartnerGroupsService } from './partner-groups.service';
+import { PartnerChangesService } from './partner-changes.service';
+import { PartnerChangesController, PartnerChangesAdminController } from './partner-changes.controller';
 
 @Module({
   imports: [DatabaseModule, OpportunitiesModule],
-  controllers: [ProvidersController, PartnersAdminController, PartnerVehiclesController],
-  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService],
+  controllers: [ProvidersController, PartnersAdminController, PartnerVehiclesController, PartnerChangesController, PartnerChangesAdminController],
+  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService, PartnerChangesService],
   exports: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService]
 })
 export class ProvidersModule {}

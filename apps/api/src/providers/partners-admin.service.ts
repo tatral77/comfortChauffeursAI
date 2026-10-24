@@ -8,7 +8,7 @@ export const PARTNER_STATUSES = ['active', 'suspended', 'inactive'] as const;
 type PartnerStatus = (typeof PARTNER_STATUSES)[number];
 
 /** Fields staff may edit on a partner, mapped to their columns. */
-const EDITABLE: Record<string, { column: string; max?: number; required?: boolean; date?: boolean }> = {
+export const EDITABLE: Record<string, { column: string; max?: number; required?: boolean; date?: boolean }> = {
   businessName: { column: 'business_name', max: 255, required: true },
   tradingName: { column: 'trading_name', max: 255 },
   companyNumber: { column: 'company_number', max: 100 },
@@ -23,6 +23,34 @@ const EDITABLE: Record<string, { column: string; max?: number; required?: boolea
   tflOperatorLicenceNumber: { column: 'tfl_operator_licence_number', max: 100 },
   tflOperatorLicenceExpiry: { column: 'tfl_operator_licence_expiry', date: true }
 };
+
+/**
+ * Checks the submitted fields against EDITABLE and returns only those that really change the stored value, as
+ * SQL assignments (placeholders start at $2; $1 is the partner id), plus the before and after values by field name.
+ */
+export function diffFields(before: Record<string, any>, dto: Record<string, any>) {
+  const sets: string[] = [];
+  const params: any[] = [];
+  const prev: Record<string, any> = {};
+  const next: Record<string, any> = {};
+  for (const [key, rule] of Object.entries(EDITABLE)) {
+    if (!(key in dto)) continue;
+    let v = dto[key];
+    v = v === null || v === undefined ? '' : String(v).trim();
+    if (rule.required && !v) throw new BadRequestException(`${key} cannot be empty.`);
+    if (rule.max && v.length > rule.max) throw new BadRequestException(`${key} is too long (max ${rule.max}).`);
+    if (key === 'contactEmail' && !/^\S+@\S+\.\S+$/.test(v)) throw new BadRequestException('contactEmail is not a valid email address.');
+    if (rule.date && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequestException(`${key} must be a date (YYYY-MM-DD).`);
+    const value = v === '' ? null : v;
+    const old = before[rule.column] instanceof Date ? isoDate(before[rule.column]) : before[rule.column];
+    if ((old ?? null) === value) continue;
+    params.push(value);
+    sets.push(`${rule.column} = $${params.length + 1}`);
+    prev[key] = old ?? null;
+    next[key] = value;
+  }
+  return { sets, params, prev, next };
+}
 
 /**
  * Staff view of the partners (suppliers) we work with: list, full detail, edit, and status. Everything staff change is
@@ -130,28 +158,9 @@ export class PartnersAdminService {
   async update(actorId: string, id: string, dto: Record<string, any>) {
     const before = (await this.db.query(`SELECT * FROM providers WHERE id = $1`, [id])).rows[0];
     if (!before) throw new NotFoundException('Partner not found.');
-    const sets: string[] = [];
-    const params: any[] = [id];
-    const prev: Record<string, any> = {};
-    const next: Record<string, any> = {};
-    for (const [key, rule] of Object.entries(EDITABLE)) {
-      if (!(key in dto)) continue;
-      let v = dto[key];
-      v = v === null || v === undefined ? '' : String(v).trim();
-      if (rule.required && !v) throw new BadRequestException(`${key} cannot be empty.`);
-      if (rule.max && v.length > rule.max) throw new BadRequestException(`${key} is too long (max ${rule.max}).`);
-      if (key === 'contactEmail' && !/^\S+@\S+\.\S+$/.test(v)) throw new BadRequestException('contactEmail is not a valid email address.');
-      if (rule.date && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequestException(`${key} must be a date (YYYY-MM-DD).`);
-      const value = v === '' ? null : v;
-      const old = before[rule.column] instanceof Date ? isoDate(before[rule.column]) : before[rule.column];
-      if ((old ?? null) === value) continue;
-      params.push(value);
-      sets.push(`${rule.column} = $${params.length}`);
-      prev[key] = old ?? null;
-      next[key] = value;
-    }
+    const { sets, params, prev, next } = diffFields(before, dto);
     if (!sets.length) return { changed: false };
-    await this.db.query(`UPDATE providers SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, params);
+    await this.db.query(`UPDATE providers SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...params]);
     await this.audit(actorId, id, 'partner.updated', prev, next);
     return { changed: true, fields: Object.keys(next) };
   }

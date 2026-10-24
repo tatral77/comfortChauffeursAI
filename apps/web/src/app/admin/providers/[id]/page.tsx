@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, PauseCircle, PlayCircle, Ban, Save } from 'lucide-react';
-import { getPartner, updatePartner, setPartnerStatus, reviewVehicleLink, setPartnerCoverage } from '@/lib/api';
+import { getPartner, updatePartner, setPartnerStatus, reviewVehicleLink, setPartnerCoverage, getPartnerChanges } from '@/lib/api';
+import PartnerChangeReview from '@/components/admin/PartnerChangeReview';
 import PartnerGroupsPanel from '@/components/admin/PartnerGroupsPanel';
 import CoverageEditor from '@/components/CoverageEditor';
 import { useDialogs } from '@/components/DialogProvider';
@@ -43,11 +44,13 @@ export default function PartnerDetailPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [changes, setChanges] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     try {
       const r: any = await getPartner(id);
       setData(r);
+      setChanges((await getPartnerChanges(id).catch(() => [])) as any[]);
       const f: Record<string, string> = {};
       for (const fd of FIELDS) f[fd.key] = fd.type === 'date' ? d10(r.provider[fd.col]) : r.provider[fd.col] || '';
       setForm(f);
@@ -163,6 +166,8 @@ export default function PartnerDetailPage() {
         <div role="status" className="pm-banner">Reason recorded: {p.status_reason} <span className="pm-sub">({dmy(p.status_changed_at)})</span></div>
       )}
       {data.hold && <div role="alert" className="pm-banner pm-banner-warn">Account on hold: {data.hold.reason}</div>}
+
+      <PartnerChangeReview requests={changes} onChanged={load} />
 
       <section className="pm-card">
         <div className="pm-card-head">

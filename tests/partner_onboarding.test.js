@@ -439,6 +439,112 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.strictEqual((await q(`SELECT status FROM provider_resource_links WHERE id = $1`, [linkId]))[0].status, 'suspended');
   });
 
+  // ---- change requests: approved partners cannot edit their details; they ask, with proof ----
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+  const proof = async (token, name = 'Proof.pdf') => {
+    const init = await call('POST', '/api/v1/providers/documents/uploads', token, { documentType: 'change_proof', documentName: name, mimeType: 'application/pdf', sizeBytes: PDF.length });
+    if (init.status !== 201) return { init };
+    const put = await fetch(`${API}${init.body.upload.path}`, { method: 'PUT', headers: { 'Content-Type': 'application/pdf', Authorization: `Bearer ${token}` }, body: PDF });
+    return { init, put: { status: put.status, body: await put.json().catch(() => null) } };
+  };
+  let changeId;
+  let proofId;
+
+  await check('a partner has no way to edit their own details; they can only read them', async () => {
+    const mine = await call('GET', '/api/v1/supplier/changes', pt);
+    assert.strictEqual(mine.status, 200, mine.text);
+    assert.strictEqual(mine.body.details.businessName, (await q(`SELECT business_name FROM providers WHERE id = $1`, [providerId]))[0].business_name);
+    assert(mine.body.fields.some((f) => f.key === 'contactPhone'));
+    for (const m of ['PUT', 'PATCH']) {
+      const r = await call(m, `/api/v1/admin/partners/${providerId}`, pt, { contactPhone: '07000000000' });
+      assert([401, 403, 404].includes(r.status), `${m} gave ${r.status}`);
+    }
+  });
+
+  await check('a request needs a reason, a real difference and at least one proof document', async () => {
+    assert.strictEqual((await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07111222333' }, reason: 'short', documentIds: [] })).status, 400);
+    const same = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactName: (await call('GET', '/api/v1/supplier/changes', pt)).body.details.contactName }, reason: 'Nothing is really different', documentIds: [] });
+    assert.strictEqual(same.status, 400);
+    const noProof = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07111222333' }, reason: 'I changed my number', documentIds: [] });
+    assert.strictEqual(noProof.status, 400);
+    assert(/proof/i.test(noProof.text), noProof.text);
+    const bad = await call('POST', '/api/v1/supplier/changes', pt, { changes: { status: 'active' }, reason: 'I want to change this', documentIds: [crypto.randomUUID()] });
+    assert.strictEqual(bad.status, 400);
+  });
+
+  await check('another partner\'s document, or a document of the wrong type, cannot be used as proof', async () => {
+    const wrong = await call('POST', '/api/v1/providers/documents/uploads', pt, { documentType: 'tfl_operator_licence', documentName: 'x.pdf', mimeType: 'application/pdf', sizeBytes: PDF.length, expiryDate: '2030-01-01' });
+    assert.strictEqual(wrong.status, 201, wrong.text);
+    const r = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07111222333' }, reason: 'I changed my number', documentIds: [wrong.body.document.id] });
+    assert.strictEqual(r.status, 400);
+  });
+
+  await check('a partner sends a change request with proof; staff are told and it shows as waiting', async () => {
+    const up = await proof(pt);
+    assert.strictEqual(up.put.status, 200, JSON.stringify(up.put.body));
+    proofId = up.init.body.document.id;
+    const r = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07111222333', city: `Windsor ${stamp}` }, reason: 'I have moved house and changed my number', documentIds: [proofId] });
+    assert.strictEqual(r.status, 201, r.text);
+    changeId = r.body.id;
+    assert.deepStrictEqual(r.body.fields.sort(), ['city', 'contactPhone']);
+    assert.strictEqual((await q(`SELECT change_request_id FROM compliance_documents WHERE id = $1`, [proofId]))[0].change_request_id, changeId);
+    assert((await q(`SELECT 1 FROM user_notifications WHERE title = 'Partner change request' AND data->>'requestId' = $1`, [changeId])).length >= 1, 'staff notice');
+    const details = (await call('GET', '/api/v1/supplier/changes', pt)).body;
+    assert.strictEqual(details.requests[0].status, 'pending');
+    assert.notStrictEqual(details.details.contactPhone, '07111222333', 'the details must not change before approval');
+    const again = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07999888777' }, reason: 'Sending another one now', documentIds: [proofId] });
+    assert.strictEqual(again.status, 409, 'only one waiting request at a time');
+  });
+
+  await check('staff see the request with its proof, and a partner cannot review or see staff data', async () => {
+    const list = await call('GET', `/api/v1/admin/partner-changes?status=pending&providerId=${providerId}`, ops);
+    assert.strictEqual(list.status, 200, list.text);
+    const row = list.body.find((x) => x.id === changeId);
+    assert(row && row.documents.length === 1 && row.changes.contactPhone.to === '07111222333');
+    const dl = await call('GET', `/api/v1/providers/documents/${proofId}/download`, ops);
+    assert.strictEqual(dl.status, 200, dl.text);
+    assert.strictEqual((await call('GET', '/api/v1/admin/partner-changes', pt)).status, 403);
+    assert.strictEqual((await call('POST', `/api/v1/admin/partner-changes/${changeId}/decision`, pt, { action: 'approve' })).status, 403);
+  });
+
+  await check('rejecting needs a reason, changes nothing, closes the proof and tells the partner by notice and email', async () => {
+    assert.strictEqual((await call('POST', `/api/v1/admin/partner-changes/${changeId}/decision`, ops, { action: 'reject' })).status, 400);
+    const r = await call('POST', `/api/v1/admin/partner-changes/${changeId}/decision`, ops, { action: 'reject', note: 'The letter is not dated.' });
+    assert(ok(r), r.text);
+    assert.notStrictEqual((await q(`SELECT contact_phone FROM providers WHERE id = $1`, [providerId]))[0].contact_phone, '07111222333');
+    assert.strictEqual((await q(`SELECT status FROM compliance_documents WHERE id = $1`, [proofId]))[0].status, 'rejected');
+    assert((await notes(A.userId)).some((n) => n.title === 'Your change request was not approved' && /not dated/.test(n.body)));
+    const m = (await mails(A.email)).find((x) => /not approved/.test(x.subject));
+    assert(m && /not dated/.test(JSON.stringify(m.payload)), 'email with the reason');
+    assert.strictEqual((await call('POST', `/api/v1/admin/partner-changes/${changeId}/decision`, ops, { action: 'approve' })).status, 409, 'decided requests cannot be decided again');
+  });
+
+  await check('approving applies the change, is audited with before and after, and the partner is told', async () => {
+    const before = (await q(`SELECT contact_phone, city FROM providers WHERE id = $1`, [providerId]))[0];
+    const up = await proof(pt, 'Utility bill.pdf');
+    const r1 = await call('POST', '/api/v1/supplier/changes', pt, { changes: { contactPhone: '07111222333', city: `Windsor ${stamp}` }, reason: 'Moved house, new bill attached', documentIds: [up.init.body.document.id] });
+    assert.strictEqual(r1.status, 201, r1.text);
+    const r = await call('POST', `/api/v1/admin/partner-changes/${r1.body.id}/decision`, ops, { action: 'approve', note: 'Bill checked.' });
+    assert(ok(r), r.text);
+    const now = (await q(`SELECT contact_phone, city FROM providers WHERE id = $1`, [providerId]))[0];
+    assert.strictEqual(now.contact_phone, '07111222333');
+    assert.strictEqual(now.city, `Windsor ${stamp}`);
+    const aud = await q(`SELECT previous_state, new_state FROM audit_events WHERE entity_id = $1 AND action = 'partner.updated' ORDER BY created_at DESC LIMIT 1`, [providerId]);
+    assert.strictEqual(aud[0].previous_state.contactPhone, before.contact_phone);
+    assert.strictEqual(aud[0].new_state.contactPhone, '07111222333');
+    assert((await notes(A.userId)).some((n) => n.title === 'Your change request was approved'));
+    assert.strictEqual((await q(`SELECT status FROM compliance_documents WHERE id = $1`, [up.init.body.document.id]))[0].status, 'approved');
+  });
+
+  await check('a waiting request can be withdrawn, and only by its own partner', async () => {
+    const up = await proof(pt, 'Another.pdf');
+    const r1 = await call('POST', '/api/v1/supplier/changes', pt, { changes: { postcode: 'RG1 1AA' }, reason: 'New postcode after the move', documentIds: [up.init.body.document.id] });
+    assert.strictEqual(r1.status, 201, r1.text);
+    assert.strictEqual((await call('DELETE', `/api/v1/supplier/changes/${r1.body.id}`, admin)).status, 403);
+    assert(ok(await call('DELETE', `/api/v1/supplier/changes/${r1.body.id}`, pt)));
+    assert.strictEqual((await q(`SELECT status FROM partner_change_requests WHERE id = $1`, [r1.body.id]))[0].status, 'withdrawn');
+  });
+
   // clean up everything this run created
   for (const x of [A, B, C]) {
     await db.query(`DELETE FROM user_notifications WHERE user_id = $1`, [x.userId]);
@@ -446,6 +552,7 @@ const ok = (r) => r.status >= 200 && r.status < 300;
   await db.query(`DELETE FROM dispatch_groups WHERE id = ANY($1::uuid[])`, [[grp1, grp2].filter(Boolean)]);
   await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' });
   await db.query(`DELETE FROM compliance_documents WHERE provider_id = $1`, [providerId]);
+  await db.query(`DELETE FROM partner_change_requests WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM provider_resource_links WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM physical_vehicles WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM providers WHERE id = $1`, [providerId]);

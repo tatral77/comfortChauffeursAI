@@ -1327,3 +1327,9 @@ export const setPartnerCoverage = (id: string, areas: Array<{ areaName: string; 
 export const getSupplierEligibility = () => dispatchRequest('GET', '/supplier/vehicles/eligibility');
 export const getSupplierCoverage = () => dispatchRequest('GET', '/supplier/vehicles/coverage');
 export const setSupplierCoverage = (areas: Array<{ areaName: string; postcodes: string[] }>) => dispatchRequest('PUT', '/supplier/vehicles/coverage', { areas });
+
+export const getMyChangeRequests = () => dispatchRequest('GET', '/supplier/changes');
+export const submitPartnerChange = (body: { changes: Record<string, string>; reason: string; documentIds: string[] }) => dispatchRequest('POST', '/supplier/changes', body);
+export const withdrawChangeRequest = (id: string) => dispatchRequest('DELETE', `/supplier/changes/${id}`);
+export const getPartnerChanges = (providerId: string) => dispatchRequest('GET', `/admin/partner-changes?providerId=${providerId}`);
+export const decidePartnerChange = (id: string, action: 'approve' | 'reject', note?: string) => dispatchRequest('POST', `/admin/partner-changes/${id}/decision`, { action, note });

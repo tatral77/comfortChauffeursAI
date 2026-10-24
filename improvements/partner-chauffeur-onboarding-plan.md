@@ -131,3 +131,13 @@ Suggested sequence: **1, then 2, then 3, then 4, then 5**. After phases 1 and 2 
 | 4 Eligibility, groups from the partner page, auto-join setting (off / pending / approved), areas covered | Done (web); phone shows the partner's group view |
 | 5 Getting-started checklist on the partner dashboard | Done (web). Not done: a Partners badge count in the Staff Desk menu (the staff bell already announces new items). |
 | 6 Tests | `tests/partner_onboarding.test.js` (35+ checks) is part of the suite runner |
+
+---
+
+## 9. Partner change requests and portal routing (2026-10-25)
+
+- **Partners cannot edit their approved details.** My Details (web, freelance chauffeur and company) shows them read-only. To change something the partner ticks the detail, types the new value, gives a reason and attaches proof (PDF/JPEG/PNG, scanned like every other document). Only one request can wait at a time; a waiting request can be withdrawn.
+- **Staff review** sits at the top of the partner page: each request shows old and new values, the reason and the proof (opened by a short-lived signed link). Approve applies the change (audited with before and after) and tells the partner by notice and email; Reject needs a reason. Proof documents are closed with the decision.
+- **Sender name** on every partner email is Comfort Chauffeurs; **suspend / reactivate / deactivate** by staff was already in Phase 2.
+- **Login routing:** freelance partners now land on the Partner portal and company coordinators on the company portal (previously everyone who was not staff or a company chauffeur landed on the Customer portal).
+- Not done: the same request form in the phone app, and a count badge for waiting change requests in the Staff Desk menu (the staff bell already announces them).

@@ -132,7 +132,8 @@ export const DOCUMENT_TYPES = [
   'v5c_logbook',
   'phv_vehicle_licence',
   'public_liability_insurance',
-  'dbs_certificate'
+  'dbs_certificate',
+  'change_proof'
 ] as const;
 
 /** Step 1 of a secure upload: metadata only. The file itself is sent to the returned upload path. */

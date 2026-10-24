@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Briefcase, Car, FileCheck, LayoutDashboard, Mail, Receipt, Search, User, Users, Wallet } from 'lucide-react';
+import { Briefcase, Car, FileCheck, LayoutDashboard, Mail, Receipt, Search, User, UserCog, Users, Wallet } from 'lucide-react';
 import { PortalShell } from '../../components/PortalShell';
 import { getStoredUser, clearAuthSession } from '../../lib/auth';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
@@ -44,6 +44,7 @@ export default function PartnerCompanyLayout({ children }: { children: React.Rea
     { href: '/partner-company/documents', label: 'Documents', icon: FileCheck },
     { href: '/partner-company/invoices', label: 'Invoices', icon: Receipt },
     { href: '/partner-company/settlements', label: 'Settlements', icon: Wallet },
+    { href: '/partner-company/details', label: 'My Details', icon: UserCog },
     { href: '/partner-company/account', label: 'My Account', icon: User }
   ];
 
