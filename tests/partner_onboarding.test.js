@@ -178,6 +178,8 @@ const ok = (r) => r.status >= 200 && r.status < 300;
   const vehicleBody = (extra = {}) => ({ category: 'Executive Saloon', make: 'Mercedes-Benz', model: 'E-Class', year: 2023, colour: 'Black', registrationPlate: plate, seatingCapacity: 4, motExpiryDate: nextYear, insuranceExpiryDate: nextYear, phvLicenceNumber: 'PHV-V-1234', phvLicenceExpiryDate: nextYear, ...extra });
   let vehicleId;
   let linkId;
+  let grp1;
+  let grp2;
 
   await check('the partner screen data lists the vehicle types and the documents that are required', async () => {
     const m = await call('GET', '/api/v1/supplier/vehicles/meta', pt);
@@ -243,6 +245,31 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.match(mid.body.error.message, /V5C logbook: expired/);
   });
 
+  await check('a partner whose vehicle is not approved yet cannot be added to a group, and the setting is admin-only', async () => {
+    const mk = async (name) => {
+      const g = await call('POST', '/api/v1/admin/dispatch-groups', admin, { name: `${name} ${stamp}`, vehicle_category: 'Executive Saloon', auto_membership: true });
+      assert(ok(g), g.text);
+      return g.body.id;
+    };
+    grp1 = await mk('PO Group One');
+    grp2 = await mk('PO Group Two');
+    const view = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body;
+    const row = view.find((x) => x.groupId === grp1);
+    assert(row, 'the group is listed for the partner');
+    assert.strictEqual(row.eligible, false);
+    assert(row.reasons.some((r) => /No approved, in-date vehicle/.test(r)), JSON.stringify(row.reasons));
+    assert.strictEqual(row.membership, null);
+    const add = await call('POST', `/api/v1/admin/dispatch-groups/${grp1}/members`, ops, { provider_id: providerId });
+    assert.strictEqual(add.status, 400, add.text);
+    assert.match(add.body.error.message, /not eligible/);
+    // the auto-join setting
+    assert.strictEqual((await call('GET', '/api/v1/admin/partners/settings', ops)).body.autoJoin, 'off', 'off by default');
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', ops, { autoJoin: 'pending' })).status, 403, 'operations cannot change it');
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'sometimes' })).status, 400);
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'pending' })).body.autoJoin, 'pending');
+    assert((await q(`SELECT 1 FROM audit_events WHERE entity_type = 'partner_settings' AND action = 'partner_settings.auto_join_changed'`)).length >= 1, 'audited');
+  });
+
   await check('with every required document approved and in date the vehicle is approved, and the partner is told', async () => {
     await db.query(`DELETE FROM compliance_documents WHERE vehicle_id = $1`, [vehicleId]);
     for (const t of ['mot_certificate', 'hire_and_reward_insurance', 'v5c_logbook', 'phv_vehicle_licence']) {
@@ -259,6 +286,106 @@ const ok = (r) => r.status >= 200 && r.status < 300;
     assert.strictEqual(l.body.vehicles[0].link_status, 'approved');
     assert.strictEqual(l.body.vehicles[0].category, 'Executive Saloon');
     assert.deepStrictEqual(l.body.partnerGaps, []);
+  });
+
+  await check('auto-join: with "pending" the partner is added to the group as pending when their vehicle is approved, and staff are told', async () => {
+    // the approval above ran with the setting on "pending"
+    const view = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body;
+    const g1 = view.find((x) => x.groupId === grp1);
+    assert.strictEqual(g1.eligible, true);
+    assert.strictEqual(g1.membership.status, 'pending');
+    const staff = (await call('GET', '/api/v1/notifications?limit=100', admin)).body.notifications;
+    assert(staff.some((n) => n.title === 'Partner added to groups: approval needed' && n.body.includes('PO Group One')));
+  });
+
+  await check('auto-join "off" only tells staff the partner is eligible; "approved" joins them straight in and tells the partner', async () => {
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' })).body.autoJoin, 'off');
+    await db.query(`DELETE FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [grp2, providerId]); // joined as pending by the first approval: start clean
+    const off = await call('POST', `/api/v1/admin/partners/${providerId}/groups/check`, ops);
+    assert(ok(off), off.text);
+    assert.deepStrictEqual(off.body.joined, []);
+    assert(off.body.eligible.some((n) => n.includes('PO Group Two')));
+    assert.strictEqual((await q(`SELECT 1 FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [grp2, providerId])).length, 0, 'not added');
+    assert((await call('GET', '/api/v1/notifications?limit=100', admin)).body.notifications.some((n) => n.title === 'Partner is now eligible for supplier groups'));
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'approved' })).body.autoJoin, 'approved');
+    const on = await call('POST', `/api/v1/admin/partners/${providerId}/groups/check`, ops);
+    assert(on.body.joined.some((n) => n.includes('PO Group Two')), JSON.stringify(on.body));
+    const m = (await q(`SELECT status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [grp2, providerId]))[0];
+    assert.strictEqual(m.status, 'approved');
+    assert((await notes(A.userId)).some((n) => n.title === 'You can now receive jobs'));
+    assert.strictEqual((await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' })).body.autoJoin, 'off', 'set back to off');
+  });
+
+  await check('a group that switched automatic membership off is never auto-joined', async () => {
+    const g3 = await call('POST', '/api/v1/admin/dispatch-groups', admin, { name: `PO Manual Only ${stamp}`, vehicle_category: 'Executive Saloon', auto_membership: false });
+    assert(ok(g3), g3.text);
+    await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'approved' });
+    const r = await call('POST', `/api/v1/admin/partners/${providerId}/groups/check`, ops);
+    assert(!r.body.joined.some((n) => n.includes('Manual Only')));
+    assert.strictEqual((await q(`SELECT 1 FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [g3.body.id, providerId])).length, 0);
+    await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' });
+    await db.query(`DELETE FROM dispatch_groups WHERE id = $1`, [g3.body.id]);
+  });
+
+  await check('staff approve, prefer and remove the partner from the partner page using the group actions', async () => {
+    const ap = await call('PUT', `/api/v1/admin/dispatch-groups/${grp1}/members/${providerId}`, ops, { status: 'approved', is_preferred: true, preference_rank: 1 });
+    assert(ok(ap), ap.text);
+    let g1 = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === grp1);
+    assert.strictEqual(g1.membership.status, 'approved');
+    assert.strictEqual(g1.membership.isPreferred, true);
+    assert.strictEqual((await call('PUT', `/api/v1/admin/dispatch-groups/${grp1}/members/${providerId}`, ops, { status: 'removed' })).status, 400, 'a reason is needed to remove');
+    const rm = await call('PUT', `/api/v1/admin/dispatch-groups/${grp1}/members/${providerId}`, ops, { status: 'removed', reason: 'Group no longer needed' });
+    assert(ok(rm), rm.text);
+    g1 = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === grp1);
+    assert.strictEqual(g1.membership.status, 'removed');
+    // a removed partner is not re-added by auto-join (staff decisions stand)
+    await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'approved' });
+    await call('POST', `/api/v1/admin/partners/${providerId}/groups/check`, ops);
+    assert.strictEqual((await q(`SELECT status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [grp1, providerId]))[0].status, 'removed');
+    await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' });
+  });
+
+  await check('after a vehicle edit the partner is no longer eligible until staff approve it again', async () => {
+    const edit = await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, pt, vehicleBody({ colour: 'Silver' }));
+    assert.strictEqual(edit.status, 200, edit.text);
+    const g2 = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === grp2);
+    assert.strictEqual(g2.eligible, false);
+    assert(g2.reasons.some((r) => /No approved, in-date vehicle/.test(r)));
+    const back = await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/approve`, ops);
+    assert(ok(back), back.text);
+    assert.strictEqual((await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === grp2).eligible, true);
+    // put the colour back and approve again so the next checks start from an approved Black vehicle
+    assert.strictEqual((await call('PUT', `/api/v1/supplier/vehicles/${vehicleId}`, pt, vehicleBody())).status, 200);
+    assert(ok(await call('POST', `/api/v1/admin/providers/resource-links/${linkId}/approve`, ops)));
+  });
+
+  await check('the partner sees which groups they qualify for and why not; areas covered can be set by the partner or staff and change eligibility', async () => {
+    const e = await call('GET', '/api/v1/supplier/vehicles/eligibility', pt);
+    assert.strictEqual(e.status, 200, e.text);
+    const mine = e.body.find((x) => x.name.startsWith('PO Group Two'));
+    assert(mine && mine.eligible === true && ['member', 'pending', 'none'].includes(mine.status));
+    assert(e.body.every((x) => !('private_notes' in x) && !('membership' in x)), 'no staff-only fields');
+    // a group that names a service area needs matching coverage
+    const g4 = await call('POST', '/api/v1/admin/dispatch-groups', admin, { name: `PO Heathrow ${stamp}`, vehicle_category: 'Executive Saloon', service_area: 'Heathrow', auto_membership: true });
+    assert(ok(g4), g4.text);
+    const before = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === g4.body.id);
+    assert.strictEqual(before.eligible, false);
+    assert(before.reasons.some((r) => /Does not cover Heathrow/.test(r)), JSON.stringify(before.reasons));
+    assert.strictEqual((await call('PUT', '/api/v1/supplier/vehicles/coverage', pt, { areas: [{ areaName: 'Heathrow Airport', postcodes: 'TW6, !!' }] })).status, 400, 'bad postcode');
+    const set = await call('PUT', '/api/v1/supplier/vehicles/coverage', pt, { areas: [{ areaName: 'Heathrow Airport', postcodes: 'tw6, tw14' }, { areaName: 'Central London', postcodes: ['W1', 'SW1'] }] });
+    assert(ok(set), set.text);
+    assert.deepStrictEqual((await call('GET', '/api/v1/supplier/vehicles/coverage', pt)).body.map((a) => a.areaName).sort(), ['Central London', 'Heathrow Airport']);
+    assert.deepStrictEqual((await call('GET', '/api/v1/supplier/vehicles/coverage', pt)).body.find((a) => a.areaName === 'Heathrow Airport').postcodes, ['TW6', 'TW14']);
+    const after = (await call('GET', `/api/v1/admin/partners/${providerId}/groups`, ops)).body.find((x) => x.groupId === g4.body.id);
+    assert.strictEqual(after.eligible, true);
+    // staff can set it too, and that is audited; the partner detail shows it
+    const staffSet = await call('PUT', `/api/v1/admin/partners/${providerId}/coverage`, ops, { areas: [{ areaName: 'Heathrow Airport', postcodes: ['TW6'] }] });
+    assert(ok(staffSet), staffSet.text);
+    const detail = (await call('GET', `/api/v1/admin/partners/${providerId}`, ops)).body;
+    assert.deepStrictEqual(detail.coverage.map((a) => a.areaName), ['Heathrow Airport']);
+    assert((await q(`SELECT 1 FROM audit_events WHERE entity_type = 'partner' AND entity_id = $1 AND action = 'partner.coverage_changed'`, [providerId])).length >= 1);
+    assert.strictEqual((await call('PUT', `/api/v1/admin/partners/${providerId}/coverage`, pt, { areas: [] })).status, 403, 'a partner cannot use the staff route');
+    await db.query(`DELETE FROM dispatch_groups WHERE id = $1`, [g4.body.id]);
   });
 
   await check('any edit sends an approved vehicle back for approval; an unchanged save does nothing', async () => {
@@ -295,6 +422,8 @@ const ok = (r) => r.status >= 200 && r.status < 300;
   for (const x of [A, B, C]) {
     await db.query(`DELETE FROM user_notifications WHERE user_id = $1`, [x.userId]);
   }
+  await db.query(`DELETE FROM dispatch_groups WHERE id = ANY($1::uuid[])`, [[grp1, grp2].filter(Boolean)]);
+  await call('PUT', '/api/v1/admin/partners/settings', admin, { autoJoin: 'off' });
   await db.query(`DELETE FROM compliance_documents WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM provider_resource_links WHERE provider_id = $1`, [providerId]);
   await db.query(`DELETE FROM physical_vehicles WHERE provider_id = $1`, [providerId]);

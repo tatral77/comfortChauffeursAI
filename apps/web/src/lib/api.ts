@@ -1319,3 +1319,11 @@ export const updateSupplierVehicle = (id: string, data: Record<string, unknown>)
 export const removeSupplierVehicle = (id: string) => dispatchRequest('DELETE', `/supplier/vehicles/${id}`);
 export const reviewVehicleLink = (linkId: string, decision: 'approve' | 'reject' | 'suspend', reason?: string) =>
   dispatchRequest('POST', `/admin/providers/resource-links/${linkId}/${decision}`, { reason });
+export const getPartnerGroups = (id: string) => dispatchRequest('GET', `/admin/partners/${id}/groups`);
+export const checkPartnerGroups = (id: string) => dispatchRequest('POST', `/admin/partners/${id}/groups/check`);
+export const getPartnerSettings = () => dispatchRequest('GET', '/admin/partners/settings');
+export const setPartnerSettings = (autoJoin: string) => dispatchRequest('PUT', '/admin/partners/settings', { autoJoin });
+export const setPartnerCoverage = (id: string, areas: Array<{ areaName: string; postcodes: string[] }>) => dispatchRequest('PUT', `/admin/partners/${id}/coverage`, { areas });
+export const getSupplierEligibility = () => dispatchRequest('GET', '/supplier/vehicles/eligibility');
+export const getSupplierCoverage = () => dispatchRequest('GET', '/supplier/vehicles/coverage');
+export const setSupplierCoverage = (areas: Array<{ areaName: string; postcodes: string[] }>) => dispatchRequest('PUT', '/supplier/vehicles/coverage', { areas });

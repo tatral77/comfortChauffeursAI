@@ -122,6 +122,7 @@ export class PartnersAdminService {
       jobs: jobs.rows,
       openJobs: open,
       partnerGaps,
+      coverage: (await this.db.query(`SELECT area_name, postcodes FROM provider_coverage WHERE provider_id = $1 AND is_active = true ORDER BY area_name`, [id])).rows.map((c: any) => ({ areaName: c.area_name, postcodes: Array.isArray(c.postcodes) ? c.postcodes : [] })),
       history: audit.rows
     };
   }

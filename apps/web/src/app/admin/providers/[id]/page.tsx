@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, PauseCircle, PlayCircle, Ban, Save } from 'lucide-react';
-import { getPartner, updatePartner, setPartnerStatus, reviewVehicleLink } from '@/lib/api';
+import { getPartner, updatePartner, setPartnerStatus, reviewVehicleLink, setPartnerCoverage } from '@/lib/api';
+import PartnerGroupsPanel from '@/components/admin/PartnerGroupsPanel';
+import CoverageEditor from '@/components/CoverageEditor';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 import { statusTone } from '@/components/admin/PartnersTab';
@@ -261,16 +263,27 @@ export default function PartnerDetailPage() {
         <p className="pm-sub"><Link href="/admin/providers" className="pm-link">Review documents in Compliance Quarantine</Link></p>
       </section>
 
+      <section className="pm-card">
+        <h2>Supplier groups</h2>
+        <PartnerGroupsPanel providerId={id} partnerName={p.business_name} canEdit={p.status === 'active'} onChanged={load} />
+        {p.status !== 'active' && <p className="pm-sub">Reactivate the partner to change their groups.</p>}
+      </section>
+
       <div className="pm-two">
         <section className="pm-card">
-          <h2>Supplier groups</h2>
-          {data.groups.length === 0 ? <p className="pm-empty">Not in any group yet.</p> : (
-            <ul className="pm-list">
-              {data.groups.map((g: any) => (
-                <li key={g.group_id}><strong>{g.name}</strong> <span className={`pm-chip pm-${g.status === 'approved' ? 'good' : g.status === 'pending' ? 'warn' : 'bad'}`}>{g.status}</span>{g.is_preferred ? <span className="pm-chip pm-gold">preferred</span> : null}<div className="pm-sub">{g.vehicle_category || 'any vehicle'}{g.service_area ? ` · ${g.service_area}` : ''}</div></li>
-              ))}
-            </ul>
-          )}
+          <h2>Areas covered</h2>
+          <CoverageEditor
+            areas={data.coverage || []}
+            onSave={async (areas) => {
+              try {
+                await setPartnerCoverage(id, areas);
+                dlg.notify('Areas saved.', 'success');
+                await load();
+              } catch (e: any) {
+                dlg.notify(e?.message || 'Could not save the areas.', 'error');
+              }
+            }}
+          />
         </section>
         <section className="pm-card">
           <h2>Recent jobs</h2>

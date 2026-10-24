@@ -10,6 +10,7 @@ import { approximateLocation } from '../common/location';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { documentGaps } from './partner-requirements';
+import { PartnerGroupsService } from './partner-groups.service';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   ApplyPartnerDto,
@@ -30,7 +31,8 @@ export class ProvidersService {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly groups: PartnerGroupsService
   ) {}
 
   // 1. PUBLIC / APPLICANT JOURNEY
@@ -1037,6 +1039,11 @@ Comfort Chauffeurs Operations`;
       for (const u of users.rows) {
         await this.notifications.createNotification({ userId: u.user_id, title: copy.title, body: copy.body, category: 'alert', route: link.provider_type === 'company' ? '/(partner-company)' : '/(external-chauffeur)', data: { vehicleId: link.vehicle_id, decision } });
       }
+    }
+    // An approved vehicle may make the partner eligible for supplier groups: tell staff, or join them if auto-join is on.
+    if (decision === 'approve' && link.vehicle_id) {
+      const autoJoin = await this.groups.afterVehicleApproved(link.provider_id, reviewerId);
+      return { ...res.rows[0], autoJoin };
     }
     return res.rows[0];
   }

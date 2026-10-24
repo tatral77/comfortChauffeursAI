@@ -1676,3 +1676,13 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .pm-field select { padding: 9px 11px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; font-size: 0.92rem; }
 .pm-vact { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .pm-gaps { margin: 6px 0 0; padding-left: 18px; font-size: 0.78rem; color: #a8620c; }
+
+
+/* Partner groups, areas and the auto-join setting */
+.pm-setting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid #e3dccb; border-radius: 10px; background: #fbf8ee; color: #2b3640; font-size: 0.9rem; }
+.pm-setting select { padding: 8px 10px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; }
+.pm-good-text { color: #1d6b46; font-weight: 600; }
+.pm-cov { display: flex; flex-direction: column; gap: 10px; }
+.pm-cov-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(170px, 1fr) auto; gap: 10px; align-items: end; }
+.pm-cov-del { align-self: end; margin-bottom: 2px; }
+@media (max-width: 640px) { .pm-cov-row { grid-template-columns: 1fr; } }

@@ -56,6 +56,10 @@ export class PartnerVehiclesService {
     return r as { id: string; type: string; status: string; business_name: string };
   }
 
+  async providerIdFor(userId: string): Promise<string> {
+    return (await this.provider(userId)).id;
+  }
+
   private async categories(): Promise<Array<{ category: string; vehicleId: string }>> {
     const r = await this.db.query(`SELECT category, MIN(id::text) AS vehicle_id FROM vehicles WHERE active = true AND category IS NOT NULL GROUP BY category ORDER BY category`);
     return r.rows.map((x: any) => ({ category: x.category, vehicleId: x.vehicle_id }));

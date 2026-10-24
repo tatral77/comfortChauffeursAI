@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Car, Plus, Pencil, Trash2, Upload, CheckCircle2, Clock, AlertTriangle, X } from 'lucide-react';
-import { createSupplierVehicle, DOCUMENT_ACCEPT, getSupplierVehicleMeta, getSupplierVehicles, removeSupplierVehicle, updateSupplierVehicle, uploadComplianceDocument } from '@/lib/api';
+import { createSupplierVehicle, DOCUMENT_ACCEPT, getSupplierCoverage, getSupplierEligibility, setSupplierCoverage, getSupplierVehicleMeta, getSupplierVehicles, removeSupplierVehicle, updateSupplierVehicle, uploadComplianceDocument } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import CoverageEditor from '@/components/CoverageEditor';
 
 const EMPTY = { category: '', make: '', model: '', year: String(new Date().getFullYear()), colour: '', registrationPlate: '', seatingCapacity: '4', largeLuggageCapacity: '2', cabinLuggageCapacity: '2', motExpiryDate: '', insuranceExpiryDate: '', phvLicenceNumber: '', phvLicenceExpiryDate: '', notes: '' };
 type FormState = typeof EMPTY;
@@ -29,6 +30,8 @@ const STATUS: Record<string, { text: string; tone: string; help: string }> = {
 export default function PartnerVehicles() {
   const dlg = useDialogs();
   const [meta, setMeta] = useState<any | null>(null);
+  const [elig, setElig] = useState<any[]>([]);
+  const [coverage, setCoverage] = useState<any[]>([]);
   const [data, setData] = useState<any | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<{ id: string | null; form: FormState } | null>(null);
@@ -37,9 +40,11 @@ export default function PartnerVehicles() {
 
   const load = useCallback(async () => {
     try {
-      const [m, l] = await Promise.all([getSupplierVehicleMeta(), getSupplierVehicles()]);
+      const [m, l, e, c] = await Promise.all([getSupplierVehicleMeta(), getSupplierVehicles(), getSupplierEligibility().catch(() => []), getSupplierCoverage().catch(() => [])]);
       setMeta(m);
       setData(l);
+      setElig(e as any[]);
+      setCoverage(c as any[]);
       setError('');
     } catch (e: any) {
       setError(e?.message || 'Could not load your vehicles.');
@@ -159,6 +164,43 @@ export default function PartnerVehicles() {
           </div>
         </section>
       )}
+
+      <section className="pm-card">
+        <h2>Supplier groups</h2>
+        <p className="pm-sub">Groups are how we offer you jobs. You can be added to a group once an approved vehicle of yours fits it.</p>
+        {elig.length > 0 && elig.every((g: any) => g.status === 'none' && !g.eligible && g.reasons.length === 1 && /No approved/.test(g.reasons[0])) ? (
+          <>
+            <div className="pm-banner pm-banner-warn">Once a vehicle of yours is approved you can be added to these groups: {elig.map((g: any) => g.name).join(', ')}.</div>
+          </>
+        ) : elig.length === 0 ? <p className="pm-empty">There are no groups yet.</p> : (
+          <ul className="pm-list">
+            {elig.map((g: any) => (
+              <li key={g.name}>
+                <strong>{g.name}</strong>{' '}
+                {g.status === 'member' ? <span className="pm-chip pm-good">You are in this group</span> : g.status === 'pending' ? <span className="pm-chip pm-warn">Waiting for approval</span> : g.eligible ? <span className="pm-chip pm-gold">You qualify: our team will add you</span> : <span className="pm-chip pm-bad">Not yet</span>}
+                <div className="pm-sub">{[g.vehicleCategory, g.serviceArea].filter(Boolean).join(' · ') || 'Any vehicle'}</div>
+                {g.status === 'none' && !g.eligible && g.reasons.length > 0 && <ul className="pm-gaps">{g.reasons.map((r: string) => <li key={r}>{r}</li>)}</ul>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="pm-card">
+        <h2>Areas you cover</h2>
+        <CoverageEditor
+          areas={coverage}
+          onSave={async (areas) => {
+            try {
+              await setSupplierCoverage(areas);
+              dlg.notify('Areas saved.', 'success');
+              await load();
+            } catch (e: any) {
+              dlg.notify(e?.message || 'Could not save the areas.', 'error');
+            }
+          }}
+        />
+      </section>
 
       {data.vehicles.length === 0 && !editing && (
         <section className="pm-card pm-center">

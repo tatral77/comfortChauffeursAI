@@ -3,13 +3,32 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
-import { getPartners } from '@/lib/api';
+import { getPartners, getPartnerSettings, setPartnerSettings } from '@/lib/api';
+import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 
 export const statusTone = (s: string) => (s === 'active' ? 'good' : s === 'suspended' ? 'warn' : 'bad');
 
 /** Every approved partner (freelance chauffeur or company), with what still needs doing for each. */
 export function PartnersTab() {
+  const dlg = useDialogs();
+  const isAdmin = !!getStoredUser()?.roles?.includes('admin');
+  const [autoJoin, setAutoJoin] = useState<string>('off');
+  useEffect(() => {
+    getPartnerSettings().then((r: any) => setAutoJoin(r.autoJoin || 'off')).catch(() => undefined);
+  }, []);
+  const changeAutoJoin = async (value: string) => {
+    const previous = autoJoin;
+    setAutoJoin(value);
+    try {
+      await setPartnerSettings(value);
+      dlg.notify(value === 'off' ? 'Auto-join switched off.' : value === 'pending' ? 'Partners are now added to eligible groups as pending.' : 'Partners now join eligible groups straight away.', 'success');
+    } catch (e: any) {
+      setAutoJoin(previous);
+      dlg.notify(e?.message || 'Could not change the setting.', 'error');
+    }
+  };
   const [rows, setRows] = useState<any[] | null>(null);
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
@@ -33,6 +52,15 @@ export function PartnersTab() {
 
   return (
     <div>
+      <div className="pm-setting">
+        <label htmlFor="auto-join"><strong>Auto-join supplier groups</strong></label>
+        <select id="auto-join" value={autoJoin} disabled={!isAdmin} onChange={(e) => changeAutoJoin(e.target.value)}>
+          <option value="off">Off: staff add partners to groups</option>
+          <option value="pending">On: add as pending, staff approve</option>
+          <option value="approved">On: join straight away</option>
+        </select>
+        <span className="pm-sub">When staff approve a partner&apos;s vehicle, eligible groups are handled as set here. Groups can opt out. {isAdmin ? '' : 'Only an administrator can change this.'}</span>
+      </div>
       <div className="pm-filters">
         <label className="pm-search">
           <Search size={16} aria-hidden="true" />

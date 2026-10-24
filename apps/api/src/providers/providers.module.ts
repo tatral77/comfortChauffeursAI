@@ -7,11 +7,13 @@ import { PartnersAdminService } from './partners-admin.service';
 import { PartnerVehiclesController } from './partner-vehicles.controller';
 import { PartnerVehiclesService } from './partner-vehicles.service';
 import { DatabaseModule } from '../database/database.module';
+import { OpportunitiesModule } from '../opportunities/opportunities.module';
+import { PartnerGroupsService } from './partner-groups.service';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, OpportunitiesModule],
   controllers: [ProvidersController, PartnersAdminController, PartnerVehiclesController],
-  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService],
-  exports: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService]
+  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService],
+  exports: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService]
 })
 export class ProvidersModule {}
