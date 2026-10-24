@@ -153,7 +153,7 @@ export const NotificationCenterModal: React.FC = () => {
           </View>
 
           {isStaff && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabRow}>
               {GROUP_TABS.map((t) => {
                 const n = unreadIn(t.key);
                 const active = tab === t.key;
@@ -229,7 +229,9 @@ export const NotificationCenterModal: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  tabRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: 8 },
+  // flexGrow 0 keeps the chip row at its own height instead of being squeezed by the list below it.
+  tabScroll: { flexGrow: 0, flexShrink: 0, minHeight: 44 },
+  tabRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: 8, alignItems: 'center' },
   tabChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.charcoalBorder },
   tabChipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   tabChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },

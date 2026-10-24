@@ -1590,8 +1590,8 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .nb-link:hover { text-decoration: underline; }
 .nb-x { display: inline-flex; background: none; border: 0; color: #6b7280; cursor: pointer; padding: 4px; border-radius: 6px; }
 .nb-x:hover { background: #f3efe4; color: #1f2933; }
-.nb-tabs { display: flex; gap: 6px; padding: 0 12px 10px; overflow-x: auto; border-bottom: 1px solid #ece6d6; }
-.nb-tab { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d9d2c1; background: #fff; color: #4b5563; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.nb-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 14px 12px; border-bottom: 1px solid #ece6d6; }
+.nb-tab { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; line-height: 1.2; white-space: nowrap; border-radius: 999px; border: 1px solid #d9d2c1; background: #fff; color: #4b5563; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
 .nb-tab:hover { border-color: #b08d2f; }
 .nb-tab.is-active { background: #1f2933; border-color: #1f2933; color: #fff; }
 .nb-tab-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #EF4444; color: #fff; font-size: 0.66rem; display: inline-flex; align-items: center; justify-content: center; }
