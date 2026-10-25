@@ -60,7 +60,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: 'Refunds',
     description: 'When a refund needs a second person to approve it.',
     fields: [
-      { name: 'approvalThresholdPence', label: 'Refunds of this amount or more need approval', unit: '£', type: 'number', min: 0, max: 100000000, money: true, default: 5000 },
+      { name: 'approvalThresholdPence', label: 'Refunds above this amount need an administrator', unit: '£', type: 'number', min: 0, max: 100000000, money: true, default: 5000 },
       { name: 'evidenceRequiredForCash', label: 'Cash refunds need evidence (slip or reference)', type: 'boolean', default: true }
     ]
   },
