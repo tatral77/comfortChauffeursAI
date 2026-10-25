@@ -26,7 +26,7 @@ export default function LoginPage() {
 
     try {
       const res = await loginUser(email, password);
-      const next = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
+      const next = typeof window !== 'undefined' ? (() => { const q = new URLSearchParams(window.location.search); return q.get('next') || q.get('redirect'); })() : null;
       if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
         window.location.assign(next);
         return;
@@ -131,9 +131,14 @@ export default function LoginPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label htmlFor="auth-password" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
-              Password
-            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
+              <label htmlFor="auth-password" style={{ fontSize: '0.85rem', color: '#FFFFFF' }}>
+                Password
+              </label>
+              <Link href="/auth/forgot-password" style={{ fontSize: '0.8rem', color: 'var(--color-gold)', textDecoration: 'underline' }}>
+                Forgot password?
+              </Link>
+            </div>
             <PasswordInput
                 id="auth-password"
                 autoComplete="current-password"

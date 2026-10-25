@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UserPlus, User, Mail, Phone, ArrowRight, AlertCircle } from 'lucide-react';
 import { registerUser } from '@/lib/auth';
+import { PASSWORD_MIN_LENGTH } from '@/lib/authRecovery';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -19,6 +20,10 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      setError(`Choose a password of at least ${PASSWORD_MIN_LENGTH} characters.`);
+      return;
+    }
     setLoading(true);
 
     try {
@@ -176,13 +181,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label htmlFor="auth-password-min-8-characters" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
-              Password (min. 8 characters) *
+            <label htmlFor="auth-password-min-10-characters" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+              Password (min. {PASSWORD_MIN_LENGTH} characters) *
             </label>
             <PasswordInput
-                id="auth-password-min-8-characters"
+                id="auth-password-min-10-characters"
                 autoComplete="new-password"
-                required minLength={8}
+                required minLength={PASSWORD_MIN_LENGTH}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"

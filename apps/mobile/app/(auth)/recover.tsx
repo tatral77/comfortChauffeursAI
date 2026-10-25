@@ -5,15 +5,31 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { api } from '../../src/api/client';
 
 export default function RecoverScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleReset = () => {
-    if (!email.trim()) return;
-    setSubmitted(true);
+  const handleReset = async () => {
+    if (!email.trim() || busy) return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.requestPasswordReset(email);
+      setSubmitted(true);
+    } catch (e: any) {
+      setError(e?.statusCode === 429 ? 'Too many requests. Please try again later.' : e?.message || 'Could not send the reset link. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -27,8 +43,8 @@ export default function RecoverScreen() {
               <Text style={styles.successIcon}>✓</Text>
               <Text style={styles.successTitle}>Recovery Instructions Sent</Text>
               <Text style={styles.successBody}>
-                If an active account exists for {email}, our London office has transmitted a secure password reset link to
-                your inbox.
+                If an account exists for {email}, we have emailed a reset link. It is valid for 1 hour and opens a page in
+                your phone's browser where you choose a new password. Then come back here and sign in.
               </Text>
               <PrimaryButton
                 title="RETURN TO SIGN IN"
@@ -56,9 +72,13 @@ export default function RecoverScreen() {
                 />
               </View>
 
+              {error && <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>}
+
               <PrimaryButton
-                title="TRANSMIT RECOVERY LINK"
+                title={busy ? 'SENDING...' : 'SEND RESET LINK'}
                 onPress={handleReset}
+                loading={busy}
+                disabled={busy}
                 style={styles.submitBtn}
               />
             </View>
@@ -113,6 +133,11 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: spacing.sm
+  },
+  errorText: {
+    color: '#FCA5A5',
+    fontSize: typography.fontSize.body,
+    marginBottom: spacing.sm
   },
   successBox: {
     alignItems: 'center',

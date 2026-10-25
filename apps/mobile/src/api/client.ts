@@ -228,6 +228,14 @@ class ApiClient {
     });
   }
 
+  /** Asks the server to email a password reset link. Always succeeds from the caller's view so account existence is not revealed. */
+  async requestPasswordReset(email: string): Promise<{ success: boolean; message?: string }> {
+    return this.request<{ success: boolean; message?: string }>('/api/v1/auth/password/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim() })
+    });
+  }
+
   /** Exchanges the stored single-use refresh token for a new token pair (rotation). */
   async refreshSession(): Promise<AuthResponseDto> {
     const refreshToken = await authStorage.getRefreshToken();
