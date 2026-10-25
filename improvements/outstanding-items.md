@@ -1,6 +1,6 @@
 # Outstanding items: missing functionality and improvements still required
 
-Kept so it can be read out when asked. Last updated 2026-10-25. Remove or tick an item when it is built.
+Kept so it can be read out when asked. Last updated 2026-10-25 (everything open from the system inventory is now listed here). Remove or tick an item when it is built.
 Detail for each is in `docs/system-inventory.md` (section 6), `improvements/blocking-gaps-fix-plan.md`, `improvements/partner-collaboration-marketplace-plan.md` and `improvements/improvements-required-1.md`.
 
 ## Waiting for information from the owner
@@ -42,8 +42,20 @@ Done 2026-10-25 (phone): bank details and invoices (freelance and company), the 
 - No expense approval or reimbursement screen for chauffeur expenses; no payroll for company chauffeurs' fixed pay.
 - Live location is collected but no customer live tracking exists; no flight tracking despite the page promising it.
 - No chauffeur-edit screen (licence dates) on the web.
-- Partners badge count missing in the staff menu; mobile partner vehicle document upload needs a document or image picker package.
+- Partners badge count missing in the staff menu.
 - Supplier cancelling an awarded job has no dedicated flow; no-show billing is not automatic.
+- Phone event booking form is shorter than the web one (no "copy to all vehicles", suitcase counts or flight numbers per vehicle).
+- Web has no three-way journey chat with the chauffeur (phone only); company chauffeur web pages lack waiting sessions, offline use, navigation and ratings.
+- Partner companies also cannot add and document vehicles from scratch on the phone.
+- The Terms page says cancellation, waiting and flight-delay terms are "subject to final written confirmation"; no schedule exists in the system (see item 6).
+- Pricing rules and chauffeur licence dates have no edit screen.
+
+## To check before going live
+
+- Try the new phone screens on a real phone: uploads, event booking, profile, partner screens, Work with us. They are type-checked and the server side is tested, but not run on a device.
+- Feature switches only apply when `FEATURE_FLAGS_ENFORCED=true`; with enforcement on, the marketplace, waiting, ratings, supplier ledger, payment links and refunds stay unavailable until switched on in Settings.
+- Background jobs (compliance checks, acknowledgement timeouts, opportunity expiry, supplier account checks, privacy retention) run inside the API process, and each new server needs the database migrations run.
+- Set `NEXT_PUBLIC_IOS_APP_URL` and `NEXT_PUBLIC_ANDROID_APP_URL` when the apps are published, so the footer badges link to the stores.
 
 ## Larger project not started
 
