@@ -390,6 +390,29 @@ export class BookingsService {
     }));
   }
 
+  /** The accepted chauffeur and vehicle for a journey, as a customer may see them. Null until a chauffeur has accepted. */
+  private async confirmedChauffeur(jobId: string) {
+    const r = (
+      await this.db.query(
+        `SELECT c.full_name, c.phone, pv.make, pv.model, pv.colour, pv.registration_plate
+         FROM assignments a
+         JOIN chauffeurs c ON c.id = a.chauffeur_id
+         JOIN booking_jobs j ON j.id = a.job_id
+         LEFT JOIN physical_vehicles pv ON pv.id = j.assigned_vehicle_id
+         WHERE a.job_id = $1 AND a.status = 'acknowledged' AND NOT j.is_cancelled
+         ORDER BY a.acknowledged_at DESC NULLS LAST LIMIT 1`,
+        [jobId]
+      )
+    ).rows[0];
+    if (!r) return null;
+    return {
+      firstName: String(r.full_name || '').trim().split(/\s+/)[0] || null,
+      phone: r.phone || null,
+      vehicle: [r.colour, r.make, r.model].filter(Boolean).join(' ') || null,
+      registration: r.registration_plate || null
+    };
+  }
+
   async getCustomerBookingByReference(reference: string, customerUserId: string) {
     const res = await this.db.query(
       `SELECT b.id, b.public_reference, b.booking_type, b.customer_user_id,
@@ -419,6 +442,9 @@ export class BookingsService {
     if (b.customer_user_id !== customerUserId) {
       throw new ForbiddenException('You do not have access to view this booking.');
     }
+
+    // Who is driving: only once the chauffeur has accepted the job (first name, vehicle, registration and phone).
+    const driver = b.chauffeur_confirmed && b.job_id ? await this.confirmedChauffeur(b.job_id) : null;
 
     // Fetch quotes and requests
     const [quotesRes, changesRes, cancRes] = await Promise.all([
@@ -453,6 +479,10 @@ export class BookingsService {
       assignedQuoteVersionId: b.assigned_quote_version_id,
       submittedAt: b.submitted_at,
       createdAt: b.created_at,
+      chauffeurName: driver?.firstName ?? null,
+      chauffeurPhone: driver?.phone ?? null,
+      vehicleDescription: driver?.vehicle ?? null,
+      vehicleReg: driver?.registration ?? null,
       job: {
         id: b.job_id,
         serviceType: b.service_type,

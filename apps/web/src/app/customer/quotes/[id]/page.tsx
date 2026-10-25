@@ -63,7 +63,7 @@ export default function CustomerQuotePage() {
       await declineQuote(id, declineReason);
       setShowDeclineModal(false);
       await loadQuote();
-      dlg.notify('Quotation declined.', 'info');
+      dlg.notify('Quotation declined. Your booking stays open and our team can send you a revised quotation. To cancel the journey, use Cancel Journey on the booking.', 'info');
     } catch (err: any) {
       dlg.notify(err.message || 'Failed to decline quote.', 'error');
     } finally {

@@ -266,6 +266,28 @@ export default function BookingDetailPage() {
                 <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{job?.vehicleName || 'Executive Chauffeur Vehicle'}</div>
               </div>
 
+              <div data-testid="your-chauffeur">
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Your Chauffeur
+                </div>
+                {booking.chauffeurName ? (
+                  <div style={{ color: '#FFFFFF', lineHeight: 1.6 }}>
+                    <div style={{ fontWeight: 600 }}>{booking.chauffeurName}</div>
+                    {booking.vehicleDescription && <div>{booking.vehicleDescription}</div>}
+                    {booking.vehicleReg && <div>Registration: <strong>{booking.vehicleReg}</strong></div>}
+                    {booking.chauffeurPhone && (
+                      <div>
+                        Phone: <a href={`tel:${String(booking.chauffeurPhone).replace(/[^+\d]/g, '')}`} style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>{booking.chauffeurPhone}</a>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ color: 'var(--color-text-muted)' }}>
+                    We will confirm your chauffeur, vehicle and registration here and by email as soon as your chauffeur has accepted the journey.
+                  </div>
+                )}
+              </div>
+
               <div>
                 <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
                   Pickup Date & Time

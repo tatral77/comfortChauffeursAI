@@ -68,7 +68,27 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', null, {
     assert.strictEqual((await db.query(`SELECT count(*)::int n FROM quote_versions WHERE id = $1`, [d.body.id])).rows[0].n, 1);
   });
 
+  await check('declining a quotation keeps the booking open, tells staff, and a revised quotation can be accepted', async () => {
+    const q = (await db.query(`SELECT id FROM quote_versions WHERE booking_id = $1 AND status = 'issued'`, [bookingId])).rows[0];
+    assert(q, 'an issued quotation exists from the previous check');
+    assert.strictEqual((await db.query(`SELECT status FROM bookings WHERE id = $1`, [bookingId])).rows[0].status, 'awaiting_acceptance');
+    const dec = await call('POST', `/api/v1/customer/quotes/${q.id}/decline`, cust, { reason: 'Too expensive for this trip' });
+    assert([200, 201].includes(dec.status), dec.text);
+    assert.strictEqual((await db.query(`SELECT status FROM quote_versions WHERE id = $1`, [q.id])).rows[0].status, 'declined');
+    assert.strictEqual((await db.query(`SELECT status FROM bookings WHERE id = $1`, [bookingId])).rows[0].status, 'requested', 'booking is open again, not cancelled');
+    const note = await db.query(`SELECT body FROM user_notifications WHERE title = 'Quotation declined' AND reference = $1`, [created.body.reference]);
+    assert(note.rows.length >= 1 && /Too expensive/.test(note.rows[0].body), 'staff notified with the reason');
+    assert.strictEqual((await call('POST', `/api/v1/customer/quotes/${q.id}/decline`, cust, {})).status, 409, 'cannot decline twice');
+    const d2 = await call('POST', '/api/v1/admin/quotes/draft', ops, { ...draftBody, lines: [{ lineType: 'base_fare', description: 'Chauffeur service', unitPricePence: 12000, quantity: 1, totalPricePence: 12000 }] });
+    assert([200, 201].includes(d2.status), d2.text);
+    assert([200, 201].includes((await call('POST', `/api/v1/admin/quotes/${d2.body.id}/issue`, ops)).status));
+    assert.strictEqual((await db.query(`SELECT status FROM bookings WHERE id = $1`, [bookingId])).rows[0].status, 'awaiting_acceptance');
+    const acc = await call('POST', `/api/v1/customer/quotes/${d2.body.id}/accept`, cust, {});
+    assert([200, 201].includes(acc.status), acc.text);
+    assert.strictEqual((await db.query(`SELECT status FROM bookings WHERE id = $1`, [bookingId])).rows[0].status, 'confirmed');
+  });
+
   await db.end();
-  console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+  console.log(failed ?`\n${failed} check(s) failed` : '\nAll checks passed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

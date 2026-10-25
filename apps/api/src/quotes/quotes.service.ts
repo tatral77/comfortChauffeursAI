@@ -719,7 +719,7 @@ export class QuotesService {
       throw new ConflictException(`Cannot decline quote with status '${quote.status}'.`);
     }
 
-    return this.db.transaction(async (client) => {
+    const declined = await this.db.transaction(async (client) => {
       const updRes = await client.query(
         `UPDATE quote_versions
          SET status = 'declined', updated_at = NOW()
@@ -728,17 +728,19 @@ export class QuotesService {
         [quote.id]
       );
 
+      // Declining a price is not cancelling the journey: the booking goes back to "requested" so staff can send a new quotation.
+      // (To cancel, the customer uses a cancellation request.)
       await client.query(
         `UPDATE bookings
-         SET status = 'cancelled', updated_at = NOW()
-         WHERE id = $1`,
+         SET status = 'requested', updated_at = NOW()
+         WHERE id = $1 AND status IN ('awaiting_acceptance', 'requested')`,
         [quote.booking_id]
       );
 
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
          VALUES ($1, 'customer', 'quote', $2, 'decline', $3)`,
-        [user.id, quote.id, JSON.stringify({ bookingId: quote.booking_id })]
+        [user.id, quote.id, JSON.stringify({ bookingId: quote.booking_id, reason: reason || null })]
       );
 
       const linesRes = await client.query(
@@ -748,5 +750,18 @@ export class QuotesService {
 
       return this.mapQuote(updRes.rows[0], linesRes.rows);
     });
+
+    // Staff hear about it straight away and can send a revised quotation. Never blocks the customer.
+    this.notificationsService
+      .notifyRoles({
+        title: 'Quotation declined',
+        body: `${booking.public_reference}: ${user.fullName || 'The client'} declined version ${quote.version_number}.${reason ? ` Reason: ${String(reason).slice(0, 120)}` : ''} The booking is open again for a new quotation.`.slice(0, 220),
+        category: 'booking_update',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${booking.id}`
+      })
+      .catch(() => undefined);
+
+    return declined;
   }
 }
