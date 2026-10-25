@@ -357,6 +357,30 @@ class ApiClient {
     });
   }
 
+  // Event and multi-vehicle bookings
+  async createEventBooking(payload: any): Promise<{ reference: string; bookingId: string; message: string }> {
+    return this.request<any>('/api/v1/comprehensive-bookings', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async getEventBooking(referenceOrId: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${encodeURIComponent(referenceOrId)}`);
+  }
+
+  async acceptEventItinerary(bookingId: string, expectedRevisionNumber: number): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/accept`, { method: 'POST', body: JSON.stringify({ expectedRevisionNumber }) });
+  }
+
+  async requestEventChange(bookingId: string, baseRevisionId: string, text: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/variations`, {
+      method: 'POST',
+      body: JSON.stringify({ baseRevisionId, customerReason: text, diffSummary: { note: text } })
+    });
+  }
+
+  async cancelEventJourneys(bookingId: string, cancelledJobIds: string[], reason: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/cancel-partial`, { method: 'POST', body: JSON.stringify({ cancelledJobIds, reason }) });
+  }
+
   // Own account
   async updateMyProfile(dto: { fullName?: string; phone?: string }): Promise<UserProfile> {
     return this.request<UserProfile>('/api/v1/me/profile', { method: 'PATCH', body: JSON.stringify(dto) });

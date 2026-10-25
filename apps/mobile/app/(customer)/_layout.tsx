@@ -111,6 +111,8 @@ export default function CustomerTabsLayout() {
           href: null
         }}
       />
+      <Tabs.Screen name="event-new" options={{ href: null }} />
+      <Tabs.Screen name="event/[reference]" options={{ href: null }} />
     </Tabs>
   );
 }

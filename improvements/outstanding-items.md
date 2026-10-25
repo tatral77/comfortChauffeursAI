@@ -25,7 +25,9 @@ Done already: web sign-up password rule, forgot/reset/verify-email pages, phone 
 
 Done 2026-10-25 (web): new booking, change/cancel journey, change and cancellation request review, Reports page, Settings screen with feature switches, Finance Console and Reports in the menu, customer profile edit / change password / data download / close account (web and phone), customer search on the staff Customers page, phone version text and dev gallery hidden in release builds. App-store badges already show "Coming soon" when the links are not set (not a gap).
 
-- Phone screens still missing: event and multi-vehicle booking; partner chauffeur apply, vehicle document upload (needs a document or image picker package), bank details, invoices, change requests; partner company chauffeurs, fleet, documents, invoices, settlements; "Work with us"; Gallery, Journal, About, Terms, Privacy and contact form.
+Done 2026-10-25 (phone): customer event and multi-vehicle booking (plan, view quotation and accept, request a change, cancel journeys; shown in My Journeys); partner company Company tab with chauffeurs, fleet, invoices, settlements and documents (view).
+
+- Phone screens still missing: document upload and asking to change details with proof (both need a document or image picker package, e.g. `expo-document-picker`); partner chauffeur apply, bank details, invoices; partner company change requests; "Work with us"; Gallery, Journal, About, Terms, Privacy and contact form.
 - Phone staff app still lacks: event bookings, site and page content editing, fleet listings, partner detail and change-request review, payment links, cash, reconciliation, settings, account closure requests.
 - No screen for staff to create invoices or credit notes; no staff screen for pricing rules.
 - Roles `dispatcher`, `partner_company_finance`, `partner_company_driver`, `partner_applicant` have no (or incomplete) screens.
