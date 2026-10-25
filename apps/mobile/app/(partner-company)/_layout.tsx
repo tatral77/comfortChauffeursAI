@@ -36,7 +36,7 @@ export default function PartnerCompanyTabsLayout() {
       <Tabs.Screen name="chats" options={chatTabOptions(chatUnread)} />
       <Tabs.Screen name="earnings" options={{ title: 'Account', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>£</Text> }} />
       <Tabs.Screen name="company" options={{ title: 'Company', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>🏢</Text> }} />
-      {['company-chauffeurs', 'company-fleet', 'company-invoices', 'company-settlements', 'company-documents', 'company-details'].map((name) => (
+      {['company-chauffeurs', 'company-fleet', 'company-invoices', 'company-settlements', 'company-documents', 'company-details', 'company-bank'].map((name) => (
         <Tabs.Screen key={name} name={name} options={{ href: null }} />
       ))}
     </Tabs>

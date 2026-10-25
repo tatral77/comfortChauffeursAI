@@ -146,6 +146,7 @@ export default function WelcomeScreen() {
             </View>
           ))}
           <SecondaryButton title="REGISTER PRIVATE ACCOUNT" onPress={goRegister} style={{ marginTop: spacing.md }} />
+          <SecondaryButton title="WORK WITH US: CHAUFFEURS AND FLEET OPERATORS" onPress={() => router.push('/(public)/work-with-us' as any)} style={{ marginTop: spacing.md }} />
         </View>
 
         {/* Contact */}

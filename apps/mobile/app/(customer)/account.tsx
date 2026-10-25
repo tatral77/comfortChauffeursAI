@@ -59,6 +59,20 @@ export default function CustomerAccountScreen() {
 
           <TouchableOpacity
             style={styles.menuItem}
+            onPress={() => router.push('/(public)/work-with-us' as any)}
+          >
+            <View style={styles.menuLeft}>
+              <Text style={styles.menuIcon}>🤝</Text>
+              <View>
+                <Text style={styles.menuLabel}>Work With Us</Text>
+                <Text style={styles.menuDesc}>Apply as a chauffeur or chauffeuring company, or follow your application</Text>
+              </View>
+            </View>
+            <Text style={styles.menuChevron}>→</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
             onPress={() => router.push('/(customer)/claim')}
           >
             <View style={styles.menuLeft}>

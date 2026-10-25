@@ -65,6 +65,8 @@ export default function ExternalChauffeurTabsLayout() {
       />
       <Tabs.Screen name="vehicles" options={{ href: null }} />
       <Tabs.Screen name="documents" options={{ href: null }} />
+      <Tabs.Screen name="bank" options={{ href: null }} />
+      <Tabs.Screen name="invoices" options={{ href: null }} />
       <Tabs.Screen name="details" options={{ href: null }} />
       <Tabs.Screen
         name="account"

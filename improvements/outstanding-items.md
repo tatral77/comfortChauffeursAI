@@ -29,7 +29,9 @@ Done 2026-10-25 (phone): customer event and multi-vehicle booking (plan, view qu
 
 Done 2026-10-25 (phone, uses `expo-document-picker`): vehicle document upload and replace, partner documents (freelance and company), My details with change requests and proof (freelance and company). Not tried on a real phone yet.
 
-- Phone screens still missing: partner chauffeur apply, bank details, invoices (freelance); "Work with us"; Gallery, Journal, About, Terms, Privacy and contact form.
+Done 2026-10-25 (phone): bank details and invoices (freelance and company), the Work with us application (create account, save draft, submit, follow status, upload documents).
+
+- Phone screens still missing: Gallery, Journal, About, Terms, Privacy and the contact form.
 - Phone staff app still lacks: event bookings, site and page content editing, fleet listings, partner detail and change-request review, payment links, cash, reconciliation, settings, account closure requests.
 - No screen for staff to create invoices or credit notes; no staff screen for pricing rules.
 - Roles `dispatcher`, `partner_company_finance`, `partner_company_driver`, `partner_applicant` have no (or incomplete) screens.

@@ -10,6 +10,7 @@ const ITEMS: Array<{ route: string; title: string; sub: string; glyph: string }>
   { route: 'company-invoices', title: 'Invoices', sub: 'Send an invoice and see its status', glyph: '🧾' },
   { route: 'company-settlements', title: 'Settlements', sub: 'What has been paid and what is waiting', glyph: '£' },
   { route: 'company-documents', title: 'Documents', sub: 'Company licences and insurance: see status and upload', glyph: '📄' },
+  { route: 'company-bank', title: 'Bank details', sub: 'Where we pay your company', glyph: '🏦' },
   { route: 'company-details', title: 'My details', sub: 'Locked after approval: ask for a change with proof', glyph: '🏢' }
 ];
 

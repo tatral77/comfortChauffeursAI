@@ -40,6 +40,8 @@ export default function ExternalAccountScreen() {
 
         <SecondaryButton title="MY VEHICLES AND GROUPS" onPress={() => router.push('/(external-chauffeur)/vehicles' as any)} style={styles.logoutBtn} />
         <SecondaryButton title="MY DOCUMENTS" onPress={() => router.push('/(external-chauffeur)/documents' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="BANK DETAILS" onPress={() => router.push('/(external-chauffeur)/bank' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="INVOICES" onPress={() => router.push('/(external-chauffeur)/invoices' as any)} style={styles.logoutBtn} />
         <SecondaryButton title="MY DETAILS (REQUEST A CHANGE)" onPress={() => router.push('/(external-chauffeur)/details' as any)} style={styles.logoutBtn} />
 
         <NotificationSettingsCard />
