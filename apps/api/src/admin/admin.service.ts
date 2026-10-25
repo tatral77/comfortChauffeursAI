@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
+import { SETTING_GROUPS, validateSettings } from './settings-schema';
 
 @Injectable()
 export class AdminService {
@@ -386,7 +387,24 @@ export class AdminService {
     return settings;
   }
 
+  /** Every setting an administrator can change, with its explanation, limits, default and current value. */
+  async settingDefinitions() {
+    const stored = await this.getSettings();
+    return SETTING_GROUPS.map((g) => ({
+      ...g,
+      values: Object.fromEntries(g.fields.map((f) => [f.name, f.name in (stored[g.key] || {}) ? stored[g.key][f.name] : f.default]))
+    }));
+  }
+
+  /** Only known settings, checked against their limits, merged into what is already stored, and audited with before and after. */
   async updateSetting(key: string, value: any, user: UserProfile) {
+    const group = SETTING_GROUPS.find((g) => g.key === key);
+    if (!group) throw new BadRequestException('That setting cannot be changed here.');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Send the settings as an object.');
+    const checked = validateSettings(group, value);
+    if (checked.error) throw new BadRequestException(checked.error);
+    const before = (await this.getSettings())[key] || {};
+    const merged = { ...before, ...checked.value };
     await this.db.query(
       `INSERT INTO business_settings (key, value, updated_by_user_id, updated_at)
        VALUES ($1, $2, $3, NOW())
@@ -394,15 +412,15 @@ export class AdminService {
        SET value = EXCLUDED.value,
            updated_by_user_id = EXCLUDED.updated_by_user_id,
            updated_at = NOW()`,
-      [key, JSON.stringify(value), user.id]
+      [key, JSON.stringify(merged), user.id]
     );
 
     await this.db.query(
-      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
-       VALUES ($1, 'admin', 'business_settings', $2, 'update', $3)`,
-      [user.id, key, JSON.stringify({ value })]
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, previous_state, new_state, metadata)
+       VALUES ($1, 'admin', 'business_settings', $2, 'update', $3, $4, $5)`,
+      [user.id, key, JSON.stringify(before), JSON.stringify(merged), JSON.stringify({ changed: Object.keys(checked.value || {}) })]
     );
 
-    return { key, value };
+    return { key, value: merged };
   }
 }

@@ -9,6 +9,7 @@ import {
   Mail,
   Shield,
   FileCode,
+  Settings,
   Users
 } from 'lucide-react';
 import { getStoredUser, clearAuthSession } from '@/lib/auth';
@@ -67,9 +68,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/ride-reviews', label: 'Ride Reviews', icon: Shield, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/payments', label: 'Payments & Refunds', icon: FileText, roles: ['admin', 'finance', 'operations'] },
     { href: '/admin/supplier-accounts', label: 'Supplier Accounts', icon: FileText, roles: ['admin', 'finance'] },
+    { href: '/admin/finance', label: 'Finance Console', icon: FileText, roles: ['admin', 'finance'] },
+    { href: '/admin/reports', label: 'Reports', icon: FileText, roles: ['admin', 'operations', 'finance'] },
     { href: '/admin/enquiries', label: 'Enquiries', icon: Mail, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/customers', label: 'Customers', icon: Users, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/audit', label: 'Audit Log', icon: Shield, roles: ['admin'] },
+    { href: '/admin/settings', label: 'Settings', icon: Settings, roles: ['admin'] },
     { href: '/admin/content', label: 'CMS Content', icon: FileCode, roles: ['admin', 'content_editor'] },
     { href: '/admin/site-content', label: 'Site Content', icon: FileText, roles: ['admin', 'operations', 'content_editor'] }
   ];

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
+import BookingRequestsPanel from '@/components/admin/BookingRequestsPanel';
 import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -197,6 +198,8 @@ export default function AdminBookingDetailPage() {
           </Link>
         </div>
       </div>
+
+      <BookingRequestsPanel booking={booking} onChanged={loadBooking} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary & Internal Notes */}

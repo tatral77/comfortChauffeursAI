@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { colors, layout, spacing, typography } from '../src/theme/tokens';
 import { BrandHeader } from '../src/components/BrandHeader';
 import { PrimaryButton } from '../src/components/PrimaryButton';
@@ -13,7 +13,13 @@ import { ErrorState } from '../src/components/ErrorState';
 import { VehicleCard } from '../src/components/VehicleCard';
 import { ConnectivityBanner } from '../src/components/ConnectivityBanner';
 
-export default function DevGalleryScreen() {
+/** A design review page for developers: not reachable in release builds. */
+export default function DevGalleryGate() {
+  if (!__DEV__) return <Redirect href="/" />;
+  return <DevGalleryScreen />;
+}
+
+function DevGalleryScreen() {
   const router = useRouter();
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [showOffline, setShowOffline] = useState(false);

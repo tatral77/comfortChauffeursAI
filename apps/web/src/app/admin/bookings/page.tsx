@@ -47,6 +47,9 @@ export default function AdminBookingsListPage() {
 
         {/* Search & Filters */}
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <a href="/admin/bookings/new" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
+            + New booking
+          </a>
           <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"

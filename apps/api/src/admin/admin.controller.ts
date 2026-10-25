@@ -86,6 +86,13 @@ export class AdminController {
     return this.adminService.getSettings();
   }
 
+  /** What can be changed, with limits, defaults and current values (drives the Settings screen). */
+  @Get('settings/definitions')
+  @Roles('admin', 'finance')
+  async getSettingDefinitions() {
+    return this.adminService.settingDefinitions();
+  }
+
   @Post('settings/:key')
   @Roles('admin')
   async updateSetting(

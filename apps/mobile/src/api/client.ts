@@ -357,6 +357,31 @@ class ApiClient {
     });
   }
 
+  // Own account
+  async updateMyProfile(dto: { fullName?: string; phone?: string }): Promise<UserProfile> {
+    return this.request<UserProfile>('/api/v1/me/profile', { method: 'PATCH', body: JSON.stringify(dto) });
+  }
+
+  async changeMyPassword(currentPassword: string, newPassword: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/me/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+  }
+
+  async exportMyData(): Promise<any> {
+    return this.request<any>('/api/v1/me/export');
+  }
+
+  async getMyClosureRequest(): Promise<{ id: string; status: string } | null> {
+    return this.request<any>('/api/v1/me/deletion-request');
+  }
+
+  async requestAccountClosure(reason?: string): Promise<any> {
+    return this.request<any>('/api/v1/me/deletion-request', { method: 'POST', body: JSON.stringify({ reason }) });
+  }
+
+  async withdrawAccountClosure(): Promise<any> {
+    return this.request<any>('/api/v1/me/deletion-request', { method: 'DELETE' });
+  }
+
   // Notifications
   async getNotifications(limit = 50): Promise<{ notifications: any[]; unreadCount: number }> {
     return this.request<{ notifications: any[]; unreadCount: number }>(`/api/v1/notifications?limit=${limit}`);

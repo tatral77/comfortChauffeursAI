@@ -1,0 +1,157 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { useDialogs } from '@/components/DialogProvider';
+import { londonLocalToIso, staffCall } from '@/lib/staffApi';
+
+const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' };
+const input: React.CSSProperties = { width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#FFF' };
+const card: React.CSSProperties = { backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', padding: '24px', marginBottom: '24px', display: 'grid', gap: '14px' };
+
+const SERVICES = [
+  { value: 'point-to-point', label: 'Point to point' },
+  { value: 'airport-pickup', label: 'Airport pickup (arrival)' },
+  { value: 'airport-dropoff', label: 'Airport drop-off (departure)' },
+  { value: 'hourly-hire', label: 'Hourly hire (minimum 6 hours)' }
+];
+const SOURCES = [
+  { value: 'phone', label: 'Phone call' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'walk_in', label: 'Walk-in' }, { value: 'other', label: 'Other' }
+];
+const AIRPORTS = ['London Heathrow (LHR)', 'London Gatwick (LGW)', 'London Stansted (STN)', 'London Luton (LTN)', 'London City Airport (LCY)', 'Other Airport (Specify in details)'];
+
+/** Staff take a booking for a customer who phoned, emailed or walked in. The customer gets the usual acknowledgement. */
+export default function AdminNewBookingPage() {
+  const dlg = useDialogs();
+  const [vehicles, setVehicles] = useState<any[]>([]);
+  const [done, setDone] = useState<{ reference: string; id?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({
+    source: 'phone', service: 'point-to-point', vehicle: '', pickup: '', dropoff: '', when: '', hours: '6', pax: '1', large: '0', cabin: '0',
+    name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', airport: AIRPORTS[0], terminal: '', flight: '', airline: '', notes: ''
+  });
+  const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
+
+  useEffect(() => {
+    staffCall('GET', 'vehicles').then((v) => { const list = Array.isArray(v) ? v : v?.vehicles || []; setVehicles(list); if (list[0]) set('vehicle', list[0].slug); }).catch(() => setVehicles([]));
+  }, []);
+
+  const isHourly = f.service === 'hourly-hire';
+  const isArrival = f.service === 'airport-pickup';
+  const isDeparture = f.service === 'airport-dropoff';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pickupIso = londonLocalToIso(f.when);
+    if (!pickupIso) return dlg.notify('Enter the pickup date and time (London time).', 'error');
+    const hours = isHourly ? Number(f.hours) : undefined;
+    if (isHourly && (!hours || hours < 6)) return dlg.notify('Hourly hire needs at least 6 hours.', 'error');
+    const dropIso = new Date(new Date(pickupIso).getTime() + (hours || 2) * 3600000).toISOString();
+    const body: Record<string, unknown> = {
+      enquirySource: f.source,
+      vehicleSlug: f.vehicle,
+      serviceType: f.service,
+      pickupAddress: f.pickup.trim(),
+      dropoffAddress: (isHourly ? f.dropoff.trim() || f.pickup.trim() : f.dropoff.trim()),
+      pickupDateTime: pickupIso,
+      requestedDropoffDateTime: dropIso,
+      passengers: Number(f.pax),
+      largeSuitcases: Number(f.large),
+      cabinBags: Number(f.cabin),
+      bookerName: f.name.trim(),
+      bookerEmail: f.email.trim(),
+      bookerPhone: f.phone.trim(),
+      isPassengerBooker: f.leadIsBooker,
+      passengerName: f.leadIsBooker ? undefined : f.passName.trim() || undefined,
+      passengerPhone: f.leadIsBooker ? undefined : f.passPhone.trim() || undefined,
+      journeyNotes: f.notes.trim() || undefined,
+      hourlyHours: hours,
+      termsAccepted: true
+    };
+    if (isArrival) Object.assign(body, { arrivalAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
+    if (isDeparture) Object.assign(body, { departureAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
+    setBusy(true);
+    try {
+      const r = await staffCall('POST', 'admin/staff-bookings', body);
+      setDone({ reference: r.reference || r.publicReference, id: r.id });
+    } catch (err: any) {
+      dlg.notify(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <div style={{ maxWidth: 560 }}>
+        <div style={{ ...card, borderColor: 'var(--color-gold)' }} role="status">
+          <CheckCircle2 size={32} color="#4ADE80" aria-hidden="true" />
+          <h1 style={{ fontFamily: 'var(--font-serif)', color: '#FFF', fontSize: '1.6rem' }}>Booking {done.reference} created</h1>
+          <p style={{ color: '#CCC', lineHeight: 1.6 }}>The customer has been emailed an acknowledgement. Open the booking to create and send the quotation.</p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link className="btn btn-primary" href={`/admin/bookings/${done.reference}`}>Open the booking</Link>
+            <button type="button" className="btn btn-outline" onClick={() => { setDone(null); setF((p) => ({ ...p, pickup: '', dropoff: '', when: '', name: '', email: '', phone: '', notes: '' })); }}>Take another</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} style={{ maxWidth: 760 }}>
+      <Link href="/admin/bookings" style={{ color: 'var(--color-gold)', display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 16, fontSize: '0.88rem' }}><ArrowLeft size={16} aria-hidden="true" /> Back to bookings</Link>
+      <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: '#FFF', marginBottom: 6 }}>New booking</h1>
+      <p style={{ color: 'var(--color-text-muted)', marginBottom: 24 }}>Take a booking for a customer. Times are London time.</p>
+
+      <section style={card} aria-label="Journey">
+        <div><label htmlFor="nb-source" style={label}>How did the customer contact us?</label>
+          <select id="nb-source" style={input} value={f.source} onChange={(e) => set('source', e.target.value)}>{SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
+        <div><label htmlFor="nb-service" style={label}>Service</label>
+          <select id="nb-service" style={input} value={f.service} onChange={(e) => set('service', e.target.value)}>{SERVICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
+        <div><label htmlFor="nb-vehicle" style={label}>Vehicle *</label>
+          <select id="nb-vehicle" style={input} value={f.vehicle} onChange={(e) => set('vehicle', e.target.value)} required>{vehicles.map((v) => <option key={v.slug} value={v.slug}>{v.displayName || v.display_name || v.slug}</option>)}</select></div>
+        <div><label htmlFor="nb-when" style={label}>Pickup date and time *</label>
+          <input id="nb-when" type="datetime-local" style={input} value={f.when} onChange={(e) => set('when', e.target.value)} required /></div>
+        <div><label htmlFor="nb-pickup" style={label}>{isArrival ? 'Pickup (airport / terminal)' : 'Pickup address'} *</label>
+          <input id="nb-pickup" style={input} value={f.pickup} onChange={(e) => set('pickup', e.target.value)} required /></div>
+        {!isHourly && <div><label htmlFor="nb-drop" style={label}>Drop-off address *</label>
+          <input id="nb-drop" style={input} value={f.dropoff} onChange={(e) => set('dropoff', e.target.value)} required /></div>}
+        {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum 6) *</label>
+          <input id="nb-hours" type="number" min={6} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
+        {(isArrival || isDeparture) && (
+          <>
+            <div><label htmlFor="nb-airport" style={label}>{isArrival ? 'Arrival airport' : 'Departure airport'} *</label>
+              <select id="nb-airport" style={input} value={f.airport} onChange={(e) => set('airport', e.target.value)}>{AIRPORTS.map((a) => <option key={a}>{a}</option>)}</select></div>
+            <div><label htmlFor="nb-terminal" style={label}>Terminal</label><input id="nb-terminal" style={input} value={f.terminal} onChange={(e) => set('terminal', e.target.value)} /></div>
+            <div><label htmlFor="nb-flight" style={label}>Flight number</label><input id="nb-flight" style={input} value={f.flight} onChange={(e) => set('flight', e.target.value)} /></div>
+            <div><label htmlFor="nb-airline" style={label}>Airline</label><input id="nb-airline" style={input} value={f.airline} onChange={(e) => set('airline', e.target.value)} /></div>
+          </>
+        )}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div><label htmlFor="nb-pax" style={label}>Passengers *</label><input id="nb-pax" type="number" min={1} max={60} style={input} value={f.pax} onChange={(e) => set('pax', e.target.value)} required /></div>
+          <div><label htmlFor="nb-large" style={label}>Large suitcases</label><input id="nb-large" type="number" min={0} max={60} style={input} value={f.large} onChange={(e) => set('large', e.target.value)} /></div>
+          <div><label htmlFor="nb-cabin" style={label}>Cabin bags</label><input id="nb-cabin" type="number" min={0} max={60} style={input} value={f.cabin} onChange={(e) => set('cabin', e.target.value)} /></div>
+        </div>
+        <div><label htmlFor="nb-notes" style={label}>Notes</label><input id="nb-notes" style={input} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></div>
+      </section>
+
+      <section style={card} aria-label="Customer">
+        <div><label htmlFor="nb-name" style={label}>Customer name *</label><input id="nb-name" style={input} value={f.name} onChange={(e) => set('name', e.target.value)} required autoComplete="off" /></div>
+        <div><label htmlFor="nb-email" style={label}>Email *</label><input id="nb-email" type="email" style={input} value={f.email} onChange={(e) => set('email', e.target.value)} required autoComplete="off" /></div>
+        <div><label htmlFor="nb-phone" style={label}>Phone *</label><input id="nb-phone" type="tel" style={input} value={f.phone} onChange={(e) => set('phone', e.target.value)} required autoComplete="off" /></div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}>
+          <input type="checkbox" checked={f.leadIsBooker} onChange={(e) => set('leadIsBooker', e.target.checked)} /> The customer is the passenger
+        </label>
+        {!f.leadIsBooker && (
+          <>
+            <div><label htmlFor="nb-pname" style={label}>Passenger name</label><input id="nb-pname" style={input} value={f.passName} onChange={(e) => set('passName', e.target.value)} /></div>
+            <div><label htmlFor="nb-pphone" style={label}>Passenger phone</label><input id="nb-pphone" type="tel" style={input} value={f.passPhone} onChange={(e) => set('passPhone', e.target.value)} /></div>
+          </>
+        )}
+      </section>
+
+      <button type="submit" className="btn btn-primary" disabled={busy || !f.vehicle} style={{ padding: '14px 28px' }}>{busy ? 'Creating...' : 'Create booking'}</button>
+    </form>
+  );
+}

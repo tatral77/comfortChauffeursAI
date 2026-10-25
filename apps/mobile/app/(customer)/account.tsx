@@ -45,6 +45,20 @@ export default function CustomerAccountScreen() {
 
           <TouchableOpacity
             style={styles.menuItem}
+            onPress={() => router.push('/(customer)/profile' as any)}
+          >
+            <View style={styles.menuLeft}>
+              <Text style={styles.menuIcon}>👤</Text>
+              <View>
+                <Text style={styles.menuLabel}>My Details & Security</Text>
+                <Text style={styles.menuDesc}>Edit your name and phone, change password, download or close</Text>
+              </View>
+            </View>
+            <Text style={styles.menuChevron}>→</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
             onPress={() => router.push('/(customer)/claim')}
           >
             <View style={styles.menuLeft}>
@@ -114,8 +128,8 @@ export default function CustomerAccountScreen() {
         />
 
         <View style={styles.metaSection}>
-          <Text style={styles.metaText}>Comfort Chauffeurs Mobile • SDK 57</Text>
-          <Text style={styles.metaSub}>London • Version 2.0.0 (Mobile Phase M2)</Text>
+          <Text style={styles.metaText}>Comfort Chauffeurs</Text>
+          <Text style={styles.metaSub}>London • Version 2.0.0</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
