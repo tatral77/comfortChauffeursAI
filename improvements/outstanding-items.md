@@ -27,7 +27,9 @@ Done 2026-10-25 (web): new booking, change/cancel journey, change and cancellati
 
 Done 2026-10-25 (phone): customer event and multi-vehicle booking (plan, view quotation and accept, request a change, cancel journeys; shown in My Journeys); partner company Company tab with chauffeurs, fleet, invoices, settlements and documents (view).
 
-- Phone screens still missing: document upload and asking to change details with proof (both need a document or image picker package, e.g. `expo-document-picker`); partner chauffeur apply, bank details, invoices; partner company change requests; "Work with us"; Gallery, Journal, About, Terms, Privacy and contact form.
+Done 2026-10-25 (phone, uses `expo-document-picker`): vehicle document upload and replace, partner documents (freelance and company), My details with change requests and proof (freelance and company). Not tried on a real phone yet.
+
+- Phone screens still missing: partner chauffeur apply, bank details, invoices (freelance); "Work with us"; Gallery, Journal, About, Terms, Privacy and contact form.
 - Phone staff app still lacks: event bookings, site and page content editing, fleet listings, partner detail and change-request review, payment links, cash, reconciliation, settings, account closure requests.
 - No screen for staff to create invoices or credit notes; no staff screen for pricing rules.
 - Roles `dispatcher`, `partner_company_finance`, `partner_company_driver`, `partner_applicant` have no (or incomplete) screens.

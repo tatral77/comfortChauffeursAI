@@ -9,7 +9,8 @@ const ITEMS: Array<{ route: string; title: string; sub: string; glyph: string }>
   { route: 'company-fleet', title: 'Fleet', sub: 'Your vehicles, MOT and licence dates', glyph: '🚘' },
   { route: 'company-invoices', title: 'Invoices', sub: 'Send an invoice and see its status', glyph: '🧾' },
   { route: 'company-settlements', title: 'Settlements', sub: 'What has been paid and what is waiting', glyph: '£' },
-  { route: 'company-documents', title: 'Documents', sub: 'Company licences and insurance, with their status', glyph: '📄' }
+  { route: 'company-documents', title: 'Documents', sub: 'Company licences and insurance: see status and upload', glyph: '📄' },
+  { route: 'company-details', title: 'My details', sub: 'Locked after approval: ask for a change with proof', glyph: '🏢' }
 ];
 
 /** Everything else a company coordinator manages, one tap away. */
@@ -23,9 +24,6 @@ export default function PartnerCompanyMenuScreen() {
           <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 4 }}>{i.sub}</Text>
         </Card>
       ))}
-      <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
-        Uploading documents and asking to change your company details (with proof) are done on the website for now.
-      </Text>
     </AdminScreen>
   );
 }

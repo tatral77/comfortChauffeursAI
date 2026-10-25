@@ -8,6 +8,7 @@ import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { PickerField } from '../../src/components/PickerField';
 import { api } from '../../src/api/client';
+import { DocumentUploadCard } from '../../src/components/DocumentUploadCard';
 
 const EMPTY = { category: '', make: '', model: '', year: String(new Date().getFullYear()), colour: '', registrationPlate: '', seatingCapacity: '4', motExpiryDate: '', insuranceExpiryDate: '', phvLicenceNumber: '', phvLicenceExpiryDate: '' };
 type Form = typeof EMPTY;
@@ -34,6 +35,7 @@ export default function ExternalVehiclesScreen() {
   const [form, setForm] = useState<{ id: string | null; f: Form } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [uploading, setUploading] = useState<{ vehicleId: string; type: string; label: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -123,11 +125,11 @@ export default function ExternalVehiclesScreen() {
           {data?.partnerGaps?.length > 0 && (
             <View style={[styles.card, styles.warn]}>
               <Text style={styles.warnTitle}>Your own documents are needed first</Text>
-              <Text style={styles.small}>{data.partnerGaps.join('; ')}. Upload them in the partner console on the website.</Text>
+              <Text style={styles.small}>{data.partnerGaps.join('; ')}. Upload them from My documents in your account.</Text>
             </View>
           )}
           <View style={styles.card}>
-            <Text style={styles.small}>Staff approve every vehicle, and again after any change. Each vehicle needs four approved, in-date documents: {meta?.vehicleDocuments?.map((d: any) => d.label).join(', ')}. Upload them in the partner console on the website.</Text>
+            <Text style={styles.small}>Staff approve every vehicle, and again after any change. Each vehicle needs four approved, in-date documents: {meta?.vehicleDocuments?.map((d: any) => d.label).join(', ')}. Upload each one below its vehicle.</Text>
           </View>
 
           {!form && providerOk && <PrimaryButton title="ADD A VEHICLE" onPress={() => open()} style={{ marginBottom: spacing.md }} />}
@@ -176,13 +178,38 @@ export default function ExternalVehiclesScreen() {
                 <Text style={styles.small}>{v.category || 'No type'} · {v.colour} · {v.seating_capacity} seats</Text>
                 <Text style={styles.small}>MOT {dmy(v.mot_expiry_date)} · Insurance {dmy(v.insurance_expiry_date)} · PHV {dmy(v.phv_licence_expiry_date)}</Text>
                 {!!v.review_note && <Text style={styles.noteText}>Note from our team: {v.review_note}</Text>}
-                {v.gaps?.length > 0 ? (
-                  <View style={{ marginTop: spacing.sm }}>
-                    {v.gaps.map((g: string) => <Text key={g} style={styles.gap}>• {g}</Text>)}
-                  </View>
-                ) : (
-                  <Text style={[styles.small, { color: '#34D399', marginTop: spacing.sm }]}>All required documents approved.</Text>
-                )}
+                <View style={{ marginTop: spacing.sm }}>
+                  {(meta?.vehicleDocuments || []).map((dt: any) => {
+                    const gap = (v.gaps || []).find((g: string) => g.startsWith(dt.label));
+                    const waiting = !!gap && /waiting/.test(gap);
+                    const latest = (v.documents || []).find((x: any) => x.document_type === dt.type);
+                    const ok = !gap;
+                    return (
+                      <View key={dt.type} style={styles.docRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.docName}>{ok ? '✓' : waiting ? '⏳' : '⚠'} {dt.label}</Text>
+                          <Text style={[styles.small, { color: ok ? '#34D399' : '#FBBF24' }]}>
+                            {ok ? `Approved${latest?.expiry_date ? `, expires ${dmy(latest.expiry_date)}` : ''}` : String(gap).replace(`${dt.label}: `, '')}
+                          </Text>
+                        </View>
+                        {providerOk && !waiting && (
+                          <TouchableOpacity onPress={() => setUploading({ vehicleId: v.id, type: dt.type, label: dt.label })} accessibilityRole="button" accessibilityLabel={`${ok ? 'Replace' : 'Upload'} ${dt.label}`}>
+                            <Text style={styles.uploadLink}>{ok ? 'Replace' : 'Upload'}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    );
+                  })}
+                  {uploading && uploading.vehicleId === v.id && (
+                    <DocumentUploadCard
+                      type={uploading.type}
+                      label={uploading.label}
+                      vehicleId={v.id}
+                      onCancel={() => setUploading(null)}
+                      onDone={(m) => { setUploading(null); Alert.alert('Uploaded', m); load(); }}
+                    />
+                  )}
+                </View>
                 {providerOk && (
                   <View style={styles.actions}>
                     <SecondaryButton title="EDIT" onPress={() => open(v)} style={{ flex: 1 }} />
@@ -236,5 +263,8 @@ const styles = StyleSheet.create({
   chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
   chipTextOn: { color: colors.charcoal },
   group: { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.charcoalBorder },
-  groupName: { color: colors.white, fontWeight: '600' }
+  groupName: { color: colors.white, fontWeight: '600' },
+  docRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.charcoalBorder },
+  docName: { color: colors.white, fontWeight: '600', fontSize: 13 },
+  uploadLink: { color: colors.gold, fontWeight: '700', textDecorationLine: 'underline', paddingHorizontal: 6, paddingVertical: 8 }
 });
