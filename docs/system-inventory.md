@@ -1,6 +1,6 @@
 # Comfort Chauffeurs: System Inventory
 
-Prepared for the writer of the non-technical user guide. Every item has its source file in square brackets, relative to the repository root `E:\ComfortChauffeurs`. Nothing here was changed in the code. No passwords, keys or customer data are included.
+Prepared for the writer of the non-technical user guide. **Brought fully up to date on 2026-10-25**, after the password reset, account, settings, staff web, partner and phone work described in section 6. Every item has its source file in square brackets, relative to the repository root `E:\ComfortChauffeurs`. Nothing here was changed in the code. No passwords, keys or customer data are included.
 
 How to read this document:
 - "Web" means the Next.js website in `apps/web`. "Mobile" means the Expo phone app in `apps/mobile`. "API" means the NestJS back end in `apps/api`.
@@ -27,7 +27,7 @@ An important point for the guide: a customer **requests** a booking and then **a
 | Staff desk ("Staff Desk" on web, "Staff & Operations" on mobile) | Web and Mobile (the phone app has a smaller set of areas) | Admin, operations, finance, customer support, content editor, dispatcher | `apps/web/src/app/admin`, `apps/mobile/app/(admin)` |
 | Company chauffeur portal (the company's own salaried chauffeurs) | Web and Mobile (mobile is the main tool) | `company_chauffeur` | `apps/web/src/app/chauffeur`, `apps/mobile/app/(chauffeur)` |
 | Freelance partner chauffeur portal ("Independent Partner") | Web and Mobile | `external_chauffeur` | `apps/web/src/app/external-chauffeur`, `apps/mobile/app/(external-chauffeur)` |
-| Partner company portal | Web and Mobile (the mobile version has only two working screens) | `partner_company_coordinator` (and `partner_company_finance`, `partner_company_driver`, see GAPS) | `apps/web/src/app/partner-company`, `apps/mobile/app/(partner-company)` |
+| Partner company portal | Web and Mobile (the phone app has a Company tab with chauffeurs, fleet, invoices, settlements, documents, bank details and My details) | `partner_company_coordinator` (and `partner_company_finance`, `partner_company_driver`, see GAPS) | `apps/web/src/app/partner-company`, `apps/mobile/app/(partner-company)` |
 | Payment link page | Web only | Anyone holding a link | `apps/web/src/app/pay/[token]` |
 | API / back end | Server | All of the above | `apps/api/src` |
 | Database | PostgreSQL, 30 migration files | n/a | `db/migrations` |
@@ -40,12 +40,12 @@ The roles are defined in [packages/contracts/src/auth.ts]. What each may do is e
 
 | Role | Where they work | What they can do |
 |---|---|---|
-| `customer` | Customer portal (web, mobile) | Book, view their own bookings, accept or decline quotations, request changes or cancellation, message the chauffeur or office, pay, review a completed journey, claim a guest booking. Sees only their own data. [apps/api/src/auth/auth.service.ts getCapabilitiesForRoles] |
-| `admin` | Staff Desk | Everything, including settings, audit log, groups, feature switches, the opening balance, and changing dispatch and review settings. |
-| `operations` | Staff Desk | Bookings, quotes, dispatch, fleet and chauffeurs, partners and compliance, marketplace, refunds, reports. Cannot see the audit log, the finance console, or change administrator-only settings. |
+| `customer` | Customer portal (web, mobile) | Book (single vehicle, and event or multi-vehicle on web and phone), view their own bookings, accept or decline quotations, request changes or cancellation, message the chauffeur or office, pay, review a completed journey, claim a guest booking, edit their name and phone, change their password, download their data and ask to close their account. Sees only their own data. [apps/api/src/auth/auth.service.ts getCapabilitiesForRoles] |
+| `admin` | Staff Desk | Everything, including the Settings screen and feature switches, audit log, groups, the opening balance, and completing customer account closures. |
+| `operations` | Staff Desk | Bookings, quotes, dispatch, fleet and chauffeurs, partners and compliance, marketplace, refunds, reports. Cannot see the audit log, the finance console, settings or feature switches (administrator only). |
 | `dispatcher` | **GAP**: has a few dispatch permissions in the API, but no web menu entry. On the phone it opens the Staff workspace but `canAccess` has no `dispatcher` entry, so most areas are hidden. [apps/mobile/src/admin/adminApi.ts] |
-| `finance` | Staff Desk | Dashboard, Event Bookings, Quotes, Partners (read), Payments & Refunds, Supplier Accounts, reports. |
-| `customer_support` | Staff Desk | Dashboard, Bookings, Event Bookings, Ride Reviews, Enquiries, Customers; can create a booking for a customer and resend enquiry emails. |
+| `finance` | Staff Desk | Dashboard, Event Bookings, Quotes, Partners (read), Payments & Refunds, Supplier Accounts, Finance Console, Reports (money reports). |
+| `customer_support` | Staff Desk | Dashboard, Bookings, Event Bookings, Ride Reviews, Enquiries, Customers; can create a booking for a customer and resend enquiry emails; sees account closure requests (an administrator decides). |
 | `content_editor` | Staff Desk | CMS Content and Site Content only. |
 | `company_chauffeur` | Company chauffeur portal | See assigned jobs, update ride status, vehicle checks, defects, expenses, availability and leave, ratings. |
 | `external_chauffeur` | Partner portal | Application, documents, vehicles, available jobs (accept at a fixed rate or send a quotation), awarded jobs, collections, account statement, change requests. |
@@ -55,7 +55,7 @@ The roles are defined in [packages/contracts/src/auth.ts]. What each may do is e
 
 A new person registering gets the `customer` role. [apps/api/src/auth/auth.service.ts line ~119]
 
-Staff menus are filtered by role in this order: Dashboard, Dispatch Console, Supplier Marketplace, Fleet & Chauffeurs, Partners & Compliance, Bookings, Event Bookings, Quotes, Ride Reviews, Payments & Refunds, Supplier Accounts, Enquiries, Customers, Audit Log, CMS Content, Site Content. [apps/web/src/app/admin/layout.tsx]
+Staff menus are filtered by role in this order: Dashboard, Dispatch Console, Supplier Marketplace, Fleet & Chauffeurs, Partners & Compliance, Bookings, Event Bookings, Quotes, Ride Reviews, Payments & Refunds, Supplier Accounts, **Finance Console**, **Reports**, Enquiries, Customers, Audit Log, **Settings**, CMS Content, Site Content. [apps/web/src/app/admin/layout.tsx]
 
 ### 1.4 Countries, currencies, languages
 
@@ -123,7 +123,7 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Phone public area** (no sign-in): Home ("The Fleet", "Journeys we arrange", sign-in or register buttons, Call / Email / Message), Fleet (specs, capacity, published rates), Contact. [apps/mobile/app/(public)/*]
 
-**Web and mobile differences (public):** the phone app has no Gallery, Journal, About, Services, Terms or Privacy pages, and no "Work with us" application. The phone app's contact screen only opens the phone dialler and email app; it has no enquiry form. [apps/mobile/app/(public)/contact.tsx]
+**Web and mobile differences (public):** the phone app has no Gallery, Journal, About, Services, Terms or Privacy pages. It does have the "Work with us" application (see 2.5). The phone app's contact screen only opens the phone dialler and email app; it has no enquiry form. [apps/mobile/app/(public)/contact.tsx]
 
 ---
 
@@ -131,7 +131,7 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Menus.**
 - Web side menu: **Dashboard**, **My Bookings**, **Profile**. [apps/web/src/app/customer/layout.tsx]
-- Mobile tabs: **Home**, **Book**, **Trips**, **Chats**, **Account**. Hidden screens reached from buttons: trip details, quotation, receipt, claim guest transfer, documents & billing, inbox. [apps/mobile/app/(customer)/_layout.tsx]
+- Mobile tabs: **Home**, **Book**, **Trips**, **Chats**, **Account**. Hidden screens reached from buttons: trip details, quotation, receipt, claim guest transfer, documents & billing, inbox, **My Details & Security**, **event booking** (plan and view). [apps/mobile/app/(customer)/_layout.tsx]
 
 **Web pages**
 
@@ -139,23 +139,26 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 |---|---|---|
 | Dashboard | `/customer/dashboard` | "Book Luxury Vehicle" and "Plan an event booking" buttons; recent bookings with status; a **claim a guest booking** box: booking reference + 6-digit code (see 3.7). |
 | My Bookings | `/customer/bookings` | List with reference, pickup, route, vehicle, status; event bookings are labelled "Event booking". |
-| Booking detail | `/customer/bookings/[reference]` | Journey details, quotation (version, price, expiry), accept / decline; **Request Change** (choose: pickup time, address/route, vehicle upgrade/change, passengers or luggage, flight details; free-text details); **Cancel Journey** (reason); the assigned chauffeur is **not shown** on this page (the customer learns who is driving from the notice and email, see below); message thread with the **office** only (the three-way journey chat exists on the phone, not on the web); waiting-time charges; review panel after a completed journey (see 3.10); payments and receipts list. |
-| Quotation | `/customer/quotes/[id]` | Itemised quotation (description, quantity, unit price, total, subtotal, VAT 20 %, total, payment and commercial terms), expiry; **Accept** and **Decline** (optional reason). Accepting confirms the booking. **Declining cancels the whole booking** (see GAPS). |
+| Booking detail | `/customer/bookings/[reference]` | Journey details, quotation (version, price, expiry), accept / decline; **Request Change** (choose: pickup time, address/route, vehicle upgrade/change, passengers or luggage, flight details; free-text details); **Cancel Journey** (reason); a **Your Chauffeur** block: until the chauffeur accepts it says the chauffeur, vehicle and registration will be confirmed here and by email; once accepted it shows the chauffeur's **first name**, vehicle description, **registration** and **phone number** (tap to call); message thread with the **office** only (the three-way journey chat exists on the phone, not on the web); waiting-time charges; review panel after a completed journey (see 3.10); payments and receipts list. |
+| Quotation | `/customer/quotes/[id]` | Itemised quotation (description, quantity, unit price, total, subtotal, VAT 20 %, total, payment and commercial terms), expiry; **Accept** and **Decline** (optional reason). Accepting confirms the booking. **Declining keeps the booking open** (status goes back to "requested"); staff are told with the reason and can send a revised quotation. To cancel the journey the customer uses Cancel Journey. |
 | Event booking detail | `/customer/comprehensive/[reference]` | Event details, each vehicle's journey with status, quotation lines and terms, **Accept** the whole itinerary, **Request a change** (free text), **Cancel** some journeys (with reason), messages, payments link. |
 | Pay | `/customer/payments/[bookingId]` | "Secure Checkout & Payment": choose **Full balance** or **25 % deposit**; card name, number, expiry, CVC. **GAP**: this runs against a test-only payment adapter (see 3.4). |
 | Invoices & receipts | `/customer/invoices` | Table: invoice number, booking, date issued, total, paid, status. |
-| Profile | `/customer/profile` | Read-only: email, phone, account status, member since. **GAP**: no way to edit the profile, change the password or delete the account. |
+| Profile | `/customer/profile` | Email, status and member-since shown. **Edit** full name (2 to 120 characters) and phone (optional); the email address cannot be changed here (contact the office). **Change password**: current password, new password twice (at least 10 characters); afterwards the person is signed out on every device and signs in again. **Your data**: "Download my data" saves a file with their details, bookings, quotations, requests, messages sent and ratings (no internal notes, no credentials). **Close my account** (customer-only accounts): optional reason; refused while a booking is unfinished; staff complete it (see 3.15). Can be withdrawn while waiting. [app/customer/profile/page.tsx, apps/api/src/auth/account.*.ts] |
 
 **Booking forms**: `/book` and `/book/comprehensive` as in 2.1.
 
 **Mobile screens** [apps/mobile/app/(customer)/*]
 - **Home**: "Reserve Your Chauffeur", My Journeys, Claim Transfer, Documents (invoices and quotes), The Fleet, an "Active & Scheduled Itinerary" list.
 - **Book**: the same 4 steps as the web, with extras: "use my current location" for pickup, a location permission request, a "VIP specification" panel per vehicle. After sending: "Request recorded" screen with a four-step "What happens next".
-- **Trips**: active transfers, quotations and history. **Trip details**: commercial state, service status, finance/settlement state, assigned chauffeur block (built to show name and phone; **UNCLEAR/GAP**: the booking data the API returns to customers does not include the chauffeur's name or phone, so this block normally shows "Assignment in progress"; the name and vehicle reach the customer by notice and email instead), meeting instructions, change and cancellation requests (with category and details), chat with chauffeur and dispatch, "Repeat booking (new draft)".
+- **Trips**: active transfers, quotations and history. **Trip details**: commercial state, service status, finance/settlement state, assigned chauffeur block (first name, phone, vehicle and registration once the chauffeur has accepted; before that "Assignment in Progress"), meeting instructions, change and cancellation requests (with category and details), chat with chauffeur and dispatch, "Repeat booking (new draft)".
 - **Quotation review**: accept (with a confirm box) or decline with a reason.
 - **Documents & Billing**: quotations, confirmations and invoices list. **Receipt**: booking confirmation. **Claim**: reference + 6-digit code.
 - **Chats / Inbox**: conversations per journey.
-- **Account**: profile card, Claim Guest Transfer, Documents & Billing, Fleet Specifications, Contact Our Team, notification settings card, sign out.
+- **Event booking** (Trips → "Plan an event or multi-vehicle booking"): event name*, type, first and last day*, passengers in total*, organiser name, email and phone*, company to invoice, notes; then "Add a vehicle" for each journey: vehicle, transfer or standby/hire, pickup address*, date* and time* (London), drop-off address*, drop-off time*, passengers*, notes; accept the Terms; "Send my request". Event bookings show in My Journeys as "EVENT BOOKING" and open an **event screen**: status, dates, organiser, the quotation (lines, VAT, total, payment and cancellation terms) with **Accept and confirm**, each vehicle's journey with a status (being arranged / chauffeur confirmed / cancelled), **Cancel some** journeys (reason), **Request a change**, and replies from the team. [app/(customer)/event-new.tsx, event/[reference].tsx]
+- **My Details & Security**: edit name and phone, change password, "Download my data" (shares a copy), close or withdraw closing the account. [app/(customer)/profile.tsx]
+- **Work With Us** (Account menu): the partner application (see 2.5).
+- **Account**: profile card, My Details & Security, Work With Us, Claim Guest Transfer, Documents & Billing, Fleet Specifications, Contact Our Team, notification settings card, sign out. Footer reads "Comfort Chauffeurs, London, Version 2.0.0".
 
 **Statuses a customer sees**
 - Booking: `requested` (we have your request), `awaiting_acceptance` (a quotation is waiting for you), `confirmed` (quotation accepted), `in_progress`, `completed`, `cancelled`. [apps/api/src/quotes/quotes.service.ts, apps/web/src/app/admin/bookings/page.tsx]
@@ -173,13 +176,14 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 - Event quotation ready (in-app). [comprehensive.service.ts]
 - Payment link, payment receipt, cash receipt, refund issued (email, plus in-app for refunds). [payment-links.service.ts, finance.service.ts, refunds.service.ts]
 - Booking claim verification code (email, valid 15 minutes). [claims.service.ts]
-- Password reset and email verification emails (see the GAP above). [auth.service.ts]
-- **GAP**: no notification is sent when staff approve or reject a change request or a cancellation request, or when a booking is cancelled by staff. [apps/api/src/requests/requests.service.ts]
+- Password reset and email verification emails (the links open the web pages described in 2.1). [auth.service.ts]
+- Account closure: an email confirming the closure, or giving the reason it stays open. [account.service.ts]
+- **GAP (still open)**: no notification is sent when staff approve or reject a change request or a cancellation request, or when a booking is cancelled by staff. [apps/api/src/requests/requests.service.ts]
 - **No SMS is sent anywhere.** The code contains no SMS service (searched for SMS, Twilio). Push notifications reach the phone app only.
 
 **Settings and profile (mobile)**: a "Push notifications" card with one on/off switch, "register this phone", and "send a test notification". There are no per-category choices. [apps/mobile/src/components/NotificationSettingsCard.tsx, apps/api/src/notifications/notifications.controller.ts]
 
-**Web and mobile differences (customer)**: the phone app adds location-based pickup, push notifications, "repeat booking", offline draft saving; the web adds invoices and receipts table, the card payment page and the event-booking forms. Event bookings can be **created** only on the web; on the phone they are not available. **GAP**. [apps/mobile/app/(customer)/book.tsx has no event flow]
+**Web and mobile differences (customer)**: the phone app adds location-based pickup, push notifications, "repeat booking", offline draft saving and the three-way journey chat; the web adds the invoices and receipts table, the card payment page and the full four-step event form (the phone event form is a single scrolling form with the same information, without "copy to all vehicles", suitcase counts or flight numbers per vehicle). Both can create and manage event bookings, edit the profile, change the password, download data and close the account. The phone has no Gallery, Journal, About, Terms, Privacy or contact form.
 
 
 
@@ -189,7 +193,7 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Who**: admin, operations, finance, customer_support, content_editor (and dispatcher, with the gaps noted in 1.3). Sign-in is the normal sign-in; staff accounts are not created in any screen (see 2.1). [apps/web/src/app/admin/layout.tsx]
 
-**Web menu (in order, role-filtered):** see 1.3. Top of the side panel shows the person's name, role and **Sign out**, plus a **notification bell** (tabs: messages, expiry reminders, partners, bookings, other; "Mark all read"). [apps/web/src/components/PortalShell.tsx, StaffNotificationBell.tsx]
+**Web menu (in order, role-filtered):** see 1.3 (now including Finance Console, Reports and Settings). Top of the side panel shows the person's name, role and **Sign out**, plus a **notification bell** (tabs: messages, expiry reminders, partners, bookings, other; "Mark all read"). [apps/web/src/components/PortalShell.tsx, StaffNotificationBell.tsx]
 
 **Phone tabs:** Overview, Bookings, Dispatch, Chats, Fleet, More (visible tabs depend on role). "More" lists: Enquiries, Customers, Partners & Compliance, Finance, New booking, Supplier groups, Supplier accounts, Refunds, Website reviews, Reports, Audit log, notification centre, "Check expiring documents now". [apps/mobile/app/(admin)/_layout.tsx, more.tsx, src/admin/adminApi.ts]
 
@@ -197,7 +201,7 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Dashboard** `/admin/dashboard`: summary tiles and a table of recent bookings (reference, booker, vehicle, pickup time, status, action). Shown to admin, operations, finance, customer support. [app/admin/dashboard/page.tsx, api GET admin/dashboard]
 
-**Bookings** `/admin/bookings`: search (reference, name, email), status filter (Requested, Confirmed, In Progress, Completed, Cancelled), table (reference, booker, vehicle, route, pickup time, status, action). Event bookings are marked. **Booking detail** `/admin/bookings/[id]`: all journey and passenger details, flight details, an **Internal Staff Note** (saved to the audit ledger, not visible to the customer), the message thread with the customer (with a switch to make a message an internal note), a waiting-time panel (rule, sessions, approve/dispute/waive, recalculate), and the button **Issue Official Quote**. **GAP**: on the web there is no screen to approve or reject a customer's change or cancellation request, to cancel a journey, or to take a booking on the customer's behalf; these exist only on the phone (booking detail and "New booking") and in the API. [app/admin/bookings/**, apps/mobile/app/(admin)/booking/[id].tsx, new-booking.tsx]
+**Bookings** `/admin/bookings`: search (reference, name, email), status filter (Requested, Confirmed, In Progress, Completed, Cancelled), table (reference, booker, vehicle, route, pickup time, status, action). Event bookings are marked. **Booking detail** `/admin/bookings/[id]`: all journey and passenger details, flight details, an **Internal Staff Note** (saved to the audit ledger, not visible to the customer), the message thread with the customer (with a switch to make a message an internal note), a waiting-time panel (rule, sessions, approve/dispute/waive, recalculate), and the button **Issue Official Quote**. Above the details: **Customer requests**: each change request (type and text) and cancellation request (reason) with **Approve / Decline** (note required to decline; approving a cancellation asks for any **cancellation fee in £** and cancels the booking); and **Journey**: **Change this journey** (new pickup date and time in London time, addresses, passengers, notes, a reason of at least 5 characters; the chauffeur is told and must confirm again if the time moved) and **Cancel journey** (reason; the chauffeur and any supplier are told and the car is freed). Approving a change request only records the decision; staff then make the change with "Change this journey". The bookings list has **+ New booking**: how the customer contacted us (phone, email, WhatsApp, walk-in, other), service, vehicle, pickup date and time, addresses, passengers and luggage, customer name, email and phone, whether the customer is the passenger; the customer gets the usual acknowledgement. [app/admin/bookings/**, components/admin/BookingRequestsPanel.tsx, app/admin/bookings/new/page.tsx]
 
 **Event Bookings** `/admin/comprehensive`, `/admin/comprehensive/[id]`: list (reference, event, dates, organiser, vehicles, quotation state "Needs quotation", status). Detail: event and organiser, each vehicle's journey (vehicle, pickup, drop-off, passengers, chauffeur, status), tick journeys to **cancel** them (reason required, optional cancellation fee), **Quotation builder** ("Create quotation" / "Revise and reissue"): lines (description, quantity, price each), discount, VAT (automatic 20 % of the total after discount, none, or a custom amount), payment terms and cancellation terms shown to the customer (default cancellation text: "Cancellations within 48 hours of a journey may incur 50% of that vehicle fee."); history of versions; customer change requests with **Approve / Decline**; messages and payments. Quotation is separate from supplier prices; customers never see supplier prices. [app/admin/comprehensive/**]
 
@@ -211,7 +215,7 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Partners & Compliance** `/admin/providers` (four tabs; `?tab=partners|documents|payables`): **Applications**: list and review work-with-us applications (decisions: approve, reject, ask for more information, with reviewer notes). **Partners**: auto-join setting (Off / add as pending / join straight away; changeable by administrators only), filters (type: freelance chauffeurs or companies; status active, suspended, inactive; search by name, email, phone, registration), table (partner, type, status, vehicles approved and to review, documents to review, groups, joined). Partner detail `/admin/providers/[id]`: **Change requests** with proof (approve applies the change; reject needs a reason), details (editable by staff), people with access, application, vehicles (approve or send back with reason), documents, supplier groups (add, approve, remove), areas covered, recent jobs, history; buttons **Suspend**, **Deactivate**, **Reactivate** (each needs a reason, partner emailed). **Documents**: compliance documents awaiting review (open, approve, reject, flag, with notes) and quarantined files. **Payables**: payable allocations from suppliers (approve, hold) and **Create settlement batch** (reference, bank verification notes), recorded manually: "Zero fake live payments". [app/admin/providers/**, components/admin/PartnersTab.tsx, PartnerGroupsPanel.tsx, PartnerChangeReview.tsx]
 
-**Finance** `/admin/finance`: tiles (Total Cash Received, Total Invoiced, Outstanding Receivables, Supplier Liabilities), "Create Supplier Settlement Batch" (reference, payable allocation ids one per line), "Execute Batch Payout" (batch id), recent customer invoices table (invoice number, booking, client, gross, paid, status, date). **GAP**: not in the side menu (reachable by address only); uses an older approach (typing record ids) alongside the newer Payments and Supplier Accounts pages. [app/admin/finance/page.tsx]
+**Finance Console** `/admin/finance` (menu item for administrators and finance): tiles (Total Cash Received, Total Invoiced, Outstanding Receivables, Supplier Liabilities), "Create Supplier Settlement Batch" (reference, payable allocation ids one per line), "Execute Batch Payout" (batch id), recent customer invoices table (invoice number, booking, client, gross, paid, status, date). It uses an older approach (typing record ids) alongside the newer Payments and Supplier Accounts pages. [app/admin/finance/page.tsx]
 
 **Payments & Refunds** `/admin/payments`: **New refund** (find booking, choose original payment, route "the company pays the customer" or "the supplier returns it to the customer", amount, reason, evidence such as a signed slip or payout reference); refunds list with **Approve, Reject, Confirm it happened, Credit note, Supplier share**; **Payment link** (booking reference, amount, valid for hours) and its list; **Cash received** (amount, receipt book reference) with **Mark banked**; **Reconcile** (paste the payment provider's payment list as JSON to compare) and "Needs attention" exceptions. Settings (read-only on screen): refunds need approval above £50; cash refunds need evidence. [app/admin/payments/page.tsx, api payments.controller.ts, refunds.service.ts]
 
@@ -221,7 +225,11 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Enquiries** `/admin/enquiries`: website contact messages (reference, sender, subject, preview, date); **View Full**, **Resend Email**, **Resend Outbox Email**. [app/admin/enquiries/page.tsx]
 
-**Customers** `/admin/customers`: read-only list (name, email, phone, bookings count, status, joined). **GAP**: no way to suspend, edit or search customers on the web. [app/admin/customers/page.tsx]
+**Customers** `/admin/customers`: **search** (name, email, phone) and status filter; list (name, email, phone, bookings count, status, joined); **Account closure requests** at the top when any are waiting (customer, email, date, bookings, reason): an administrator chooses **Close account** (removes name, phone and sign-in, keeps booking and payment records, emails the customer; refused while a booking is unfinished) or **Keep open** (reason emailed). There is still no way to suspend or edit a customer here. [app/admin/customers/page.tsx]
+
+**Reports** `/admin/reports`: choose one of the 12 reports (operations see operational ones, finance sees money ones, administrators see all), choose a period (7, 30, 90 days, 12 months, all time), see the explanation of how it is calculated, totals and a table (first 500 rows), and **Export CSV** (recorded in the audit log). [app/admin/reports/page.tsx]
+
+**Settings** `/admin/settings` (administrators): grouped, validated and audited. **Dispatch** (accept within 30 minutes, buffers 45 minutes before and after, "assigned" card 5 minutes); **Waiting time defaults** (free minutes, per job or each wait, customer and chauffeur hourly rates, step, rounding, customer maximum, staff approval); **Customer ratings** (rate within 14 days, edit within 24 hours, low rating at or below 2 stars); **Refunds** (approval at £50 or more, evidence for cash); **Payment links** (valid 72 hours, longest 336); **Supplier accounts** (overdue after 14 days, hold limit £500, automatic hold off, money due within 7 days); **Messaging** (chat closes 24 hours after, 1000 characters, 20 a minute); **Privacy** (location data kept 30 days). Each field shows its unit and limits; money is entered in pounds. **Feature switches**: the nine rollout switches with On/Off and a reason recorded; a banner says whether switches are being enforced on this server. [app/admin/settings/page.tsx, apps/api/src/admin/settings-schema.ts]
 
 **Audit Log** `/admin/audit` (administrator only): timestamp, actor, role, entity, action, metadata. [app/admin/audit/page.tsx]
 
@@ -229,11 +237,11 @@ Rules the system applies on submission: pickup cannot be in the past (5 minutes 
 
 **Site Content** `/admin/site-content`: customer **reviews** (reviewer name*, detail, rating, source, link, text*, "I confirm this review is genuine and the customer agreed", show on website, order), **headline figures** (value*, label*, small print, order), **team members** (name*, role, short biography, photo JPEG/PNG/WebP up to 8 MB, order, show on About page), **values** (title*, description*, order). [app/admin/site-content/page.tsx, components/admin/SiteContentTabs.tsx, api site-content.controller.ts]
 
-**Settings that exist only in the API (no screen)**: dispatch timings (acknowledgement 30 min, buffer before 45 min, buffer after 45 min, "awarded card" 5 min), waiting defaults (all rates 0 by default), review windows (submit within 14 days, edit within 24 hours, low-rating threshold 2), refund approval threshold £50, payment link expiry (72 h default, 336 h maximum), supplier account rules (overdue after 14 days, hold limit £500, auto-hold off, remittance due 7 days), messaging (driver chat closes 24 hours after the job, max 1000 characters, 20 messages a minute), privacy (location data kept 30 days), feature switches (nine, off by default), generic business settings. **GAP**: administrators have no screen for most of these. [apps/api/src/*/ *.service.ts, db/migrations, admin.controller.ts GET/POST settings, feature-flags.controller.ts]
+**Settings**: all of the above business settings now have the Settings screen. Two groups are managed elsewhere: the partner auto-join setting (Partners & Compliance → Partners) and the feature switches (shown on the Settings screen). [apps/api/src/admin/admin.service.ts, feature-flags.controller.ts]
 
 #### Phone differences (staff)
 
-The phone workspace covers: Overview (needs-attention counts), Bookings (search, detail with quotations, change and cancellation approve/reject, messages, internal notes), Dispatch (assign, reassign, release, publish to suppliers, award, withdraw, resolve tasks, chauffeur availability), Chats, Fleet and chauffeurs (vehicle status and dates, leave approve/reject, defect resolve), New booking, Partners (applications approve / ask for info / reject, partners suspend/reactivate/deactivate, documents open/approve/reject/flag), Supplier groups, Supplier accounts, Refunds, Finance (supplier payables approve/hold), Website reviews, Reports (12 reports, filter by period, export CSV), Audit log, Enquiries, Customers. It lacks: quotation creation on its own screen (quotation lines are on booking detail), event bookings, site and page content editing, fleet listings, partner detail editing and change-request review, payment links, cash, reconciliation, settings. [apps/mobile/app/(admin)/*]
+The phone workspace (unchanged in this round) covers: Overview (needs-attention counts), Bookings (search, detail with quotations, change and cancellation approve/reject, messages, internal notes), Dispatch (assign, reassign, release, publish to suppliers, award, withdraw, resolve tasks, chauffeur availability), Chats, Fleet and chauffeurs (vehicle status and dates, leave approve/reject, defect resolve), New booking, Partners (applications approve / ask for info / reject, partners suspend/reactivate/deactivate, documents open/approve/reject/flag), Supplier groups, Supplier accounts, Refunds, Finance (supplier payables approve/hold), Website reviews, Reports (12 reports, filter by period, export CSV), Audit log, Enquiries, Customers. It still lacks: event bookings, site and page content editing, fleet listings, partner detail editing and change-request review, payment links, cash, reconciliation, settings and feature switches, account closure requests. (The web now also has new booking, journey change and cancel, request review and Reports.) [apps/mobile/app/(admin)/*]
 
 **Staff notifications** (in-app and push; the bell on the web): new booking request; new event booking request; change request; cancellation request; quotation accepted; new website enquiry; client or chauffeur message; passenger no-show; leave request; new partner application and resubmission; compliance document to review; partner vehicle added or edited; partner change request; partner eligible for groups; supplier accepted an offer; job awarded to a supplier; supplier has not named a driver; opportunity closed with no award; collection to verify; supplier accounts need attention; refund needs approval; refund failed; payment reconciliation differences; review reported; expiring documents (daily check). [apps/api/src/**/ notifyRoles calls]
 
@@ -278,7 +286,7 @@ The phone workspace covers: Overview (needs-attention counts), Bookings (search,
 
 #### How a partner joins
 
-1. **Apply**: web `/work-with-us` (the phone app has no application form; **GAP**). Choose "Independent Chauffeur" or "Chauffeuring Company / Fleet". Fields for an independent chauffeur: TfL PHV driver licence number* and expiry date*, full name*, email*, phone*, address line 1*, city*, postcode*; a new person also chooses a **password (minimum 10 characters) and retypes it**, which creates their account (customer role) at the same time. Company applications add: registered business name*, trading name, Companies House number, VAT number, TfL private hire operator licence number and expiry. Buttons: **Save Draft** (account is created, can return later) and **Submit Application**. After submitting, a "Thank you" panel shows the reference and five next steps (received, upload documents, review, decision, start receiving work) and a "Log in to your console" button. [app/work-with-us/WorkWithUsClient.tsx]
+1. **Apply**: web `/work-with-us` (the phone app has the same application: public home → "Work with us", or Account → Work With Us). Choose "Independent Chauffeur" or "Chauffeuring Company / Fleet". Fields for an independent chauffeur: TfL PHV driver licence number* and expiry date*, full name*, email*, phone*, address line 1*, city*, postcode*; a new person also chooses a **password (minimum 10 characters) and retypes it**, which creates their account (customer role) at the same time. Company applications add: registered business name*, trading name, Companies House number, VAT number, TfL private hire operator licence number and expiry. Buttons: **Save Draft** (account is created, can return later) and **Submit Application**. After submitting, a "Thank you" panel shows the reference and five next steps (received, upload documents, review, decision, start receiving work) and a "Log in to your console" button. [app/work-with-us/WorkWithUsClient.tsx]
 2. **Upload documents** on the same page or later: document type (PHV driver licence, DVLA licence, hire and reward insurance, MOT, V5C, public liability insurance, TfL operator licence), label, file (PDF, JPEG or PNG, up to 10 MB), expiry date. Files are checked (type, size, content, virus scan) before they are accepted; a PDF containing JavaScript is refused. [app/work-with-us/WorkWithUsClient.tsx, apps/api/src/providers/documents.service.ts, storage/scanner.service.ts]
 3. **Staff review** (Staff Desk, Partners & Compliance, Applications): approve, reject, or ask for more information. The applicant receives an **email** with the decision: approved (with a login link and next steps), more information (with the reviewer's note and a link back), or rejected (with the reason). They also get an in-app notice. Statuses: draft, submitted, under review, information required, resubmitted, approved, rejected. [apps/api/src/providers/providers.service.ts, packages/contracts/src/providers.ts]
 4. After approval the person's partner account (status `active`) is created with the partner role. They sign in and see the partner portal.
@@ -298,7 +306,7 @@ Dashboard, Available Jobs, Job Offers, Committed Jobs, My Vehicles, Compliance D
 | Job Offers | `/external-chauffeur/offers` | Direct offers sent by staff (older flow): guaranteed supplier net fee, pickup, destination, capacity and class; **Accept** or **Decline** with a reason. [app/external-chauffeur/offers/page.tsx] |
 | Committed Jobs | `/external-chauffeur/jobs` | Awarded jobs with agreed supplier fee, pickup and time, destination, passenger manifest. |
 | My Vehicles | `/external-chauffeur/vehicles` | Add a vehicle: type*, make*, model*, year*, colour*, registration*, passenger seats*, large suitcases, cabin bags, MOT expiry*, insurance expiry*, PHV vehicle licence number* and expiry*, notes. For each vehicle, upload the four required documents (MOT, hire-and-reward insurance, V5C logbook, PHV vehicle licence) with the expiry date shown on each. Status per vehicle (to review, approved, sent back with reason, suspended). **Any edit sends the vehicle back to staff for approval.** Remove a vehicle (not allowed while on a job). Shows supplier groups (in the group / waiting for approval / you qualify: our team will add you / not yet, with reasons) and "Areas you cover" (area name plus postcode starts, for example Heathrow Airport: TW6, TW14). [components/PartnerVehicles.tsx] |
-| Compliance Documents | `/external-chauffeur/documents` | Upload and list personal documents with their status. |
+| Compliance Documents | `/external-chauffeur/documents` | Upload and list personal documents with their status (PHV driver licence and DVLA licence are required). |
 | Earnings & Bank | `/external-chauffeur/earnings` | Tiles: Pending Review, Approved for Settlement, On Hold / Compliance Block, Settled; payable records table; bank details form (account beneficiary name*, bank name*, sort code*, account number*). |
 | Invoices | `/external-chauffeur/invoices` | Submit an invoice: reference*, total (£)*, service description, link to PDF or receipt; list with status (draft, pending review, approved, on hold, settled, disputed). |
 | My Details | `/external-chauffeur/details` | Business and contact details are **locked after approval**. **Request a change**: tick the detail, type the new value, give a reason (at least 10 characters), attach proof (PDF, JPEG, PNG, up to 10 MB, at least one). One request at a time; can be withdrawn. Staff approve (details change) or reject (with reason); the partner is told by notice and email. [components/PartnerChangeRequests.tsx, apps/api/src/providers/partner-changes.service.ts] |
@@ -310,7 +318,7 @@ Dashboard, Available Jobs, Job Offers, Committed Jobs, My Vehicles, Compliance D
 
 #### Phone screens (partner) [apps/mobile/app/(external-chauffeur)/*]
 
-Tabs: **Available** (live jobs; accept fixed rate or send quotation: price before VAT, vehicle, waiting minutes included, extra charges, notes, availability tick), **My jobs** (awarded jobs with full details and a **"Customer paid me directly"** button that records a collection: amount received, receipt number; "Comfort Chauffeurs will check this; it is counted once verified"), **Chats**, **Earnings** ("My Account": earned and owed to you, customer money you hold, under dispute, statement), **Account** (partner credentials and a **My vehicles and groups** button). **My vehicles** (hidden screen): add, edit and remove a vehicle, shows missing documents and groups. **GAP**: the phone cannot upload vehicle documents, apply, request a change of details, enter bank details, submit invoices or upload compliance documents. [apps/mobile/app/(external-chauffeur)/vehicles.tsx]
+Tabs: **Available** (live jobs; accept fixed rate or send quotation: price before VAT, vehicle, waiting minutes included, extra charges, notes, availability tick), **My jobs** (awarded jobs with full details and a **"Customer paid me directly"** button that records a collection: amount received, receipt number; "Comfort Chauffeurs will check this; it is counted once verified"), **Chats**, **Earnings** ("My Account": earned and owed to you, customer money you hold, under dispute, statement), **Account** (partner credentials and buttons: **My vehicles and groups**, **My documents**, **Bank details**, **Invoices**, **My details (request a change)**). Screens reached from there: **My vehicles**: add, edit and remove a vehicle; for each of its four required documents the status (approved with expiry, waiting for review, or what is missing) and **Upload / Replace**; supplier groups. **My documents**: the documents we require (PHV driver licence, DVLA licence), their status and rejection reasons, **Upload / Replace**, and optional extra documents. **Bank details**: account name*, bank name*, sort code* (6 digits), account number* (8 digits; shown masked after saving). **Invoices**: send an invoice (reference*, total*, description, PDF link) and see its status. **My details**: details locked after approval; **Request a change** with reason and proof attached from the phone (up to 5 files), see past requests, withdraw a waiting one. Uploads use the phone's file picker (PDF, JPEG or PNG up to 10 MB), with the expiry date asked for licences, MOT and insurance. [apps/mobile/app/(external-chauffeur)/*, src/components/DocumentUploadCard.tsx, PartnerDocuments.tsx, PartnerDetails.tsx, PartnerBank.tsx, PartnerInvoices.tsx, src/uploads.ts]
 
 ---
 
@@ -333,7 +341,7 @@ Tabs: **Available** (live jobs; accept fixed rate or send quotation: price befor
 | My Details | As freelance (locked details, request a change with proof). |
 | My Account | As freelance. |
 
-**Phone**: two working tabs, **Available** (same screen as the freelance partner) and **Jobs** (choose a driver and a vehicle for each job), plus Chats and **Account** (the freelance partner's money screen, reused). **GAP**: no company chauffeur list, fleet, documents, invoices, settlements or change requests on the phone. [apps/mobile/app/(partner-company)/*]
+**Phone**: tabs **Available** (same screen as the freelance partner), **Jobs** (choose a driver and a vehicle for each job), **Chats**, **Account** (the freelance partner's money screen, reused) and **Company**. The Company tab lists: **Chauffeurs** (the company's drivers with PHV licence dates; link another by record reference, staff approve), **Fleet** (vehicles with MOT and licence dates; link by reference), **Invoices** (send and follow), **Settlements** (paid and waiting), **Documents** (status, upload and replace from the phone), **Bank details** (as for freelancers) and **My details** (request a change with proof). Not on the phone: adding and documenting a vehicle from scratch (also not on the company web page). [apps/mobile/app/(partner-company)/*]
 
 ---
 
@@ -355,21 +363,21 @@ Tabs: **Available** (live jobs; accept fixed rate or send quotation: price befor
 | 1 | Customer or guest | Web `/book`, hero quick-quote, vehicle page; phone "Book" | Fills the 4-step form (2.1). Hero quick-quote carries over the journey type, pickup, drop-off, date and time. | none yet |
 | 2 | System | API | Checks rules (3.2). Creates the booking and one journey. Creates a reference like `CC-BK-20261025-AB12`. Emails the office and sends the customer an acknowledgement. Notifies staff (in-app and push). Links the booking to an existing account if the email matches. | Booking `requested` |
 | 3 | Staff (operations, admin) | Web Bookings → booking → "Issue Official Quote", or Quotes → New Quotation; phone booking detail | Writes the quotation: lines (base rate, excess hours, airport parking, drop-off fee, extra stop, discount, other), subtotal, VAT 20 % (can be overridden), total. Saves as a **draft**, then **issues**. Issuing emails the customer and a copy to the office, sets the quotation to `issued` (valid 72 hours), and the booking to `awaiting_acceptance`. Any older issued version becomes `superseded`. | Quote `issued`; booking `awaiting_acceptance` |
-| 4 | Customer | Web quotation page, phone "Quotation review", or the email | **Accepts**: quote `accepted`, booking `confirmed`, confirmation email to the customer, notice to staff. **Declines** (reason optional): quote `declined` and the **whole booking is cancelled**. If the quote has expired when opened it is marked `expired` and cannot be accepted; staff must re-quote. | `confirmed` or `cancelled` |
+| 4 | Customer | Web quotation page, phone "Quotation review", or the email | **Accepts**: quote `accepted`, booking `confirmed`, confirmation email to the customer, notice to staff. **Declines** (reason optional): quote `declined`, the booking returns to `requested` (it is **not** cancelled) and staff are notified with the reason so they can send a revised quotation. If the quote has expired when opened it is marked `expired` and cannot be accepted; staff must re-quote. | `confirmed`, or `requested` again after a decline |
 | 5 | Staff | Dispatch (3.5) | Assign a company chauffeur and vehicle, or offer the job to suppliers. | job assigned |
 | 6 | Chauffeur | Phone | Accepts the job; the customer is told who is driving (3.5). | `acknowledged` |
 | 7 | Trip happens | Phone | 3.8 | `completed` |
 
-A staff member can also take a booking by phone on behalf of a customer: **phone app** "New booking" (pickup, drop-off, flight, date, time, passengers, suitcases, cabin bags, name, email, phone); the customer receives an acknowledgement, and staff then create and send the quotation. **GAP**: no web version of this. [apps/mobile/app/(admin)/new-booking.tsx, apps/api/src/staff-bookings/*]
+A staff member can also take a booking by phone on behalf of a customer: **phone app** "New booking" (pickup, drop-off, flight, date, time, passengers, suitcases, cabin bags, name, email, phone); the customer receives an acknowledgement, and staff then create and send the quotation. The web has the same (Bookings → + New booking). [apps/mobile/app/(admin)/new-booking.tsx, apps/web/src/app/admin/bookings/new/page.tsx, apps/api/src/staff-bookings/*]
 
 **Multi-vehicle and event bookings** [apps/web/src/components/ComprehensiveBookingForm.tsx, apps/api/src/comprehensive/*, packages/contracts/src/comprehensive.ts]:
-1. The customer fills a 4-step web form: (1) About your event: event or delegation name, type of event (corporate event, wedding, private tour, VIP delegation, diplomatic, sports or arts), first day, last day, passengers in total (approximate), company to invoice if different, organiser name, email and phone, on-the-day contact (optional), anything else; (2) Choose your vehicles with + and - (each vehicle becomes its own journey); (3) Movements: for each vehicle the kind of movement (transfer, standby, disposal, tour day), event day, pickup address and time, drop-off, passengers, suitcases, cabin bags, lead passenger, flight number, notes; "Copy to all vehicles"; extra movements; (4) Review, accept Terms and Privacy. Drafts are kept on the device and can be restored.
+1. The customer fills a 4-step web form (or the single phone form described in 2.2): (1) About your event: event or delegation name, type of event (corporate event, wedding, private tour, VIP delegation, diplomatic, sports or arts), first day, last day, passengers in total (approximate), company to invoice if different, organiser name, email and phone, on-the-day contact (optional), anything else; (2) Choose your vehicles with + and - (each vehicle becomes its own journey); (3) Movements: for each vehicle the kind of movement (transfer, standby, disposal, tour day), event day, pickup address and time, drop-off, passengers, suitcases, cabin bags, lead passenger, flight number, notes; "Copy to all vehicles"; extra movements; (4) Review, accept Terms and Privacy. Drafts are kept on the device and can be restored.
 2. The system creates one booking with many journeys; the customer is told "Nothing is confirmed or charged until you accept it". Staff are notified.
 3. Staff build one **itinerary quotation** (lines, discount, VAT, payment terms, cancellation terms). Issuing it notifies the customer in-app ("Your event quotation is ready").
 4. The customer **accepts the whole itinerary** (booking `confirmed`) or **requests a change** (free text; staff approve or decline and may revise and re-issue a new version). Accepting again after a revision is required.
 5. The customer or staff may **cancel some journeys** (reason; staff may add a cancellation fee; the system shows original total, fee, refund credit and revised total). Statuses: pending, quoted, confirmed, partially cancelled, cancelled.
 6. Each journey is then dispatched like a single booking.
-Event booking creation is web only (GAP).
+Event bookings can be created and managed on the web and on the phone.
 
 ### 3.2 Booking rules enforced by the system
 
@@ -428,10 +436,10 @@ What the code supports, in plain words:
 
 ### 3.6 Changes, cancellations and fees
 
-- **Customer requests a change** (web and phone): type (pickup time, address or route, vehicle upgrade or change, passengers or luggage, flight details) plus free-text details. Status `pending`. Staff are notified and review (approve or reject with notes). **Approving a change request does not itself change the booking**: staff must change the journey details separately (Admin API `PATCH admin/jobs/:jobId` or the phone). The customer is not notified of the decision. **GAP**. [requests.service.ts, staff-bookings.service.ts]
-- **Customer requests cancellation** (reason). Status `pending`. Staff approve (booking becomes `cancelled`, fee in pence set by staff, notes) or reject. **There is no automatic cancellation fee schedule**; the fee is whatever staff type. The customer is not notified of the decision. The terms page says commercial cancellation windows are subject to written confirmation. In event bookings the default quotation cancellation text is "Cancellations within 48 hours of a journey may incur 50% of that vehicle fee" (editable per quotation). **GAP**. [requests.service.ts, app/terms/page.tsx, app/admin/comprehensive/[id]/page.tsx]
-- **Staff change or cancel a journey** (phone, and API): change pickup time, addresses etc. with a reason; add another journey to a booking (multi-vehicle); cancel one vehicle's journey (frees the chauffeur and the car, closes the chat; "Refunds and fees are handled separately"). Available on the phone app's booking detail (edit a journey, "Cancel vehicle") and in the API; **GAP**: not on the web. The assigned chauffeur is notified ("Journey changed. Please confirm again." or "Journey cancelled"). A time change may require the chauffeur to reconfirm; the quotation is left unchanged. [apps/mobile/src/admin/BookingOps.tsx, apps/api/src/staff-bookings/staff-bookings.service.ts]
-- **Customer declining a quote** cancels the booking (3.1).
+- **Customer requests a change** (web and phone): type (pickup time, address or route, vehicle upgrade or change, passengers or luggage, flight details) plus free-text details. Status `pending`. Staff are notified and review (approve or reject with notes). **Approving a change request does not itself change the booking**: staff make the change separately with "Change this journey" (web booking page) or the phone. The customer is **not** notified of the decision. **GAP (still open)**. [requests.service.ts, staff-bookings.service.ts]
+- **Customer requests cancellation** (reason). Status `pending`. Staff approve (booking becomes `cancelled`, fee in pence set by staff, notes) or reject. **There is no automatic cancellation fee schedule**; the fee is whatever staff type. The customer is not notified of the decision. The terms page says commercial cancellation windows are subject to written confirmation. In event bookings the default quotation cancellation text is "Cancellations within 48 hours of a journey may incur 50% of that vehicle fee" (editable per quotation). **GAP (still open)**: staff type the fee in pounds when approving; there is no schedule. Staff now do this on the web booking page as well as on the phone. [requests.service.ts, app/terms/page.tsx, app/admin/comprehensive/[id]/page.tsx]
+- **Staff change or cancel a journey** (web booking page, phone, and API): change pickup time, addresses etc. with a reason; add another journey to a booking (multi-vehicle, phone and API); cancel one vehicle's journey (frees the chauffeur and the car, closes the chat; "Refunds and fees are handled separately"). Available on the web booking page ("Change this journey", "Cancel journey"), the phone app's booking detail (edit a journey, "Cancel vehicle") and in the API. The assigned chauffeur is notified ("Journey changed. Please confirm again." or "Journey cancelled"). A time change may require the chauffeur to reconfirm; the quotation is left unchanged. [apps/mobile/src/admin/BookingOps.tsx, apps/api/src/staff-bookings/staff-bookings.service.ts]
+- **Customer declining a quote** does not cancel the booking (3.1); to cancel, the customer sends a cancellation request.
 - **Chauffeur cancels / declines**: decline returns the job to dispatch (3.5).
 - **Supplier cancels**: no dedicated flow found. **UNCLEAR**.
 - **Refund of any fee or payment**: 3.6 (below).
@@ -487,7 +495,7 @@ Statuses and who moves them: [apps/api/src/chauffeurs/chauffeurs.service.ts, pac
 ### 3.12 Email and notifications mechanics
 
 - All emails go through an **outbox** that retries and records delivery; sender display name "Comfort Chauffeurs" (some security mails say "Comfort Chauffeurs Security"). The office address, contact address and sender are set by `BOOKING_TO_EMAIL`, `CONTACT_TO_EMAIL`, `EMAIL_FROM`. A test mode redirects all mail to a test address. Mail to reserved test domains is skipped unless allowed. [outbox/email-outbox.service.ts, email-theme.ts]
-- **Email templates** (all share one luxury layout): `booking_office_notification`, `booking_customer_acknowledgment`, `quote_issued`, `quote_accepted` (to office), `acceptance_confirmation`, `contact_office_notification`, `contact_acknowledgement` (and "resend" versions), `claim_verification`, `password_reset`, `email_verification`, `payment_link`, `card_payment_link`, `payment_receipt`, `cash_receipt`, `partner_decision` (application decisions, partner status, change-request decisions). [apps/api/src/*, outbox/email-outbox.service.ts]
+- **Email templates** (all share one luxury layout): `booking_office_notification`, `booking_customer_acknowledgment`, `quote_issued`, `quote_accepted` (to office), `acceptance_confirmation`, `contact_office_notification`, `contact_acknowledgement` (and "resend" versions), `claim_verification`, `password_reset`, `email_verification`, `payment_link`, `card_payment_link`, `payment_receipt`, `cash_receipt`, `partner_decision` (application decisions, partner status, change-request decisions, account closure confirmations), `chauffeur_assigned` (your chauffeur is confirmed or has changed). [apps/api/src/*, outbox/email-outbox.service.ts]
 - **Push**: Expo push service, with the phone's device token registered at sign-in; notification text matches the in-app notice and opens a given screen. Categories carried with each notice: message/chat, booking update, quote, dispatch, alert (used for grouping, not for user choice). A person can switch push on or off as a whole (phone Account). [notifications/push.service.ts, notifications.controller.ts]
 - **SMS: not implemented.** **WhatsApp**: a click-to-chat button on the website only.
 
@@ -508,10 +516,20 @@ Concepts [apps/api/src/ledger/*, supplier-accounts.service.ts]:
 ### 3.14 Reports and dashboards
 
 - **Web Dashboard**: tiles and recent bookings. **Phone Overview**: needs-attention counts (jobs without a chauffeur, open escalations, vehicle documents expiring in 30 days) and recent requests.
-- **Reports** (phone "Reports", filter by period, **Export CSV**; also in the API at `/admin/reports/:name`): Unassigned and overdue assignments; Supplier quotation comparison; Chauffeur utilisation; Completion and cancellation rates; Waiting duration and revenue; Customer collections by holder and method; Supplier amounts receivable and payable; Overdue remittances; Settlement history; Refund history; Customer ratings; Gross customer revenue, supplier costs and margin. **GAP**: no Reports page on the web. [apps/api/src/reports/reports.service.ts, apps/mobile/app/(admin)/reports.tsx]
+- **Reports** (web Reports page and phone "Reports"; filter by period, **Export CSV**; API `/admin/reports/:name`): Unassigned and overdue assignments; Supplier quotation comparison; Chauffeur utilisation; Completion and cancellation rates; Waiting duration and revenue; Customer collections by holder and method; Supplier amounts receivable and payable; Overdue remittances; Settlement history; Refund history; Customer ratings; Gross customer revenue, supplier costs and margin. [apps/api/src/reports/reports.service.ts, apps/web/src/app/admin/reports/page.tsx, apps/mobile/app/(admin)/reports.tsx]
 - **Finance export** (API): financial data export and a summary. **UNCLEAR** if any screen uses it. [finance.controller.ts]
 - **Privacy retention**: a job removes old location data after 30 days. [reports/retention.service.ts]
 
+
+### 3.15 Account self-service and closing an account
+
+Applies to every signed-in person. [apps/api/src/auth/account.service.ts, account.controller.ts]
+1. **Edit details**: full name (2 to 120 characters) and phone (optional, 6 to 30 digits, spaces and + ( ) - allowed). Email cannot be changed by the person; the office does it. Audited.
+2. **Change password**: needs the current password; new password 10 to 128 characters and different from the current one; on success the person is signed out on every device (access and refresh tokens end) and signs in again. Audited.
+3. **Forgot password / verify email**: see 2.1.
+4. **Download my data**: one file with the person's details, bookings with their journeys, quotations (not drafts), change and cancellation requests, messages they sent that were visible to the customer, ratings they wrote, and their notifications. Internal staff notes, credentials and other people's data are left out. Audited.
+5. **Close my account** (customer-only accounts; staff and partner accounts must contact the office): the customer asks, with an optional reason. Refused while any booking is `requested`, `awaiting_acceptance`, `confirmed` or `in_progress`. One waiting request at a time; it can be withdrawn. Staff (administrators and customer support) are notified.
+6. **An administrator decides** (web Customers page): **Close account** replaces the email with an unusable placeholder, the name with "Closed account", removes the phone, makes the password unusable, suspends the profile, ends all sessions, and deletes device registrations and notifications; booking, quotation and payment records are kept for legal and accounting reasons; the customer is emailed at the address they used. **Keep open** needs a reason, which is emailed. Both are audited. Statuses of a request: pending, completed, rejected, withdrawn.
 
 ---
 
@@ -521,12 +539,12 @@ Concepts [apps/api/src/ledger/*, supplier-accounts.service.ts]:
 
 | Area | Web | Phone | What staff can do | Source |
 |---|---|---|---|---|
-| Bookings | Yes | Yes | View, search, filter by status; internal note (E); message the customer; issue a quote; phone only: edit or cancel a journey, review change and cancellation requests (A), create a booking for a customer (C). No export. No delete. | admin.controller.ts, staff-bookings.controller.ts, requests.controller.ts |
+| Bookings | Yes | Yes | View, search, filter by status; internal note (E); message the customer; issue a quote; **web and phone**: take a booking for a customer (C), change a journey (E) and cancel it, decide change and cancellation requests (A, with a cancellation fee); phone also: add a vehicle to a booking. No export. No delete. | admin.controller.ts, staff-bookings.controller.ts, requests.controller.ts, BookingRequestsPanel.tsx |
 | Event bookings | Yes | No | View; build and re-issue quotation (C, E); decide customer change requests (A); cancel journeys (with fee); messages; payments. | comprehensive.controller.ts |
 | Quotes | Yes | In booking detail | Create draft (C), save (E), issue and email (A), re-send, preview, delete a draft (D). No export. | quotes.controller.ts |
-| Customers | Yes (read only) | Yes (read only) | List and search. No edit, suspend or delete. | admin.controller.ts GET customers |
-| Enquiries (website contact form) | Yes | Yes | View, resend email (to customer or office). No reply screen on the web; phone has "Reply by email" and call buttons. | admin.controller.ts |
-| Company chauffeurs | Yes | View only | Add (C), roster, licence expiry columns. **GAP**: no web screen to edit a chauffeur's licence dates or remove one (API has no edit endpoint either; the phone says "To add a chauffeur or change licence details, use the website admin"). | resources.controller.ts, app/(admin)/fleet.tsx |
+| Customers | Yes (search, status filter) | Yes (read only) | List and search; **account closure requests** (administrator completes or refuses). No edit or suspend. | admin.controller.ts, account.controller.ts |
+| Enquiries (website contact form) | Yes | Yes | View, resend email (to customer or office). Phone has "Reply by email" and call buttons. | admin.controller.ts |
+| Company chauffeurs | Yes | View only | Add (C), roster, licence expiry columns. **GAP**: no screen to edit a chauffeur's licence dates or remove one (the API has no edit endpoint either; the phone says "To add a chauffeur or change licence details, use the website admin"). | resources.controller.ts, app/(admin)/fleet.tsx |
 | Fleet vehicles (physical) | Yes | Yes (status and dates) | Add (C), edit (E): status, MOT, insurance, PHV, service, purchase and finance; link to a website listing. No delete (use "Decommissioned"). | resources.controller.ts, fleet-admin.controller.ts |
 | Vehicle types / website listings | Yes | No | Add, edit (E), publish or hide, photos (add, reorder, describe, set primary, delete), delete a listing (D, administrator). | fleet-admin.controller.ts, ListingEditor.tsx |
 | Leave requests, defects, scheduled blocks | Yes | Yes | Approve or reject leave (A); resolve defects (A); create resource blocks (C, API). | resources.controller.ts |
@@ -534,24 +552,24 @@ Concepts [apps/api/src/ledger/*, supplier-accounts.service.ts]:
 | Opportunities and quotations | Yes | Yes | Publish (C), compare, award or reject (A), withdraw. | opportunities.controller.ts |
 | Partners (applications, directory, vehicles, documents, groups, coverage, change requests, status) | Yes | Partly | Review applications (A), edit details (E), suspend / deactivate / reactivate (A), approve vehicles (A), review documents (A), manage groups, edit areas covered, decide change requests (A), auto-join setting (administrator). | partners-admin.controller.ts, providers.controller.ts, partner-changes.controller.ts |
 | Compliance documents | Yes | Yes | Open, approve, reject, flag, re-scan quarantined (A). | providers.controller.ts |
-| Pricing | **No screen** | No | Published rates per vehicle are edited in website listings. The pricing rules table used by the (unused) calculator has no screen and no edit endpoint. | finance.service.ts, db migrations |
+| Pricing rules | **No screen** | No | Published rates per vehicle are edited in website listings. The pricing-rules table used by the (unused) calculator has no screen and no edit endpoint. | finance.service.ts, db migrations |
 | Payments (links, cash, reconciliation) | Yes | Share pay link only | Create and cancel links (C, A), record cash (C), mark banked (A), reconcile, list exceptions. | payments.controller.ts |
 | Refunds | Yes | Yes | Create (C), approve or reject (A), confirm return, credit note, supplier share. | refunds.service.ts |
 | Invoices and credit notes | Customer list only | Customer list only | API supports create and credit notes; no staff screen found. **GAP**. | finance.controller.ts |
-| Supplier ledger and accounts | Yes | Yes | Balances, collections (verify, reject, dispute, reverse), settlements, adjustments (C), opening balance (administrator), holds, settings (administrator, API). | ledger.controller.ts |
-| Supplier payables and settlement batches | Yes (Partners → Payables, and Finance page) | Yes (payables approve / hold) | Approve or hold payables, record a manual settlement batch. | finance.service.ts |
+| Supplier ledger and accounts | Yes | Yes | Balances, collections (verify, reject, dispute, reverse), settlements, adjustments (C), opening balance (administrator), holds. | ledger.controller.ts |
+| Supplier payables and settlement batches | Yes (Partners → Payables, and Finance Console) | Yes (payables approve / hold) | Approve or hold payables, record a manual settlement batch. | finance.service.ts |
 | Waiting time rules and sessions | Yes (booking detail) | Yes | Edit a job's rule, approve, dispute, waive, recalculate. | ride.controller.ts |
 | Ride status override | No | No | API only (administrator): force a ride status. | ride.controller.ts |
-| Ride reviews | Yes | No | Hide, restore, dismiss a report, view history. Review settings API only. | reviews.controller.ts |
+| Ride reviews | Yes | No | Hide, restore, dismiss a report, view history. Windows are set on the Settings screen. | reviews.controller.ts |
 | Website reviews, figures, team, values | Yes | Reviews only | Add, edit, publish, delete. | site-content.controller.ts |
 | CMS pages (text pages) | Yes | No | Edit page text, publish or draft. No new-page or delete. | cms.controller.ts |
 | Users and roles | **No screen** | No | No way to create staff, assign roles, suspend a user or reset a password for someone else. | (none found) |
-| Settings (business settings, feature switches) | **No screen** | No | API only (administrator). | admin.controller.ts, feature-flags.controller.ts |
+| **Settings** | **Yes (administrator)** | No | Dispatch, waiting defaults, ratings, refunds, payment links, supplier accounts, messaging and privacy: validated, saved with before and after in the audit log. | admin.controller.ts, settings-schema.ts, app/admin/settings/page.tsx |
+| **Feature switches** | **Yes (administrator, on the Settings screen)** | No | Nine rollout switches with a recorded reason; only applied when the server runs with enforcement on. | feature-flags.controller.ts, feature-flags.service.ts |
 | Notifications and templates | Bell only | Notification centre | Staff can read and mark notices; **no screen to edit email, push or SMS wording**; wording is in the code. | notifications.controller.ts |
-| Reports | **No** | Yes (12 reports, CSV) | View, filter by period, export CSV (X). | reports.controller.ts |
+| **Reports** | **Yes** | Yes (12 reports, CSV) | View, filter by period, export CSV (X; recorded in the audit log). | reports.controller.ts |
 | Audit log | Yes (administrator) | Yes (administrator) | View latest events (no export). | admin.controller.ts |
-| Feature switches | No | No | API only. Nine switches (direct assignment v2, external marketplace, supplier quotations, waiting sessions, customer ratings, supplier ledger, payment links, refund workflow, manager workspace on phone). The switches only take effect when `FEATURE_FLAGS_ENFORCED=true`; then the matching routes (supplier quotations, marketplace, waiting, ratings, ledger, payment links, refunds, manager workspace) stop working until the switch is turned on. All nine start **off**. | feature-flags.service.ts, db/migrations/20261029000001 |
-| Data retention and privacy | No | No | Daily job deletes location points older than 30 days; API call to run it. No customer-data export or delete tool. | retention.service.ts |
+| Data retention and privacy | No | No | Daily job deletes location points older than 30 days (the number is on the Settings screen); API call to run it. Customers can download or close their own data (2.2, 3.15). | retention.service.ts, account.service.ts |
 
 ---
 
@@ -564,10 +582,11 @@ Concepts [apps/api/src/ledger/*, supplier-accounts.service.ts]:
 | Card payments | Customer card payments, refunds, payouts | **Sandbox only.** The adapter is named `SandboxPaymentAdapter` and throws if the system runs in production. Webhooks are verified like Stripe's (`STRIPE_WEBHOOK_SECRET`), but no Stripe or other provider SDK or keys are connected | finance/sandbox-payment.adapter.ts |
 | Google Maps | Office map on Contact page (opens only after the visitor presses "Show map"), "Get directions" link; phone hands over to Google Maps, Apple Maps or Waze for navigation | No API key, no address autocomplete, no distance or travel-time calculation anywhere | components/MapEmbed.tsx, app/(chauffeur)/job/[id].tsx |
 | Phone location | "Use my current location" for pickup (customer); optional live location (chauffeur) | `expo-location` | app/(customer)/book.tsx |
+| Phone file picker | Choosing a PDF, JPEG or PNG for documents and proof | `expo-document-picker` (added 2026-10-25); files are sent to the same secure upload as the website | apps/mobile/src/uploads.ts |
 | Virus scanning | Uploaded documents | Built-in checks always; ClamAV used if `CLAMAV_HOST` is set (required in production unless `SCAN_ALLOW_BUILTIN_ONLY`) | storage/scanner.service.ts |
 | File storage | Documents and photos | Local disk folder (`LOCAL_STORAGE_DIR`) with signed download links; no cloud storage adapter found | storage/local-storage.adapter.ts |
 | WhatsApp | "Chat on WhatsApp" button (click-to-chat link only) | Number from site settings | lib/siteConfig.ts, WhatsAppButton.tsx |
-| App Store / Google Play | Footer download badges | **GAP**: links are empty unless `NEXT_PUBLIC_IOS_APP_URL` and `NEXT_PUBLIC_ANDROID_APP_URL` are set | lib/siteConfig.ts, AppBadges.tsx |
+| App Store / Google Play | Footer download badges | Shows "Coming soon" until `NEXT_PUBLIC_IOS_APP_URL` and `NEXT_PUBLIC_ANDROID_APP_URL` are set to real store addresses | lib/siteConfig.ts, AppBadges.tsx |
 | Contact-form image check | Stops automated spam | Built in (no Google reCAPTCHA); secret `CAPTCHA_SECRET`; `CAPTCHA_REQUIRED` | contact/captcha.service.ts |
 | Google Fonts | Page typography | Loaded by the website | app/layout.tsx |
 | Flight data | Flight observations table exists in the database | **UNCLEAR**: no external flight-tracking service is called; the airport page promises "Flight Arrival Tracking" | db/migrations/20261019000001_phase6_schema.sql, app/services/airport-transfers/page.tsx |
@@ -576,49 +595,56 @@ Concepts [apps/api/src/ledger/*, supplier-accounts.service.ts]:
 
 Operations settings (names only): `DATABASE_URL`, `DATABASE_SSL`, `JWT_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `WEB_BASE_URL`, `API_BASE_URL`, `PORT`, `TRUST_PROXY`, `BOOKING_TO_EMAIL`, `CONTACT_TO_EMAIL`, the switches `COMPLIANCE_ALERTS`, `ACK_SWEEPER`, `OPPORTUNITY_SWEEPER`, `SUPPLIER_ACCOUNT_SWEEPER`, `RETENTION_SWEEPER`, `THROTTLE_DISABLED`, `EMAIL_TEST_MODE`, `FEATURE_FLAGS_ENFORCED`. [apps/api/src/**]
 
+Route note for the technical reader: the staff booking, admin and request endpoints answer at `/admin/...` and `/requests/...` (some also at `/api/v1/...`); the website reaches every endpoint through its own gateway at `/api/proxy/...`. The checklist in section 7 shows the main path of each endpoint; several have a second `/api/v1/...` alias that is not repeated. [apps/api/src/*/*.controller.ts, apps/web/src/app/api/proxy]
+
 ---
 
 ## 6. GAPS AND INCONSISTENCIES
 
-Things the user guide should not promise, or should flag to the owner before launch.
+### 6.1 Fixed on 2026-10-25 (the guide should describe these as working)
 
-**Blocking or high impact**
+| # | Was | Now |
+|---|---|---|
+| 1 | Web sign-up accepted 8 characters but the server needed 10 | The web form requires 10, like the server and the phone |
+| 2 | Password reset could not be completed; the emailed pages did not exist | Web pages `/auth/forgot-password`, `/auth/reset-password`, `/auth/verify-email` and a "Forgot password?" link on sign-in; the phone's recovery screen really sends the email and points to the web page |
+| 3 | Login ignored `?redirect=` | Both `?next=` and `?redirect=` are honoured |
+| 4 | Declining a quotation cancelled the whole booking | It keeps the booking open and tells staff |
+| 5 | Customer pages never showed the chauffeur | Web and phone show first name, vehicle, registration and phone once the chauffeur has accepted |
+| 6 | Customer profile was read-only | Edit details, change password, download data, ask to close the account (web and phone); staff complete closures |
+| 7 | No administrator screen for business settings or feature switches | Settings screen (validated and audited) |
+| 8 | Several staff screens were phone only or API only | Web now has new booking, change and cancel journey, change and cancellation request review, Reports; Finance Console, Reports and Settings are in the menu; customers can be searched |
+| 9 | Event and multi-vehicle booking was web only | Also on the phone |
+| 10 | Partner phone screens missing | Phone now has vehicle document upload, partner documents, bank details, invoices, My details with change requests and proof, and the Work with us application; partner companies have a Company tab (chauffeurs, fleet, invoices, settlements, documents, bank, details) |
+| 11 | Phone showed development wording and a developer gallery | Version text cleaned; the gallery redirects away in release builds |
+| 12 | A failed outbox check made one test fail in full runs | Wait made longer; the check on the email text always runs |
+
+### 6.2 Still open: blocking or high impact
+
 1. **Real card payments are not connected.** Only a test adapter exists; it refuses to run in production. Payment links say "no real provider connected yet". (3.4)
-2. ~~Password reset cannot be completed~~ **Fixed 2026-10-25**: the web now has `/auth/forgot-password`, `/auth/reset-password` and `/auth/verify-email`, and a "Forgot password?" link on sign-in. The phone's recovery screen now really requests the email (it previously only pretended) and tells the person the link opens a web page where they choose the new password. (2.1)
-3. **There is no automatic pricing.** The calculator exists in the API but nothing uses it; every price is hand-typed by staff. Waiting-time rates default to £0. (3.3)
-4. **No SMS** at all. (3.12)
-5. **No way to create staff users or assign roles** in any screen. (4)
-6. ~~Web sign-up password rule mismatch~~ **Fixed 2026-10-25**: the web register form now requires 10 characters, like the server and the phone. (2.1)
-7. **Customers are not told** when staff decide a change or cancellation request, or cancel a booking; approving a change request does not change the booking by itself; cancellation fees have no schedule. (3.6)
-7b. **The customer pages do not show the chauffeur.** The web booking page never shows the assigned chauffeur; the phone trip screen is built to show name and phone but the API does not supply them. The customer learns the chauffeur's name and vehicle only from the notice and email sent when the chauffeur accepts (and in the chat, which opens then). (2.2)
-8. **Declining a quotation cancels the whole booking** with no way back except a new booking. (3.1)
+2. **There is no automatic pricing.** The calculator exists in the API but nothing uses it; every price is hand-typed by staff. Waiting-time rates default to £0. (3.3)
+3. **No SMS** at all. (3.12)
+4. **No way to create staff users or assign roles** in any screen. (4)
+5. **Customers are not told** when staff decide a change or cancellation request, or cancel a booking; approving a change request does not change the booking by itself; cancellation fees have no schedule. (3.6)
 
-**Web versus phone**
-9. Event and multi-vehicle booking: web only.
-10. Staff: change, cancel, new booking, change-request review are phone only; event bookings, quotation builder, listings, site and page content, payment links, cash, reconciliation, partner detail and change-request review are web only; Reports are phone only.
-11. Partner chauffeur: apply, upload documents, bank details, invoices, change requests and vehicle documents are web only; the phone shows missing documents but cannot upload.
-12. Partner company: the phone has Available, Jobs, Chats and Account only.
-13. Company chauffeur: ratings, waiting, offline mode, navigation and chat are phone only.
-14. Public site: Gallery, Journal, About, Services, Terms and Privacy, and the contact form have no phone equivalent; the phone cannot apply to work with the company.
+### 6.3 Still open: smaller gaps
 
-**Inconsistent or half-built**
-15. Roles `dispatcher`, `partner_company_finance`, `partner_company_driver`, `partner_applicant` exist but have no (or incomplete) screens.
-16. `/admin/finance` exists but is not in the menu. The older typed-id settlement screens sit beside the newer ledger.
-17. Return journeys: no option; "multi-day" appears as a dispatch filter, but there is no multi-day booking type outside event bookings. **UNCLEAR**.
-18. `?redirect=` links on work-with-us and the partner layout are ignored by login (it reads `?next=`).
-19. Partner companies cannot add and document vehicles themselves on the web (only link existing ones); the API allows it.
-20. The partner "Job Offers" page serves an older flow that no screen was found to feed.
-21. Customer web profile is read-only; no password change, no account deletion, no data export (privacy).
-22. Customer web booking page has no "Pay now" for single bookings; payment is only offered for event bookings, or through a staff-sent link.
-23. App store badge links are empty unless set; the footer says "Get the Comfort Chauffeurs app".
-24. Terms page text says it is "preserved from the original published website" and cancellation, waiting and flight-delay terms are "subject to final written confirmation"; no fee schedule exists in the system.
-25. No expense approval or reimbursement screen for chauffeur expenses; no payroll for company chauffeurs' fixed pay. **UNCLEAR**.
-26. Live location is collected on the phone and kept 30 days, but no customer-facing live tracking was found. **UNCLEAR**.
-27. Invoices: customers can list them; no staff screen creates invoices or credit notes (API only).
-28. Mobile app version text on the account screen reads "Version 2.0.0 (Mobile Phase M2)", "SDK 57" (development wording). [apps/mobile/app/(customer)/account.tsx]
-29. A developer screen `dev-gallery` is part of the phone app ("Restricted Development Design System Review"). [apps/mobile/app/dev-gallery.tsx]
-30. Nine feature switches start off and are only applied when `FEATURE_FLAGS_ENFORCED=true`. In a live setup with enforcement on, features such as the marketplace, waiting, ratings, supplier ledger, payment links and refunds are unavailable until an administrator switches them on, and there is no screen to do that (API only). Check the live setting before describing these features as available.
-31. The system needs a database migration run and several background jobs (compliance checks every 6 hours, acknowledgement timeouts, opportunity expiry, supplier account checks daily, privacy retention) running inside the API process; if the API is stopped these do not run.
+6. Phone: no Gallery, Journal, About, Terms, Privacy or contact form; the phone event form is shorter than the web one.
+7. Phone staff app lacks event bookings, site and page content, fleet listings, partner detail and change-request review, payment links, cash, reconciliation, settings and feature switches, account closure requests.
+8. Web: customers have no "Pay now" for a single booking (event bookings and staff-sent links only); the web journey chat with the chauffeur does not exist (phone only); company chauffeur web pages lack waiting, offline use, navigation and ratings.
+9. Roles `dispatcher`, `partner_company_finance`, `partner_company_driver`, `partner_applicant` have no (or incomplete) screens.
+10. Partner companies cannot add and document vehicles themselves on the web or phone (only link existing ones); the API allows it.
+11. The partner "Job Offers" page serves an older flow that no screen was found to feed.
+12. No return-journey booking option; "multi-day" exists only as a dispatch filter. **UNCLEAR**.
+13. No staff screen creates invoices or credit notes (API only); no staff screen edits pricing rules; no screen edits a company chauffeur's licence dates.
+14. No expense approval or reimbursement screen; no payroll for company chauffeurs' fixed pay. **UNCLEAR**.
+15. Live location is collected (kept 30 days) but no customer-facing live tracking was found; no flight tracking despite the airport page promising it. **UNCLEAR**.
+16. The Terms page says cancellation, waiting and flight-delay terms are "subject to final written confirmation"; no fee schedule exists in the system.
+17. Supplier cancelling an awarded job has no dedicated flow; a no-show is not billed automatically.
+18. Nine feature switches start off and are only applied when `FEATURE_FLAGS_ENFORCED=true`. In a live setup with enforcement on, the marketplace, waiting, ratings, supplier ledger, payment links and refunds are unavailable until an administrator switches them on (Settings screen). Check the live setting before describing these features as available.
+19. The phone's new upload, event, profile and partner screens have been type-checked and the server side is tested, but they have **not been tried on a real phone**.
+20. Background jobs (compliance checks every 6 hours, acknowledgement timeouts, opportunity expiry, supplier account checks daily, privacy retention) run inside the API process; if it is stopped they do not run. A database migration run is also needed on each new server.
+
+---
 
 
 
@@ -629,11 +655,12 @@ Things the user guide should not promise, or should flag to the owner before lau
 Tick each item off when the guide covers it. Paths are relative to the repository root. This list is generated from the files, so nothing found by the survey is missing from it; chapter numbers show where it is described.
 
 
-### 7.1 Website pages (83)
+### 7.1 Website pages (89)
 
 - [ ] `/about-us` [apps/web/src/app/about-us/page.tsx]
 - [ ] `/admin/audit` [apps/web/src/app/admin/audit/page.tsx]
 - [ ] `/admin/bookings/[id]` [apps/web/src/app/admin/bookings/[id]/page.tsx]
+- [ ] `/admin/bookings/new` [apps/web/src/app/admin/bookings/new/page.tsx]
 - [ ] `/admin/bookings` [apps/web/src/app/admin/bookings/page.tsx]
 - [ ] `/admin/comprehensive/[id]` [apps/web/src/app/admin/comprehensive/[id]/page.tsx]
 - [ ] `/admin/comprehensive` [apps/web/src/app/admin/comprehensive/page.tsx]
@@ -649,16 +676,21 @@ Tick each item off when the guide covers it. Paths are relative to the repositor
 - [ ] `/admin/providers` [apps/web/src/app/admin/providers/page.tsx]
 - [ ] `/admin/quotes/[id]` [apps/web/src/app/admin/quotes/[id]/page.tsx]
 - [ ] `/admin/quotes` [apps/web/src/app/admin/quotes/page.tsx]
+- [ ] `/admin/reports` [apps/web/src/app/admin/reports/page.tsx]
 - [ ] `/admin/resources/listings/[id]` [apps/web/src/app/admin/resources/listings/[id]/page.tsx]
 - [ ] `/admin/resources` [apps/web/src/app/admin/resources/page.tsx]
 - [ ] `/admin/resources/vehicles/[id]` [apps/web/src/app/admin/resources/vehicles/[id]/page.tsx]
 - [ ] `/admin/ride-reviews` [apps/web/src/app/admin/ride-reviews/page.tsx]
+- [ ] `/admin/settings` [apps/web/src/app/admin/settings/page.tsx]
 - [ ] `/admin/site-content` [apps/web/src/app/admin/site-content/page.tsx]
 - [ ] `/admin/supplier-accounts` [apps/web/src/app/admin/supplier-accounts/page.tsx]
 - [ ] `/airports/[airport]` [apps/web/src/app/airports/[airport]/page.tsx]
 - [ ] `/airports` [apps/web/src/app/airports/page.tsx]
+- [ ] `/auth/forgot-password` [apps/web/src/app/auth/forgot-password/page.tsx]
 - [ ] `/auth/login` [apps/web/src/app/auth/login/page.tsx]
 - [ ] `/auth/register` [apps/web/src/app/auth/register/page.tsx]
+- [ ] `/auth/reset-password` [apps/web/src/app/auth/reset-password/page.tsx]
+- [ ] `/auth/verify-email` [apps/web/src/app/auth/verify-email/page.tsx]
 - [ ] `/blog/[slug]` [apps/web/src/app/blog/[slug]/page.tsx]
 - [ ] `/blog` [apps/web/src/app/blog/page.tsx]
 - [ ] `/book/comprehensive` [apps/web/src/app/book/comprehensive/page.tsx]
@@ -736,10 +768,11 @@ Tick each item off when the guide covers it. Paths are relative to the repositor
 - [ ] `apps/web/src/app/robots.ts`
 - [ ] `apps/web/src/app/sitemap.ts`
 
-### 7.3 Website building blocks (51)
+### 7.3 Website building blocks (53)
 
 - [ ] `apps/web/src/components/AccountBar.tsx`
 - [ ] `apps/web/src/components/AppBadges.tsx`
+- [ ] `apps/web/src/components/AuthCard.tsx`
 - [ ] `apps/web/src/components/AuthKeepAlive.tsx`
 - [ ] `apps/web/src/components/BookingWizard.tsx`
 - [ ] `apps/web/src/components/BrandSpinner.tsx`
@@ -783,6 +816,7 @@ Tick each item off when the guide covers it. Paths are relative to the repositor
 - [ ] `apps/web/src/components/VehicleGallery.tsx`
 - [ ] `apps/web/src/components/WaitingPanels.tsx`
 - [ ] `apps/web/src/components/WhatsAppButton.tsx`
+- [ ] `apps/web/src/components/admin/BookingRequestsPanel.tsx`
 - [ ] `apps/web/src/components/admin/ListingEditor.tsx`
 - [ ] `apps/web/src/components/admin/PartnerChangeReview.tsx`
 - [ ] `apps/web/src/components/admin/PartnerGroupsPanel.tsx`
@@ -790,7 +824,7 @@ Tick each item off when the guide covers it. Paths are relative to the repositor
 - [ ] `apps/web/src/components/admin/SiteContentTabs.tsx`
 - [ ] `apps/web/src/components/admin/fleetForm.tsx`
 
-### 7.4 Phone app screens (60; layouts excluded)
+### 7.4 Phone app screens (76; layouts excluded)
 
 - [ ] `(admin)/audit` [apps/mobile/app/(admin)/audit.tsx]
 - [ ] `(admin)/booking/[id]` [apps/mobile/app/(admin)/booking/[id].tsx]
@@ -830,25 +864,41 @@ Tick each item off when the guide covers it. Paths are relative to the repositor
 - [ ] `(customer)/chats` [apps/mobile/app/(customer)/chats.tsx]
 - [ ] `(customer)/claim` [apps/mobile/app/(customer)/claim.tsx]
 - [ ] `(customer)/documents` [apps/mobile/app/(customer)/documents.tsx]
+- [ ] `(customer)/event-new` [apps/mobile/app/(customer)/event-new.tsx]
+- [ ] `(customer)/event/[reference]` [apps/mobile/app/(customer)/event/[reference].tsx]
 - [ ] `(customer)/inbox` [apps/mobile/app/(customer)/inbox.tsx]
 - [ ] `(customer)/index` [apps/mobile/app/(customer)/index.tsx]
+- [ ] `(customer)/profile` [apps/mobile/app/(customer)/profile.tsx]
 - [ ] `(customer)/quotes/[id]` [apps/mobile/app/(customer)/quotes/[id].tsx]
 - [ ] `(customer)/receipt` [apps/mobile/app/(customer)/receipt.tsx]
 - [ ] `(customer)/trip/[reference]` [apps/mobile/app/(customer)/trip/[reference].tsx]
 - [ ] `(customer)/trips` [apps/mobile/app/(customer)/trips.tsx]
 - [ ] `(external-chauffeur)/account` [apps/mobile/app/(external-chauffeur)/account.tsx]
+- [ ] `(external-chauffeur)/bank` [apps/mobile/app/(external-chauffeur)/bank.tsx]
 - [ ] `(external-chauffeur)/chats` [apps/mobile/app/(external-chauffeur)/chats.tsx]
+- [ ] `(external-chauffeur)/details` [apps/mobile/app/(external-chauffeur)/details.tsx]
+- [ ] `(external-chauffeur)/documents` [apps/mobile/app/(external-chauffeur)/documents.tsx]
 - [ ] `(external-chauffeur)/earnings` [apps/mobile/app/(external-chauffeur)/earnings.tsx]
 - [ ] `(external-chauffeur)/index` [apps/mobile/app/(external-chauffeur)/index.tsx]
+- [ ] `(external-chauffeur)/invoices` [apps/mobile/app/(external-chauffeur)/invoices.tsx]
 - [ ] `(external-chauffeur)/jobs` [apps/mobile/app/(external-chauffeur)/jobs.tsx]
 - [ ] `(external-chauffeur)/vehicles` [apps/mobile/app/(external-chauffeur)/vehicles.tsx]
 - [ ] `(partner-company)/chats` [apps/mobile/app/(partner-company)/chats.tsx]
+- [ ] `(partner-company)/company-bank` [apps/mobile/app/(partner-company)/company-bank.tsx]
+- [ ] `(partner-company)/company-chauffeurs` [apps/mobile/app/(partner-company)/company-chauffeurs.tsx]
+- [ ] `(partner-company)/company-details` [apps/mobile/app/(partner-company)/company-details.tsx]
+- [ ] `(partner-company)/company-documents` [apps/mobile/app/(partner-company)/company-documents.tsx]
+- [ ] `(partner-company)/company-fleet` [apps/mobile/app/(partner-company)/company-fleet.tsx]
+- [ ] `(partner-company)/company-invoices` [apps/mobile/app/(partner-company)/company-invoices.tsx]
+- [ ] `(partner-company)/company-settlements` [apps/mobile/app/(partner-company)/company-settlements.tsx]
+- [ ] `(partner-company)/company` [apps/mobile/app/(partner-company)/company.tsx]
 - [ ] `(partner-company)/earnings` [apps/mobile/app/(partner-company)/earnings.tsx]
 - [ ] `(partner-company)/index` [apps/mobile/app/(partner-company)/index.tsx]
 - [ ] `(partner-company)/jobs` [apps/mobile/app/(partner-company)/jobs.tsx]
 - [ ] `(public)/contact` [apps/mobile/app/(public)/contact.tsx]
 - [ ] `(public)/fleet` [apps/mobile/app/(public)/fleet.tsx]
 - [ ] `(public)/index` [apps/mobile/app/(public)/index.tsx]
+- [ ] `(public)/work-with-us` [apps/mobile/app/(public)/work-with-us.tsx]
 - [ ] `chat/[jobId]` [apps/mobile/app/chat/[jobId].tsx]
 - [ ] `dev-gallery` [apps/mobile/app/dev-gallery.tsx]
 - [ ] `index` [apps/mobile/app/index.tsx]
@@ -870,31 +920,43 @@ Phone layouts (tab bars and workspace routing):
 
 **apps/api/src/admin/admin.controller.ts**
 
-- [ ] `GET /api/v1/admin/dashboard`: admin, operations, finance, customer_support
-- [ ] `GET /api/v1/admin/bookings`: admin, operations, customer_support
-- [ ] `GET /api/v1/admin/bookings/:id`: admin, operations, customer_support
-- [ ] `PATCH /api/v1/admin/bookings/:id/notes`: admin, operations
-- [ ] `GET /api/v1/admin/enquiries`: admin, operations, customer_support
-- [ ] `POST /api/v1/admin/enquiries/:id/resend`: admin, customer_support
-- [ ] `GET /api/v1/admin/quotes`: admin, operations, finance
-- [ ] `GET /api/v1/admin/customers`: admin, operations, customer_support
-- [ ] `GET /api/v1/admin/audit`: admin
-- [ ] `GET /api/v1/admin/settings`: admin, finance
-- [ ] `POST /api/v1/admin/settings/:key`: admin
+- [ ] `GET /admin/dashboard`: admin, operations, finance, customer_support
+- [ ] `GET /admin/bookings`: admin, operations, customer_support
+- [ ] `GET /admin/bookings/:id`: admin, operations, customer_support
+- [ ] `PATCH /admin/bookings/:id/notes`: admin, operations
+- [ ] `GET /admin/enquiries`: admin, operations, customer_support
+- [ ] `POST /admin/enquiries/:id/resend`: admin, customer_support
+- [ ] `GET /admin/quotes`: admin, operations, finance
+- [ ] `GET /admin/customers`: admin, operations, customer_support
+- [ ] `GET /admin/audit`: admin
+- [ ] `GET /admin/settings`: admin, finance
+- [ ] `GET /admin/settings/definitions`: admin, finance
+- [ ] `POST /admin/settings/:key`: admin
+
+**apps/api/src/auth/account.controller.ts**
+
+- [ ] `PATCH /me/profile`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /me/password`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /me/export`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /me/deletion-request`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /me/deletion-request`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `DELETE /me/deletion-request`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /me`: admin, customer_support
+- [ ] `POST /me/:id/decision`: admin
 
 **apps/api/src/auth/auth.controller.ts**
 
-- [ ] `POST /api/v1/auth/register`: public (no sign-in)
-- [ ] `POST /api/v1/auth/login`: public (no sign-in)
-- [ ] `GET /api/v1/me`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/auth/refresh`: public (no sign-in)
-- [ ] `POST /api/v1/auth/logout`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/auth/password/forgot`: public (no sign-in)
-- [ ] `POST /api/v1/auth/password/reset`: public (no sign-in)
-- [ ] `POST /api/v1/auth/email/verify`: public (no sign-in)
-- [ ] `POST /api/v1/auth/email/resend`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/auth/devices`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `DELETE /api/v1/auth/devices/:deviceToken`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /auth/register`: public (no sign-in)
+- [ ] `POST /auth/login`: public (no sign-in)
+- [ ] `GET /me`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /auth/refresh`: public (no sign-in)
+- [ ] `POST /auth/logout`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /auth/password/forgot`: public (no sign-in)
+- [ ] `POST /auth/password/reset`: public (no sign-in)
+- [ ] `POST /auth/email/verify`: public (no sign-in)
+- [ ] `POST /auth/email/resend`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /auth/devices`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `DELETE /auth/devices/:deviceToken`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/bookings/bookings.controller.ts**
 
@@ -902,116 +964,116 @@ Phone layouts (tab bars and workspace routing):
 
 **apps/api/src/bookings/customer-bookings.controller.ts**
 
-- [ ] `GET /api/v1/customer/bookings`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/customer/bookings/:reference`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /customer/bookings`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /customer/bookings/:reference`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/chauffeurs/chauffeurs.controller.ts**
 
-- [ ] `GET /api/v1/chauffeur/jobs`: company_chauffeur
-- [ ] `GET /api/v1/chauffeur/jobs/:id`: company_chauffeur
-- [ ] `POST /api/v1/chauffeur/jobs/:id/actions/:action`: company_chauffeur, external_chauffeur
-- [ ] `POST /api/v1/chauffeur/vehicle-checks`: company_chauffeur
-- [ ] `POST /api/v1/chauffeur/defects`: company_chauffeur
-- [ ] `POST /api/v1/chauffeur/expenses`: company_chauffeur
-- [ ] `GET /api/v1/chauffeur/availability`: company_chauffeur
-- [ ] `POST /api/v1/chauffeur/leave-requests`: company_chauffeur
-- [ ] `GET /api/v1/chauffeur/profile`: company_chauffeur
-- [ ] `GET /api/v1/chauffeur/vehicles`: company_chauffeur
+- [ ] `GET /chauffeur/jobs`: company_chauffeur
+- [ ] `GET /chauffeur/jobs/:id`: company_chauffeur
+- [ ] `POST /chauffeur/jobs/:id/actions/:action`: company_chauffeur, external_chauffeur
+- [ ] `POST /chauffeur/vehicle-checks`: company_chauffeur
+- [ ] `POST /chauffeur/defects`: company_chauffeur
+- [ ] `POST /chauffeur/expenses`: company_chauffeur
+- [ ] `GET /chauffeur/availability`: company_chauffeur
+- [ ] `POST /chauffeur/leave-requests`: company_chauffeur
+- [ ] `GET /chauffeur/profile`: company_chauffeur
+- [ ] `GET /chauffeur/vehicles`: company_chauffeur
 
 **apps/api/src/claims/claims.controller.ts**
 
-- [ ] `POST /api/v1/claims/request-token`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/claims/claim`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /claims/request-token`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /claims/claim`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/cms/cms.controller.ts**
 
-- [ ] `GET /api/v1/cms/admin/pages`: admin, content_editor
-- [ ] `PUT /api/v1/cms/admin/pages/:slug`: admin, content_editor
-- [ ] `GET /api/v1/cms/:slug`: public (no sign-in)
+- [ ] `GET /cms/admin/pages`: admin, content_editor
+- [ ] `PUT /cms/admin/pages/:slug`: admin, content_editor
+- [ ] `GET /cms/:slug`: public (no sign-in)
 
 **apps/api/src/comprehensive/comprehensive.controller.ts**
 
-- [ ] `POST /api/v1/comprehensive-bookings/drafts`: guest or signed-in
-- [ ] `GET /api/v1/comprehensive-bookings/drafts`: guest or signed-in
-- [ ] `POST /api/v1/comprehensive-bookings`: guest or signed-in
-- [ ] `GET /api/v1/comprehensive-bookings/mine`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/comprehensive-bookings`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/comprehensive-bookings/:referenceOrId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/comprehensive-bookings/:bookingId/accept`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/comprehensive-bookings/:bookingId/variations`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/comprehensive-bookings/:bookingId/cancel-partial`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/admin/comprehensive-bookings/:bookingId/variations/:variationId/decide`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /comprehensive-bookings/drafts`: guest or signed-in
+- [ ] `GET /comprehensive-bookings/drafts`: guest or signed-in
+- [ ] `POST /comprehensive-bookings`: guest or signed-in
+- [ ] `GET /comprehensive-bookings/mine`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/comprehensive-bookings`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /comprehensive-bookings/:referenceOrId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /comprehensive-bookings/:bookingId/accept`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /comprehensive-bookings/:bookingId/variations`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /comprehensive-bookings/:bookingId/cancel-partial`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /admin/comprehensive-bookings/:bookingId/variations/:variationId/decide`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/contact/contact.controller.ts**
 
-- [ ] `GET /api/v1/contact-enquiries/captcha`: public (no sign-in)
+- [ ] `GET /contact-enquiries/captcha`: public (no sign-in)
 - [ ] `POST /api/v1/contact-enquiries`: public (no sign-in)
 
 **apps/api/src/dispatch/dispatch.controller.ts**
 
-- [ ] `GET /api/v1/admin/dispatch`: admin, operations
-- [ ] `POST /api/v1/admin/assignments`: admin, operations
-- [ ] `POST /api/v1/admin/assignments/:jobId/reassign`: admin, operations
-- [ ] `POST /api/v1/admin/assignments/:jobId/release`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch/holds`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch/tasks/:taskId/resolve`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch/tasks/resolve-all`: admin, operations
-- [ ] `GET /api/v1/admin/dispatch/board`: admin, operations
-- [ ] `GET /api/v1/admin/dispatch/jobs/:jobId/eligible`: admin, operations
-- [ ] `GET /api/v1/admin/dispatch/jobs/:jobId/assignments`: admin, operations
-- [ ] `GET /api/v1/admin/dispatch/settings`: admin, operations
-- [ ] `PUT /api/v1/admin/dispatch/settings`: admin
-- [ ] `POST /api/v1/admin/dispatch/acknowledgement-sweep`: admin
-- [ ] `PUT /api/v1/admin/resources/chauffeurs/:id/availability`: admin, operations
-- [ ] `PUT /api/v1/chauffeur/availability-status`: company_chauffeur, external_chauffeur
-- [ ] `POST /api/v1/chauffeur/jobs/:id/decline`: company_chauffeur, external_chauffeur
+- [ ] `GET /admin/dispatch`: admin, operations
+- [ ] `POST /admin/assignments`: admin, operations
+- [ ] `POST /admin/assignments/:jobId/reassign`: admin, operations
+- [ ] `POST /admin/assignments/:jobId/release`: admin, operations
+- [ ] `POST /admin/dispatch/holds`: admin, operations
+- [ ] `POST /admin/dispatch/tasks/:taskId/resolve`: admin, operations
+- [ ] `POST /admin/dispatch/tasks/resolve-all`: admin, operations
+- [ ] `GET /admin/dispatch/board`: admin, operations
+- [ ] `GET /admin/dispatch/jobs/:jobId/eligible`: admin, operations
+- [ ] `GET /admin/dispatch/jobs/:jobId/assignments`: admin, operations
+- [ ] `GET /admin/dispatch/settings`: admin, operations
+- [ ] `PUT /admin/dispatch/settings`: admin
+- [ ] `POST /admin/dispatch/acknowledgement-sweep`: admin
+- [ ] `PUT /admin/resources/chauffeurs/:id/availability`: admin, operations
+- [ ] `PUT /chauffeur/availability-status`: company_chauffeur, external_chauffeur
+- [ ] `POST /chauffeur/jobs/:id/decline`: company_chauffeur, external_chauffeur
 
 **apps/api/src/features/feature-flags.controller.ts**
 
-- [ ] `GET /api/v1/admin/feature-flags`: admin, operations
-- [ ] `PUT /api/v1/admin/feature-flags/:key`: admin
+- [ ] `GET /admin/feature-flags`: admin, operations
+- [ ] `PUT /admin/feature-flags/:key`: admin
 
 **apps/api/src/finance/finance.controller.ts**
 
-- [ ] `POST /api/v1/finance/pricing/calculate`: public (no sign-in)
-- [ ] `POST /api/v1/finance/payments/intents`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/payments/webhooks`: public (no sign-in)
-- [ ] `POST /api/v1/finance/payments/sandbox/confirm`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/invoices`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/finance/invoices`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/credit-notes`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/refunds`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/refunds/:id/approve`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/settlements/batches`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/finance/settlements/batches/:id/payout`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/finance/reports/summary`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/finance/export`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/pricing/calculate`: public (no sign-in)
+- [ ] `POST /finance/payments/intents`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/payments/webhooks`: public (no sign-in)
+- [ ] `POST /finance/payments/sandbox/confirm`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/invoices`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /finance/invoices`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/credit-notes`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/refunds`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/refunds/:id/approve`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/settlements/batches`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /finance/settlements/batches/:id/payout`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /finance/reports/summary`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /finance/export`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/finance/payments.controller.ts**
 
-- [ ] `GET /api/v1/pay/links/:token`: public (no sign-in)
-- [ ] `POST /api/v1/pay/links/:token/session`: public (no sign-in)
-- [ ] `POST /api/v1/pay/links/:token/sandbox-complete`: public (no sign-in)
-- [ ] `POST /api/v1/admin/payments/links`: admin, finance, operations, customer_support
-- [ ] `GET /api/v1/admin/payments/links`: admin, finance, operations, customer_support
-- [ ] `POST /api/v1/admin/payments/links/:id/cancel`: admin, finance
-- [ ] `POST /api/v1/admin/finance/settlements/:id/payment-link`: admin, finance
-- [ ] `POST /api/v1/admin/payments/cash`: admin, finance
-- [ ] `GET /api/v1/admin/payments/cash`: admin, finance
-- [ ] `POST /api/v1/admin/payments/cash/:id/banked`: admin, finance
-- [ ] `POST /api/v1/admin/payments/reconcile`: admin, finance
-- [ ] `GET /api/v1/admin/payments/reconciliations`: admin, finance
-- [ ] `GET /api/v1/admin/payments/exceptions`: admin, finance
-- [ ] `GET /api/v1/admin/bookings/:bookingId/payments`: admin, finance, operations, customer_support
-- [ ] `POST /api/v1/admin/refunds`: admin, finance, operations
-- [ ] `GET /api/v1/admin/refunds`: admin, finance, operations
-- [ ] `GET /api/v1/admin/refunds/settings`: admin, finance, operations
-- [ ] `POST /api/v1/admin/refunds/:id/approve`: admin, finance
-- [ ] `POST /api/v1/admin/refunds/:id/reject`: admin, finance
-- [ ] `POST /api/v1/admin/refunds/:id/confirm-return`: admin, finance
-- [ ] `POST /api/v1/admin/refunds/:id/supplier-share`: admin, finance
-- [ ] `POST /api/v1/admin/refunds/:id/credit-note`: admin, finance
-- [ ] `GET /api/v1/customer/bookings/:reference/payments`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /pay/links/:token`: public (no sign-in)
+- [ ] `POST /pay/links/:token/session`: public (no sign-in)
+- [ ] `POST /pay/links/:token/sandbox-complete`: public (no sign-in)
+- [ ] `POST /admin/payments/links`: admin, finance, operations, customer_support
+- [ ] `GET /admin/payments/links`: admin, finance, operations, customer_support
+- [ ] `POST /admin/payments/links/:id/cancel`: admin, finance
+- [ ] `POST /admin/finance/settlements/:id/payment-link`: admin, finance
+- [ ] `POST /admin/payments/cash`: admin, finance
+- [ ] `GET /admin/payments/cash`: admin, finance
+- [ ] `POST /admin/payments/cash/:id/banked`: admin, finance
+- [ ] `POST /admin/payments/reconcile`: admin, finance
+- [ ] `GET /admin/payments/reconciliations`: admin, finance
+- [ ] `GET /admin/payments/exceptions`: admin, finance
+- [ ] `GET /admin/bookings/:bookingId/payments`: admin, finance, operations, customer_support
+- [ ] `POST /admin/refunds`: admin, finance, operations
+- [ ] `GET /admin/refunds`: admin, finance, operations
+- [ ] `GET /admin/refunds/settings`: admin, finance, operations
+- [ ] `POST /admin/refunds/:id/approve`: admin, finance
+- [ ] `POST /admin/refunds/:id/reject`: admin, finance
+- [ ] `POST /admin/refunds/:id/confirm-return`: admin, finance
+- [ ] `POST /admin/refunds/:id/supplier-share`: admin, finance
+- [ ] `POST /admin/refunds/:id/credit-note`: admin, finance
+- [ ] `GET /customer/bookings/:reference/payments`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/health/health.controller.ts**
 
@@ -1019,281 +1081,281 @@ Phone layouts (tab bars and workspace routing):
 
 **apps/api/src/ledger/ledger.controller.ts**
 
-- [ ] `GET /api/v1/collections/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/collections/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/supplier/account`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/finance/suppliers`: admin, finance
-- [ ] `GET /api/v1/admin/finance/suppliers/:id/account`: admin, finance
-- [ ] `GET /api/v1/admin/finance/suppliers/:id/statement`: admin, finance
-- [ ] `POST /api/v1/admin/finance/suppliers/:id/opening-balance`: admin
-- [ ] `POST /api/v1/admin/finance/suppliers/:id/adjustments`: admin, finance
-- [ ] `POST /api/v1/admin/finance/journal/:entryId/reverse`: admin, finance
-- [ ] `POST /api/v1/admin/finance/jobs/:jobId/recognise-earnings`: admin, finance
-- [ ] `GET /api/v1/admin/finance/collections`: admin, finance
-- [ ] `POST /api/v1/admin/finance/collections/:id/verify`: admin, finance
-- [ ] `POST /api/v1/admin/finance/collections/:id/reject`: admin, finance
-- [ ] `POST /api/v1/admin/finance/collections/:id/dispute`: admin, finance
-- [ ] `POST /api/v1/admin/finance/collections/:id/reverse`: admin, finance
-- [ ] `GET /api/v1/admin/finance/suppliers/:id/settlements`: admin, finance
-- [ ] `POST /api/v1/admin/finance/suppliers/:id/settlements`: admin, finance
-- [ ] `POST /api/v1/admin/finance/settlements/:id/complete`: admin, finance
-- [ ] `POST /api/v1/admin/finance/settlements/:id/cancel`: admin, finance
-- [ ] `PUT /api/v1/admin/finance/suppliers/:id/offset-terms`: admin
-- [ ] `POST /api/v1/admin/finance/suppliers/:id/hold`: admin, finance
-- [ ] `POST /api/v1/admin/finance/suppliers/:id/release-hold`: admin, finance
-- [ ] `POST /api/v1/admin/finance/supplier-accounts/review-holds`: admin, finance
-- [ ] `GET /api/v1/admin/finance/supplier-accounts/settings`: admin, finance
-- [ ] `PUT /api/v1/admin/finance/supplier-accounts/settings`: admin
+- [ ] `GET /collections/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /collections/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /supplier/account`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/finance/suppliers`: admin, finance
+- [ ] `GET /admin/finance/suppliers/:id/account`: admin, finance
+- [ ] `GET /admin/finance/suppliers/:id/statement`: admin, finance
+- [ ] `POST /admin/finance/suppliers/:id/opening-balance`: admin
+- [ ] `POST /admin/finance/suppliers/:id/adjustments`: admin, finance
+- [ ] `POST /admin/finance/journal/:entryId/reverse`: admin, finance
+- [ ] `POST /admin/finance/jobs/:jobId/recognise-earnings`: admin, finance
+- [ ] `GET /admin/finance/collections`: admin, finance
+- [ ] `POST /admin/finance/collections/:id/verify`: admin, finance
+- [ ] `POST /admin/finance/collections/:id/reject`: admin, finance
+- [ ] `POST /admin/finance/collections/:id/dispute`: admin, finance
+- [ ] `POST /admin/finance/collections/:id/reverse`: admin, finance
+- [ ] `GET /admin/finance/suppliers/:id/settlements`: admin, finance
+- [ ] `POST /admin/finance/suppliers/:id/settlements`: admin, finance
+- [ ] `POST /admin/finance/settlements/:id/complete`: admin, finance
+- [ ] `POST /admin/finance/settlements/:id/cancel`: admin, finance
+- [ ] `PUT /admin/finance/suppliers/:id/offset-terms`: admin
+- [ ] `POST /admin/finance/suppliers/:id/hold`: admin, finance
+- [ ] `POST /admin/finance/suppliers/:id/release-hold`: admin, finance
+- [ ] `POST /admin/finance/supplier-accounts/review-holds`: admin, finance
+- [ ] `GET /admin/finance/supplier-accounts/settings`: admin, finance
+- [ ] `PUT /admin/finance/supplier-accounts/settings`: admin
 
 **apps/api/src/messages/conversations.controller.ts**
 
-- [ ] `GET /api/v1/conversations`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/conversations/unread`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/conversations/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/conversations/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/conversations/jobs/:jobId/read`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/conversations/bookings/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/conversations/bookings/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/conversations/bookings/:bookingId/read`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /conversations`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /conversations/unread`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /conversations/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /conversations/jobs/:jobId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /conversations/jobs/:jobId/read`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /conversations/bookings/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /conversations/bookings/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /conversations/bookings/:bookingId/read`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/messages/messages.controller.ts**
 
-- [ ] `GET /api/v1/messages/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/messages/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /messages/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /messages/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/notifications/notifications.controller.ts**
 
-- [ ] `GET /api/v1/notifications`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PATCH /api/v1/notifications/:id/read`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/notifications/preferences`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PUT /api/v1/notifications/preferences`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/notifications/test`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/notifications/compliance-check`: admin, operations
-- [ ] `POST /api/v1/notifications/mark-all-read`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /notifications`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PATCH /notifications/:id/read`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /notifications/preferences`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PUT /notifications/preferences`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /notifications/test`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /notifications/compliance-check`: admin, operations
+- [ ] `POST /notifications/mark-all-read`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/opportunities/opportunities.controller.ts**
 
-- [ ] `GET /api/v1/admin/dispatch-groups`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch-groups`: admin
-- [ ] `PUT /api/v1/admin/dispatch-groups/:id`: admin
-- [ ] `GET /api/v1/admin/dispatch-groups/:id/members`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch-groups/:id/sync-eligibility`: admin, operations
-- [ ] `POST /api/v1/admin/dispatch-groups/:id/members`: admin, operations
-- [ ] `PUT /api/v1/admin/dispatch-groups/:id/members/:providerId`: admin, operations
-- [ ] `PUT /api/v1/admin/dispatch-groups/:id/preferred-chauffeurs`: admin, operations
-- [ ] `DELETE /api/v1/admin/dispatch-groups/:id/preferred-chauffeurs/:chauffeurId`: admin, operations
-- [ ] `POST /api/v1/admin/jobs/:jobId/opportunities`: admin, operations
-- [ ] `GET /api/v1/admin/opportunities`: admin, operations
-- [ ] `POST /api/v1/admin/opportunities/sweep`: admin
-- [ ] `GET /api/v1/admin/opportunities/:id/comparison`: admin, operations
-- [ ] `GET /api/v1/admin/opportunities/:id`: admin, operations
-- [ ] `POST /api/v1/admin/opportunities/:id/approve`: admin, operations
-- [ ] `POST /api/v1/admin/opportunities/:id/reject`: admin, operations
-- [ ] `POST /api/v1/admin/opportunities/:id/withdraw`: admin, operations
-- [ ] `GET /api/v1/supplier/opportunities`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/supplier/opportunities/:id`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/supplier/opportunities/:id/options`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PUT /api/v1/supplier/opportunities/:id/quotation`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/supplier/opportunities/:id/accept`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/supplier/opportunities/:id/withdraw-response`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/dispatch-groups`: admin, operations
+- [ ] `POST /admin/dispatch-groups`: admin
+- [ ] `PUT /admin/dispatch-groups/:id`: admin
+- [ ] `GET /admin/dispatch-groups/:id/members`: admin, operations
+- [ ] `POST /admin/dispatch-groups/:id/sync-eligibility`: admin, operations
+- [ ] `POST /admin/dispatch-groups/:id/members`: admin, operations
+- [ ] `PUT /admin/dispatch-groups/:id/members/:providerId`: admin, operations
+- [ ] `PUT /admin/dispatch-groups/:id/preferred-chauffeurs`: admin, operations
+- [ ] `DELETE /admin/dispatch-groups/:id/preferred-chauffeurs/:chauffeurId`: admin, operations
+- [ ] `POST /admin/jobs/:jobId/opportunities`: admin, operations
+- [ ] `GET /admin/opportunities`: admin, operations
+- [ ] `POST /admin/opportunities/sweep`: admin
+- [ ] `GET /admin/opportunities/:id/comparison`: admin, operations
+- [ ] `GET /admin/opportunities/:id`: admin, operations
+- [ ] `POST /admin/opportunities/:id/approve`: admin, operations
+- [ ] `POST /admin/opportunities/:id/reject`: admin, operations
+- [ ] `POST /admin/opportunities/:id/withdraw`: admin, operations
+- [ ] `GET /supplier/opportunities`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /supplier/opportunities/:id`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /supplier/opportunities/:id/options`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PUT /supplier/opportunities/:id/quotation`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /supplier/opportunities/:id/accept`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /supplier/opportunities/:id/withdraw-response`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/providers/partner-changes.controller.ts** (all endpoints: external_chauffeur, partner_company_coordinator)
 
-- [ ] `GET /api/v1/supplier/changes`: external_chauffeur, partner_company_coordinator
-- [ ] `POST /api/v1/supplier/changes`: external_chauffeur, partner_company_coordinator
-- [ ] `DELETE /api/v1/supplier/changes/:id`: external_chauffeur, partner_company_coordinator
-- [ ] `GET /api/v1/supplier/changes`: admin, operations, finance, customer_support
-- [ ] `POST /api/v1/supplier/changes/:id/decision`: admin, operations
+- [ ] `GET /supplier/changes`: external_chauffeur, partner_company_coordinator
+- [ ] `POST /supplier/changes`: external_chauffeur, partner_company_coordinator
+- [ ] `DELETE /supplier/changes/:id`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/changes`: admin, operations, finance, customer_support
+- [ ] `POST /supplier/changes/:id/decision`: admin, operations
 
 **apps/api/src/providers/partner-vehicles.controller.ts** (all endpoints: external_chauffeur, partner_company_coordinator)
 
-- [ ] `GET /api/v1/supplier/vehicles/checklist`: external_chauffeur, partner_company_coordinator
-- [ ] `GET /api/v1/supplier/vehicles/meta`: external_chauffeur, partner_company_coordinator
-- [ ] `GET /api/v1/supplier/vehicles/eligibility`: external_chauffeur, partner_company_coordinator
-- [ ] `GET /api/v1/supplier/vehicles/coverage`: external_chauffeur, partner_company_coordinator
-- [ ] `PUT /api/v1/supplier/vehicles/coverage`: external_chauffeur, partner_company_coordinator
-- [ ] `GET /api/v1/supplier/vehicles`: external_chauffeur, partner_company_coordinator
-- [ ] `POST /api/v1/supplier/vehicles`: external_chauffeur, partner_company_coordinator
-- [ ] `PUT /api/v1/supplier/vehicles/:id`: external_chauffeur, partner_company_coordinator
-- [ ] `DELETE /api/v1/supplier/vehicles/:id`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/vehicles/checklist`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/vehicles/meta`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/vehicles/eligibility`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/vehicles/coverage`: external_chauffeur, partner_company_coordinator
+- [ ] `PUT /supplier/vehicles/coverage`: external_chauffeur, partner_company_coordinator
+- [ ] `GET /supplier/vehicles`: external_chauffeur, partner_company_coordinator
+- [ ] `POST /supplier/vehicles`: external_chauffeur, partner_company_coordinator
+- [ ] `PUT /supplier/vehicles/:id`: external_chauffeur, partner_company_coordinator
+- [ ] `DELETE /supplier/vehicles/:id`: external_chauffeur, partner_company_coordinator
 
 **apps/api/src/providers/partners-admin.controller.ts**
 
-- [ ] `GET /api/v1/admin/partners/settings`: admin, operations, finance, customer_support
-- [ ] `PUT /api/v1/admin/partners/settings`: admin
-- [ ] `PUT /api/v1/admin/partners/:id/coverage`: admin, operations
-- [ ] `GET /api/v1/admin/partners/:id/groups`: admin, operations, finance, customer_support
-- [ ] `POST /api/v1/admin/partners/:id/groups/check`: admin, operations
-- [ ] `GET /api/v1/admin/partners`: admin, operations, finance, customer_support
-- [ ] `GET /api/v1/admin/partners/:id`: admin, operations, finance, customer_support
-- [ ] `PATCH /api/v1/admin/partners/:id`: admin, operations
-- [ ] `POST /api/v1/admin/partners/:id/status`: admin, operations
+- [ ] `GET /admin/partners/settings`: admin, operations, finance, customer_support
+- [ ] `PUT /admin/partners/settings`: admin
+- [ ] `PUT /admin/partners/:id/coverage`: admin, operations
+- [ ] `GET /admin/partners/:id/groups`: admin, operations, finance, customer_support
+- [ ] `POST /admin/partners/:id/groups/check`: admin, operations
+- [ ] `GET /admin/partners`: admin, operations, finance, customer_support
+- [ ] `GET /admin/partners/:id`: admin, operations, finance, customer_support
+- [ ] `PATCH /admin/partners/:id`: admin, operations
+- [ ] `POST /admin/partners/:id/status`: admin, operations
 
 **apps/api/src/providers/providers.controller.ts**
 
-- [ ] `POST /api/v1/work-with-us/apply`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/work-with-us/applications/mine`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/work-with-us/applications/:id/submit`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/providers/applications`: admin, operations
-- [ ] `GET /api/v1/admin/providers/applications/:id`: admin, operations
-- [ ] `POST /api/v1/admin/providers/applications/:id/review`: admin, operations
-- [ ] `POST /api/v1/providers/documents/uploads`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PUT /api/v1/providers/documents/:id/content`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/providers/documents`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/providers/documents/:id/download`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/providers/documents`: admin, operations
-- [ ] `POST /api/v1/admin/providers/documents/:id/review`: admin, operations
-- [ ] `POST /api/v1/admin/providers/documents/:id/rescan`: admin, operations
-- [ ] `POST /api/v1/admin/jobs/:jobId/offers`: admin, operations, dispatcher
-- [ ] `POST /api/v1/partner-company/jobs/:jobId/allocate`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/partner-company/jobs/:jobId/substitute`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/partner-company/chauffeurs`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/partner-company/chauffeurs/:chauffeurId/link`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/partner-company/vehicles`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/partner-company/vehicles/:vehicleId/link`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/providers/resource-links`: admin, operations
-- [ ] `POST /api/v1/admin/providers/resource-links/:id/:decision`: admin, operations
-- [ ] `GET /api/v1/admin/finance/payables`: admin, finance
-- [ ] `POST /api/v1/admin/finance/payables/:id/review`: admin, finance
-- [ ] `POST /api/v1/admin/finance/settlements`: admin, finance
-- [ ] `POST /api/v1/providers/bank-details`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /work-with-us/apply`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /work-with-us/applications/mine`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /work-with-us/applications/:id/submit`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/providers/applications`: admin, operations
+- [ ] `GET /admin/providers/applications/:id`: admin, operations
+- [ ] `POST /admin/providers/applications/:id/review`: admin, operations
+- [ ] `POST /providers/documents/uploads`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PUT /providers/documents/:id/content`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /providers/documents`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /providers/documents/:id/download`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/providers/documents`: admin, operations
+- [ ] `POST /admin/providers/documents/:id/review`: admin, operations
+- [ ] `POST /admin/providers/documents/:id/rescan`: admin, operations
+- [ ] `POST /admin/jobs/:jobId/offers`: admin, operations, dispatcher
+- [ ] `POST /partner-company/jobs/:jobId/allocate`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /partner-company/jobs/:jobId/substitute`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /partner-company/chauffeurs`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /partner-company/chauffeurs/:chauffeurId/link`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /partner-company/vehicles`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /partner-company/vehicles/:vehicleId/link`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/providers/resource-links`: admin, operations
+- [ ] `POST /admin/providers/resource-links/:id/:decision`: admin, operations
+- [ ] `GET /admin/finance/payables`: admin, finance
+- [ ] `POST /admin/finance/payables/:id/review`: admin, finance
+- [ ] `POST /admin/finance/settlements`: admin, finance
+- [ ] `POST /providers/bank-details`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/quotes/quotes.controller.ts**
 
-- [ ] `POST /api/v1/quotes/draft`: admin, operations
-- [ ] `DELETE /api/v1/quotes/:id`: admin, operations
-- [ ] `POST /api/v1/quotes/:id/issue`: admin, operations
-- [ ] `POST /api/v1/quotes/:id/send-email`: admin, operations, finance
-- [ ] `GET /api/v1/admin/bookings/:id/quotes`: admin, operations, customer_support, finance
-- [ ] `GET /api/v1/quotes/:id`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/quotes/:id/accept`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/quotes/:id/decline`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /quotes/draft`: admin, operations
+- [ ] `DELETE /quotes/:id`: admin, operations
+- [ ] `POST /quotes/:id/issue`: admin, operations
+- [ ] `POST /quotes/:id/send-email`: admin, operations, finance
+- [ ] `GET /admin/bookings/:id/quotes`: admin, operations, customer_support, finance
+- [ ] `GET /quotes/:id`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /quotes/:id/accept`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /quotes/:id/decline`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/reports/reports.controller.ts**
 
-- [ ] `GET /api/v1/admin/reports`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/admin/reports/privacy/retention/run`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/reports/:name`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/reports`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /admin/reports/privacy/retention/run`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/reports/:name`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/requests/requests.controller.ts**
 
-- [ ] `POST /api/v1/requests/change`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/requests/cancellation`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/requests/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PATCH /api/v1/requests/change/:id/review`: admin, operations
-- [ ] `PATCH /api/v1/requests/cancellation/:id/review`: admin, operations
+- [ ] `POST /requests/change`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /requests/cancellation`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /requests/booking/:bookingId`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PATCH /requests/change/:id/review`: admin, operations
+- [ ] `PATCH /requests/cancellation/:id/review`: admin, operations
 
 **apps/api/src/resources/resources.controller.ts**
 
-- [ ] `GET /api/v1/admin/resources/vehicles`: admin, operations
-- [ ] `POST /api/v1/admin/resources/vehicles`: admin, operations
-- [ ] `GET /api/v1/admin/resources/vehicles/:id`: admin, operations
-- [ ] `PUT /api/v1/admin/resources/vehicles/:id`: admin, operations
-- [ ] `GET /api/v1/admin/resources/chauffeurs`: admin, operations
-- [ ] `POST /api/v1/admin/resources/chauffeurs`: admin, operations
-- [ ] `GET /api/v1/admin/resources/chauffeurs/:id`: admin, operations
-- [ ] `GET /api/v1/admin/resources/leave-requests`: admin, operations
-- [ ] `POST /api/v1/admin/resources/leave-requests/:id/review`: admin, operations
-- [ ] `GET /api/v1/admin/resources/blocks`: admin, operations
-- [ ] `POST /api/v1/admin/resources/blocks`: admin, operations
-- [ ] `GET /api/v1/admin/resources/defects`: admin, operations
-- [ ] `POST /api/v1/admin/resources/defects/:id/resolve`: admin, operations
+- [ ] `GET /admin/resources/vehicles`: admin, operations
+- [ ] `POST /admin/resources/vehicles`: admin, operations
+- [ ] `GET /admin/resources/vehicles/:id`: admin, operations
+- [ ] `PUT /admin/resources/vehicles/:id`: admin, operations
+- [ ] `GET /admin/resources/chauffeurs`: admin, operations
+- [ ] `POST /admin/resources/chauffeurs`: admin, operations
+- [ ] `GET /admin/resources/chauffeurs/:id`: admin, operations
+- [ ] `GET /admin/resources/leave-requests`: admin, operations
+- [ ] `POST /admin/resources/leave-requests/:id/review`: admin, operations
+- [ ] `GET /admin/resources/blocks`: admin, operations
+- [ ] `POST /admin/resources/blocks`: admin, operations
+- [ ] `GET /admin/resources/defects`: admin, operations
+- [ ] `POST /admin/resources/defects/:id/resolve`: admin, operations
 
 **apps/api/src/reviews/reviews.controller.ts**
 
-- [ ] `GET /api/v1/customer/bookings/:reference/reviews`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `PUT /api/v1/customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `DELETE /api/v1/customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/chauffeur/reviews`: company_chauffeur, external_chauffeur
-- [ ] `POST /api/v1/chauffeur/reviews/:id/report`: company_chauffeur, external_chauffeur
-- [ ] `GET /api/v1/supplier/reviews`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `POST /api/v1/supplier/reviews/:id/report`: any signed-in user (ownership or staff role checked inside the service)
-- [ ] `GET /api/v1/admin/reviews/settings`: admin, operations
-- [ ] `PUT /api/v1/admin/reviews/settings`: admin
-- [ ] `GET /api/v1/admin/ride-reviews`: admin, operations, customer_support
-- [ ] `GET /api/v1/admin/ride-reviews/:id/history`: admin, operations, customer_support
-- [ ] `POST /api/v1/admin/ride-reviews/:id/hide`: admin, operations
-- [ ] `POST /api/v1/admin/ride-reviews/:id/restore`: admin, operations
-- [ ] `POST /api/v1/admin/ride-reviews/:id/dismiss`: admin, operations
-- [ ] `GET /api/v1/admin/ratings/chauffeurs/:id`: admin, operations
-- [ ] `GET /api/v1/admin/ratings/providers/:id`: admin, operations, finance
+- [ ] `GET /customer/bookings/:reference/reviews`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `PUT /customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `DELETE /customer/jobs/:jobId/review`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /chauffeur/reviews`: company_chauffeur, external_chauffeur
+- [ ] `POST /chauffeur/reviews/:id/report`: company_chauffeur, external_chauffeur
+- [ ] `GET /supplier/reviews`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /supplier/reviews/:id/report`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `GET /admin/reviews/settings`: admin, operations
+- [ ] `PUT /admin/reviews/settings`: admin
+- [ ] `GET /admin/ride-reviews`: admin, operations, customer_support
+- [ ] `GET /admin/ride-reviews/:id/history`: admin, operations, customer_support
+- [ ] `POST /admin/ride-reviews/:id/hide`: admin, operations
+- [ ] `POST /admin/ride-reviews/:id/restore`: admin, operations
+- [ ] `POST /admin/ride-reviews/:id/dismiss`: admin, operations
+- [ ] `GET /admin/ratings/chauffeurs/:id`: admin, operations
+- [ ] `GET /admin/ratings/providers/:id`: admin, operations, finance
 
 **apps/api/src/ride/ride.controller.ts**
 
-- [ ] `POST /api/v1/chauffeur/jobs/:id/waiting/start`: company_chauffeur, external_chauffeur
-- [ ] `POST /api/v1/chauffeur/jobs/:id/waiting/end`: company_chauffeur, external_chauffeur
-- [ ] `GET /api/v1/chauffeur/jobs/:id/waiting`: company_chauffeur, external_chauffeur
-- [ ] `GET /api/v1/admin/jobs/:jobId/waiting-rule`: admin, operations, finance
-- [ ] `PUT /api/v1/admin/jobs/:jobId/waiting-rule`: admin, operations, finance
-- [ ] `GET /api/v1/admin/bookings/:bookingId/waiting`: admin, operations, finance, customer_support
-- [ ] `POST /api/v1/admin/waiting-sessions/:id/approve`: admin, operations, finance
-- [ ] `POST /api/v1/admin/waiting-sessions/:id/dispute`: admin, operations, finance
-- [ ] `POST /api/v1/admin/waiting-sessions/:id/adjust`: admin, operations, finance
-- [ ] `POST /api/v1/admin/jobs/:jobId/waiting/recalculate`: admin, finance
-- [ ] `POST /api/v1/admin/jobs/:jobId/ride-status`: admin
-- [ ] `GET /api/v1/customer/bookings/:reference/waiting`: any signed-in user (ownership or staff role checked inside the service)
+- [ ] `POST /chauffeur/jobs/:id/waiting/start`: company_chauffeur, external_chauffeur
+- [ ] `POST /chauffeur/jobs/:id/waiting/end`: company_chauffeur, external_chauffeur
+- [ ] `GET /chauffeur/jobs/:id/waiting`: company_chauffeur, external_chauffeur
+- [ ] `GET /admin/jobs/:jobId/waiting-rule`: admin, operations, finance
+- [ ] `PUT /admin/jobs/:jobId/waiting-rule`: admin, operations, finance
+- [ ] `GET /admin/bookings/:bookingId/waiting`: admin, operations, finance, customer_support
+- [ ] `POST /admin/waiting-sessions/:id/approve`: admin, operations, finance
+- [ ] `POST /admin/waiting-sessions/:id/dispute`: admin, operations, finance
+- [ ] `POST /admin/waiting-sessions/:id/adjust`: admin, operations, finance
+- [ ] `POST /admin/jobs/:jobId/waiting/recalculate`: admin, finance
+- [ ] `POST /admin/jobs/:jobId/ride-status`: admin
+- [ ] `GET /customer/bookings/:reference/waiting`: any signed-in user (ownership or staff role checked inside the service)
 
 **apps/api/src/site-content/site-content.controller.ts** (all endpoints: admin, content_editor, operations)
 
-- [ ] `GET /api/v1/api/v1/testimonials`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/site-stats`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/team`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/site-values`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/team/:id/photo`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/admin/site/testimonials`: admin, content_editor, operations
-- [ ] `POST /api/v1/api/v1/admin/site/testimonials`: admin, content_editor, operations
-- [ ] `PUT /api/v1/api/v1/admin/site/testimonials/:id`: admin, content_editor, operations
-- [ ] `DELETE /api/v1/api/v1/admin/site/testimonials/:id`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/admin/site/stats`: admin, content_editor, operations
-- [ ] `POST /api/v1/api/v1/admin/site/stats`: admin, content_editor, operations
-- [ ] `PUT /api/v1/api/v1/admin/site/stats/:id`: admin, content_editor, operations
-- [ ] `DELETE /api/v1/api/v1/admin/site/stats/:id`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/admin/site/team`: admin, content_editor, operations
-- [ ] `POST /api/v1/api/v1/admin/site/team`: admin, content_editor, operations
-- [ ] `PUT /api/v1/api/v1/admin/site/team/:id`: admin, content_editor, operations
-- [ ] `DELETE /api/v1/api/v1/admin/site/team/:id`: admin, content_editor, operations
-- [ ] `POST /api/v1/api/v1/admin/site/team/:id/photo`: admin, content_editor, operations
-- [ ] `DELETE /api/v1/api/v1/admin/site/team/:id/photo`: admin, content_editor, operations
-- [ ] `GET /api/v1/api/v1/admin/site/values`: admin, content_editor, operations
-- [ ] `POST /api/v1/api/v1/admin/site/values`: admin, content_editor, operations
-- [ ] `PUT /api/v1/api/v1/admin/site/values/:id`: admin, content_editor, operations
-- [ ] `DELETE /api/v1/api/v1/admin/site/values/:id`: admin, content_editor, operations
+- [ ] `GET /api/v1/testimonials`: admin, content_editor, operations
+- [ ] `GET /api/v1/site-stats`: admin, content_editor, operations
+- [ ] `GET /api/v1/team`: admin, content_editor, operations
+- [ ] `GET /api/v1/site-values`: admin, content_editor, operations
+- [ ] `GET /api/v1/team/:id/photo`: admin, content_editor, operations
+- [ ] `GET /api/v1/admin/site/testimonials`: admin, content_editor, operations
+- [ ] `POST /api/v1/admin/site/testimonials`: admin, content_editor, operations
+- [ ] `PUT /api/v1/admin/site/testimonials/:id`: admin, content_editor, operations
+- [ ] `DELETE /api/v1/admin/site/testimonials/:id`: admin, content_editor, operations
+- [ ] `GET /api/v1/admin/site/stats`: admin, content_editor, operations
+- [ ] `POST /api/v1/admin/site/stats`: admin, content_editor, operations
+- [ ] `PUT /api/v1/admin/site/stats/:id`: admin, content_editor, operations
+- [ ] `DELETE /api/v1/admin/site/stats/:id`: admin, content_editor, operations
+- [ ] `GET /api/v1/admin/site/team`: admin, content_editor, operations
+- [ ] `POST /api/v1/admin/site/team`: admin, content_editor, operations
+- [ ] `PUT /api/v1/admin/site/team/:id`: admin, content_editor, operations
+- [ ] `DELETE /api/v1/admin/site/team/:id`: admin, content_editor, operations
+- [ ] `POST /api/v1/admin/site/team/:id/photo`: admin, content_editor, operations
+- [ ] `DELETE /api/v1/admin/site/team/:id/photo`: admin, content_editor, operations
+- [ ] `GET /api/v1/admin/site/values`: admin, content_editor, operations
+- [ ] `POST /api/v1/admin/site/values`: admin, content_editor, operations
+- [ ] `PUT /api/v1/admin/site/values/:id`: admin, content_editor, operations
+- [ ] `DELETE /api/v1/admin/site/values/:id`: admin, content_editor, operations
 
 **apps/api/src/staff-bookings/staff-bookings.controller.ts**
 
-- [ ] `POST /api/v1/admin/staff-bookings`: admin, operations, customer_support
-- [ ] `PATCH /api/v1/admin/jobs/:jobId`: admin, operations
-- [ ] `POST /api/v1/admin/bookings/:bookingId/jobs`: admin, operations
-- [ ] `POST /api/v1/admin/jobs/:jobId/cancel`: admin, operations
+- [ ] `POST /admin/staff-bookings`: admin, operations, customer_support
+- [ ] `PATCH /admin/jobs/:jobId`: admin, operations
+- [ ] `POST /admin/bookings/:bookingId/jobs`: admin, operations
+- [ ] `POST /admin/jobs/:jobId/cancel`: admin, operations
 
 **apps/api/src/vehicles/fleet-admin.controller.ts**
 
-- [ ] `GET /api/v1/admin/fleet/listings`: admin, operations
-- [ ] `POST /api/v1/admin/fleet/listings`: admin, operations
-- [ ] `GET /api/v1/admin/fleet/listings/:id`: admin, operations
-- [ ] `PUT /api/v1/admin/fleet/listings/:id`: admin, operations
-- [ ] `DELETE /api/v1/admin/fleet/listings/:id`: admin
-- [ ] `POST /api/v1/admin/fleet/listings/:id/images`: admin, operations
-- [ ] `PUT /api/v1/admin/fleet/listings/:id/images-order`: admin, operations
-- [ ] `PUT /api/v1/admin/fleet/listings/:id/images/:imageId`: admin, operations
-- [ ] `POST /api/v1/admin/fleet/listings/:id/images/:imageId/primary`: admin, operations
-- [ ] `DELETE /api/v1/admin/fleet/listings/:id/images/:imageId`: admin, operations
-- [ ] `POST /api/v1/admin/fleet/vehicles`: admin, operations
-- [ ] `GET /api/v1/admin/fleet/vehicles/:id`: admin, operations
-- [ ] `PUT /api/v1/admin/fleet/vehicles/:id`: admin, operations
-- [ ] `GET /api/v1/:imageId`: public (no sign-in)
+- [ ] `GET /admin/fleet/listings`: admin, operations
+- [ ] `POST /admin/fleet/listings`: admin, operations
+- [ ] `GET /admin/fleet/listings/:id`: admin, operations
+- [ ] `PUT /admin/fleet/listings/:id`: admin, operations
+- [ ] `DELETE /admin/fleet/listings/:id`: admin
+- [ ] `POST /admin/fleet/listings/:id/images`: admin, operations
+- [ ] `PUT /admin/fleet/listings/:id/images-order`: admin, operations
+- [ ] `PUT /admin/fleet/listings/:id/images/:imageId`: admin, operations
+- [ ] `POST /admin/fleet/listings/:id/images/:imageId/primary`: admin, operations
+- [ ] `DELETE /admin/fleet/listings/:id/images/:imageId`: admin, operations
+- [ ] `POST /admin/fleet/vehicles`: admin, operations
+- [ ] `GET /admin/fleet/vehicles/:id`: admin, operations
+- [ ] `PUT /admin/fleet/vehicles/:id`: admin, operations
+- [ ] `GET /:imageId`: public (no sign-in)
 
 **apps/api/src/vehicles/vehicles.controller.ts**
 
 - [ ] `GET /api/v1/vehicles`: public (no sign-in)
-- [ ] `GET /api/v1/vehicles/:slug`: public (no sign-in)
+- [ ] `GET /vehicles/:slug`: public (no sign-in)
 
-Total endpoints listed: 322. "Public", "guest or signed-in" and role lists are read from the route decorators (`@Public`, `@OptionalAuth`, `@Roles`). Where a route has none of these, any signed-in user may call it and the service decides by ownership or staff role (for example the staff-only comprehensive-booking routes, the supplier opportunity routes, and `GET /admin/reports`). Controllers with no sign-in guard at all (contact form, vehicles list, health, public CMS pages) are listed as public.
+Total endpoints listed: 331. "Public", "guest or signed-in" and role lists are read from the route decorators (`@Public`, `@OptionalAuth`, `@Roles`). Where a route has none of these, any signed-in user may call it and the service decides by ownership or staff role (for example the staff-only comprehensive-booking routes, the supplier opportunity routes, and `GET /admin/reports`). Controllers with no sign-in guard at all (contact form, vehicles list, health, public CMS pages) are listed as public.
 
 
-### 7.6 Database tables (111)
+### 7.6 Database tables (112)
 
-`vehicles`, `bookings`, `booking_jobs`, `contact_enquiries`, `email_outbox`, `submission_idempotency`, `profiles`, `role_memberships`, `booking_claim_tokens`, `quote_versions`, `quote_lines`, `quote_acceptances`, `change_requests`, `cancellation_requests`, `booking_messages`, `audit_events`, `cms_pages`, `business_settings`, `physical_vehicles`, `chauffeurs`, `shifts`, `leave_requests`, `resource_blocks`, `resource_reservations`, `assignments`, `assignment_history`, `vehicle_checks`, `defect_reports`, `service_events`, `incidents`, `approved_expenses`, `operational_tasks`, `user_devices`, `providers`, `provider_memberships`, `partner_applications`, `application_reviews`, `compliance_documents`, `document_reviews`, `provider_coverage`, `supplier_agreement_versions`, `offers`, `offer_events`, `provider_resource_links`, `supplier_invoices`, `invoice_lines`, `completion_reviews`, `payable_allocations`, `disputes`, `settlement_batches`, `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`, `pricing_rule_versions`, `payment_attempts`, `payment_transactions`, `payment_allocations`, `payment_webhook_events`, `customer_invoices`, `customer_invoice_lines`, `credit_notes`, `financial_adjustments`, `refund_requests`, `refunds`, `settlement_items`, `payout_attempts`, `reconciliation_runs`, `flight_observations`, `refresh_tokens`, `auth_one_time_tokens`, `vehicle_images`, `user_notifications`, `testimonials`, `site_stats`, `team_members`, `site_values`, `notification_preferences`, `compliance_alerts_sent`, `ride_status_history`, `dispatch_groups`, `dispatch_group_members`, `preferred_chauffeurs`, `opportunities`, `opportunity_recipients`, `supplier_quotations`, `supplier_quotation_revisions`, `waiting_charge_rules`, `waiting_sessions`, `customer_reviews`, `review_moderation_events`, `collection_declarations`, `supplier_settlements`, `settlement_allocations`, `journal_entries`, `journal_postings`, `feature_flags`, `customer_review_revisions`, `supplier_account_holds`, `payment_links`, `cash_receipts`, `payment_reconciliations`, `message_reads`, `partner_change_requests`
+`vehicles`, `bookings`, `booking_jobs`, `contact_enquiries`, `email_outbox`, `submission_idempotency`, `profiles`, `role_memberships`, `booking_claim_tokens`, `quote_versions`, `quote_lines`, `quote_acceptances`, `change_requests`, `cancellation_requests`, `booking_messages`, `audit_events`, `cms_pages`, `business_settings`, `physical_vehicles`, `chauffeurs`, `shifts`, `leave_requests`, `resource_blocks`, `resource_reservations`, `assignments`, `assignment_history`, `vehicle_checks`, `defect_reports`, `service_events`, `incidents`, `approved_expenses`, `operational_tasks`, `user_devices`, `providers`, `provider_memberships`, `partner_applications`, `application_reviews`, `compliance_documents`, `document_reviews`, `provider_coverage`, `supplier_agreement_versions`, `offers`, `offer_events`, `provider_resource_links`, `supplier_invoices`, `invoice_lines`, `completion_reviews`, `payable_allocations`, `disputes`, `settlement_batches`, `event_details`, `continuity_groups`, `journey_legs`, `ordered_stops`, `leg_loads`, `itinerary_revisions`, `itinerary_items`, `variation_requests`, `partial_cancellations`, `charge_allocations`, `comprehensive_drafts`, `pricing_rule_versions`, `payment_attempts`, `payment_transactions`, `payment_allocations`, `payment_webhook_events`, `customer_invoices`, `customer_invoice_lines`, `credit_notes`, `financial_adjustments`, `refund_requests`, `refunds`, `settlement_items`, `payout_attempts`, `reconciliation_runs`, `flight_observations`, `refresh_tokens`, `auth_one_time_tokens`, `vehicle_images`, `user_notifications`, `testimonials`, `site_stats`, `team_members`, `site_values`, `notification_preferences`, `compliance_alerts_sent`, `ride_status_history`, `dispatch_groups`, `dispatch_group_members`, `preferred_chauffeurs`, `opportunities`, `opportunity_recipients`, `supplier_quotations`, `supplier_quotation_revisions`, `waiting_charge_rules`, `waiting_sessions`, `customer_reviews`, `review_moderation_events`, `collection_declarations`, `supplier_settlements`, `settlement_allocations`, `journal_entries`, `journal_postings`, `feature_flags`, `customer_review_revisions`, `supplier_account_holds`, `payment_links`, `cash_receipts`, `payment_reconciliations`, `message_reads`, `partner_change_requests`, `account_deletion_requests`
 
-Source: `db/migrations/*.sql` (29 files) and `db/seed.sql` (four Mercedes vehicles); starting data in migrations: pricing rules, dispatch groups, feature switches, business settings, legal pages, headline testimonials, supplier agreement version.
+Source: `db/migrations/*.sql` (30 files) and `db/seed.sql` (four Mercedes vehicles); starting data in migrations: pricing rules, dispatch groups, feature switches, business settings, legal pages, headline testimonials, supplier agreement version.
