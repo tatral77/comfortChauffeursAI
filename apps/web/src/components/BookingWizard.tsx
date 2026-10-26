@@ -78,7 +78,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     flightDate: '',
     scheduledFlightArrivalDateTime: '',
     requestedChauffeurPickupDateTime: '',
-    meetAndGreetRequested: true,
+    meetAndGreetRequested: false,
+    airportParkingRequested: false,
+    childSeats: 0,
     signboardName: '',
     scheduledFlightDepartureDateTime: '',
     desiredAirportArrivalDateTime: ''
@@ -192,6 +194,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     }
   }, [formData, step, submissionResult]);
 
+  // The number of passenger seats is set per vehicle in the fleet admin; a booking cannot exceed it.
+  const selectedVehicle = vehicles.find((v) => v.slug === formData.vehicleSlug);
+  const selectedVehicleSeats: number | null = selectedVehicle?.verifiedPassengerCapacity || null;
+  const seatLimit = selectedVehicleSeats || 16;
+
   const handleChange = (
     field: keyof CreateBookingRequestDto,
     value: any
@@ -235,6 +242,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     if (s === 2) {
       if (!formData.vehicleSlug) errs.push('Please select a vehicle.');
       if (formData.passengers < 1) errs.push('At least 1 passenger is required.');
+      if (selectedVehicleSeats && formData.passengers > selectedVehicleSeats) errs.push(`The ${selectedVehicle?.displayName} seats up to ${selectedVehicleSeats} passengers. Choose a larger vehicle or fewer passengers.`);
       if (formData.largeSuitcases < 0) errs.push('Large suitcase count cannot be negative.');
       if (formData.cabinBags < 0) errs.push('Cabin bag count cannot be negative.');
     }
@@ -519,7 +527,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 }}
               >
                 <h4 style={{ color: 'var(--color-gold)', fontSize: '1.1rem', marginBottom: '16px' }}>
-                  Airport Landing & Meet-and-Greet
+                  Airport Landing Details
                 </h4>
                 <div className="grid-2">
                   <FormField id="arrivalAirport" label="Arrival Airport" required>
@@ -573,34 +581,6 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   </FormField>
                 </div>
 
-                <div style={{ marginTop: '12px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={formData.meetAndGreetRequested || false}
-                      onChange={(e) => handleChange('meetAndGreetRequested', e.target.checked)}
-                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
-                    />
-                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
-                      Request Chauffeur Inside Terminal (Meet & Greet)
-                    </span>
-                  </label>
-                </div>
-
-                {formData.meetAndGreetRequested && (
-                  <div style={{ marginTop: '16px' }}>
-                    <FormField id="signboardName" label="Signboard Name (Chauffeur Display)">
-                      <input
-                        id="signboardName"
-                        type="text"
-                        className="form-input"
-                        placeholder="e.g. Mr. Smith / ACME Corp"
-                        value={formData.signboardName || ''}
-                        onChange={(e) => handleChange('signboardName', e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-                )}
               </div>
             )}
 
@@ -778,7 +758,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       </span>
                       <span className="veh-body">
                         <span className="veh-name">{v.displayName}</span>
-                        <span className="veh-specs">{v.publishedSeatLabel} | {v.publishedBagLabel}</span>
+                        <span className="veh-specs">{v.verifiedPassengerCapacity ? `Up to ${v.verifiedPassengerCapacity} passengers` : v.publishedSeatLabel} | {v.publishedBagLabel}</span>
                       </span>
                     </span>
                     <span className="veh-price">
@@ -814,12 +794,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
             {/* Passenger & Luggage Counts */}
             <div className="grid-3">
-              <FormField id="passengers" label="Passengers (>= 1)" required>
+              <FormField id="passengers" label={`Passengers (up to ${seatLimit})`} required hint={selectedVehicleSeats ? `This vehicle seats ${selectedVehicleSeats}. Choose a larger vehicle for more.` : undefined}>
                 <input
                   id="passengers"
                   type="number"
                   min={1}
-                  max={16}
+                  max={seatLimit}
                   className="form-input"
                   value={formData.passengers}
                   onChange={(e) => handleChange('passengers', parseInt(e.target.value, 10) || 1)}
@@ -851,16 +831,69 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               </FormField>
             </div>
 
+            <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '24px' }}>
+              <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '0 0 6px' }}>Optional services</h4>
+              <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
+                Choose only what you need. Extras are priced on your written quotation.
+              </p>
+              <FormField id="childSeats" label="Child seats">
+                <select
+                  id="childSeats"
+                  className="form-select"
+                  value={formData.childSeats || 0}
+                  onChange={(e) => handleChange('childSeats', parseInt(e.target.value, 10))}
+                >
+                  <option value={0}>None</option>
+                  <option value={1}>1 child seat</option>
+                  <option value={2}>2 child seats</option>
+                </select>
+              </FormField>
+              {(formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP || formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF) && (
+                <div style={{ display: 'grid', gap: '12px', marginTop: '4px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={formData.airportParkingRequested || false}
+                      onChange={(e) => handleChange('airportParkingRequested', e.target.checked)}
+                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
+                    />
+                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>Airport parking</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={formData.meetAndGreetRequested || false}
+                      onChange={(e) => handleChange('meetAndGreetRequested', e.target.checked)}
+                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
+                    />
+                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>Chauffeur inside the terminal (meet &amp; greet)</span>
+                  </label>
+                  {formData.meetAndGreetRequested && (
+                    <FormField id="signboardName" label="Name on the chauffeur's signboard">
+                      <input
+                        id="signboardName"
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Mr. Smith / ACME Corp"
+                        value={formData.signboardName || ''}
+                        onChange={(e) => handleChange('signboardName', e.target.value)}
+                      />
+                    </FormField>
+                  )}
+                </div>
+              )}
+            </div>
+
             <FormField
               id="specialBaggageNotes"
-              label="Special Baggage / Golf Clubs / Child Seats (Optional)"
-              hint="Specify oversized luggage, musical instruments or child seat requirements."
+              label="Special Baggage / Golf Clubs (Optional)"
+              hint="Specify oversized luggage or musical instruments."
             >
               <input
                 id="specialBaggageNotes"
                 type="text"
                 className="form-input"
-                placeholder="e.g. 2 sets of golf clubs, 1 rear-facing child seat"
+                placeholder="e.g. 2 sets of golf clubs"
                 value={formData.specialBaggageNotes || ''}
                 onChange={(e) => handleChange('specialBaggageNotes', e.target.value)}
               />

@@ -42,6 +42,8 @@ export interface BookingDraftState {
   scheduledFlightArrivalDateTime: string;
   requestedChauffeurPickupDateTime: string;
   meetAndGreetRequested: boolean;
+  airportParkingRequested: boolean;
+  childSeats: number;
   signboardName: string;
   // Airport departure specific
   departureAirport: string;
@@ -77,7 +79,9 @@ export const initialBookingDraft: BookingDraftState = {
   flightDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
   scheduledFlightArrivalDateTime: '',
   requestedChauffeurPickupDateTime: '',
-  meetAndGreetRequested: true,
+  meetAndGreetRequested: false,
+  airportParkingRequested: false,
+  childSeats: 0,
   signboardName: '',
   departureAirport: 'Heathrow (LHR)',
   scheduledFlightDepartureDateTime: '',

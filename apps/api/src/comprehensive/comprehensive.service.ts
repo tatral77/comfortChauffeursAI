@@ -380,9 +380,9 @@ export class ComprehensiveService {
              pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags,
              special_baggage, hourly_hours, job_type, continuity_group_id,
              job_sequence, day_number, lead_passenger_name, lead_passenger_phone,
-             special_equipment, standby_duration_hours, service_status, assigned_status
+             special_equipment, standby_duration_hours, child_seats, service_status, assigned_status
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, 'planned', 'unassigned')
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 'planned', 'unassigned')
            RETURNING *;`,
           [
             booking.id,
@@ -404,7 +404,8 @@ export class ComprehensiveService {
             job.leadPassengerName || null,
             job.leadPassengerPhone || null,
             JSON.stringify(job.specialEquipment || []),
-            job.standbyDurationHours || null
+            job.standbyDurationHours || null,
+            Math.max(0, Math.min(2, Math.trunc(job.childSeats || 0)))
           ]
         );
         const createdJob = jobRes.rows[0];
@@ -677,6 +678,7 @@ export class ComprehensiveService {
         passengers: j.passengers,
         largeSuitcases: j.large_suitcases,
         cabinBags: j.cabin_bags,
+        childSeats: j.child_seats ?? 0,
         leadPassengerName: j.lead_passenger_name,
         leadPassengerPhone: j.lead_passenger_phone,
         serviceStatus: j.service_status,

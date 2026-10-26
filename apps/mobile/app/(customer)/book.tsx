@@ -341,7 +341,10 @@ export default function CustomerBookScreen() {
           ? draft.requestedChauffeurPickupDateTime || pickupDateTimeISO
           : undefined,
       meetAndGreetRequested:
-        draft.serviceType === 'airport-pickup' ? draft.meetAndGreetRequested : undefined,
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.meetAndGreetRequested : undefined,
+      airportParkingRequested:
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.airportParkingRequested : undefined,
+      childSeats: draft.childSeats || 0,
       signboardName:
         draft.serviceType === 'airport-pickup'
           ? draft.signboardName.trim() || draft.bookerName.trim()
@@ -764,7 +767,7 @@ export default function CustomerBookScreen() {
                   <Text style={styles.counterValueSmall}>{draft.passengers}</Text>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ passengers: draft.passengers + 1 })}
+                    onPress={() => updateDraft({ passengers: Math.min(selectedVehicle.verifiedPassengerCapacity || 16, draft.passengers + 1) })}
                   >
                     <Text style={styles.counterBtnText}>+</Text>
                   </TouchableOpacity>
@@ -817,10 +820,46 @@ export default function CustomerBookScreen() {
                 </View>
               </View>
 
+              {/* Child seats: any booking */}
+              <View style={styles.loadRow}>
+                <View style={styles.loadLabelGroup}>
+                  <Text style={styles.loadLabel}>Child Seats</Text>
+                  <Text style={styles.loadSub}>Up to 2. Priced on your quotation</Text>
+                </View>
+                <View style={styles.counterRowSmall}>
+                  <TouchableOpacity style={styles.counterBtnSmall} onPress={() => updateDraft({ childSeats: Math.max(0, (draft.childSeats || 0) - 1) })}>
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValueSmall}>{draft.childSeats || 0}</Text>
+                  <TouchableOpacity style={styles.counterBtnSmall} onPress={() => updateDraft({ childSeats: Math.min(2, (draft.childSeats || 0) + 1) })}>
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {(draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff') && (
+                <>
+                  <View style={styles.switchRow}>
+                    <View style={styles.switchTextCol}>
+                      <Text style={styles.switchLabel}>Airport parking</Text>
+                      <Text style={styles.switchSub}>Priced on your quotation</Text>
+                    </View>
+                    <Switch value={!!draft.airportParkingRequested} onValueChange={(val) => updateDraft({ airportParkingRequested: val })} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
+                  </View>
+                  <View style={styles.switchRow}>
+                    <View style={styles.switchTextCol}>
+                      <Text style={styles.switchLabel}>Chauffeur inside the terminal (meet &amp; greet)</Text>
+                      <Text style={styles.switchSub}>Priced on your quotation</Text>
+                    </View>
+                    <Switch value={!!draft.meetAndGreetRequested} onValueChange={(val) => updateDraft({ meetAndGreetRequested: val })} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
+                  </View>
+                </>
+              )}
+
               <Text style={styles.inputLabel}>SPECIAL LUGGAGE OR PRINTS (OPTIONAL)</Text>
               <TextInput
                 style={styles.input}
-                placeholder="e.g. Golf clubs, child baby seat, folding wheelchair"
+                placeholder="e.g. Golf clubs, folding wheelchair"
                 placeholderTextColor={colors.textSecondary}
                 value={draft.specialBaggageNotes}
                 onChangeText={(text) => updateDraft({ specialBaggageNotes: text })}

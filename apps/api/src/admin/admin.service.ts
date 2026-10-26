@@ -66,6 +66,7 @@ export class AdminService {
              b.booker_phone, b.status, b.internal_notes, b.assigned_quote_version_id, b.created_at,
              j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
              j.pickup_at, j.requested_dropoff_at, j.passengers, j.notes as job_notes,
+             j.child_seats, j.airport_parking, j.airport_details,
              v.display_name as vehicle_name
       FROM bookings b
       LEFT JOIN LATERAL (
@@ -111,6 +112,9 @@ export class AdminService {
         pickupAt: r.pickup_at,
         requestedDropoffAt: r.requested_dropoff_at,
         passengers: r.passengers,
+        childSeats: r.child_seats ?? 0,
+        airportParking: !!r.airport_parking,
+        meetAndGreet: !!r.airport_details?.meetAndGreetRequested,
         vehicleName: r.vehicle_name,
         notes: r.job_notes
       }
@@ -122,7 +126,7 @@ export class AdminService {
       `SELECT b.*, j.id as job_id, j.vehicle_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.local_timezone, j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes, j.airport_details,
-              j.review_flags, v.display_name as vehicle_name, v.category as vehicle_category
+              j.child_seats, j.airport_parking, j.review_flags, v.verified_passenger_capacity AS vehicle_seats, v.display_name as vehicle_name, v.category as vehicle_category
        FROM bookings b
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
@@ -179,6 +183,7 @@ export class AdminService {
         vehicleId: b.vehicle_id,
         vehicleName: b.vehicle_name,
         vehicleCategory: b.vehicle_category,
+        vehicleSeats: b.vehicle_seats ?? null,
         serviceType: b.service_type,
         pickupAddress: b.pickup_address,
         dropoffAddress: b.dropoff_address,
@@ -192,6 +197,8 @@ export class AdminService {
         hourlyHours: b.hourly_hours,
         notes: b.job_notes,
         airportDetails: b.airport_details,
+        childSeats: b.child_seats ?? 0,
+        airportParking: !!b.airport_parking,
         reviewFlags: b.review_flags
       },
       quotes: quotesRes.rows,

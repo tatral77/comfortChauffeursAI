@@ -22,8 +22,9 @@ export const FormField: React.FC<FormFieldProps> = ({
       <label htmlFor={id} className={`form-label ${required ? 'required' : ''}`}>
         {label}
       </label>
-      {hint && <span id={`${id}-hint`} className="form-hint">{hint}</span>}
       {children}
+      {/* Below the control, so inputs in a row stay level however long each hint is. */}
+      {hint && <span id={`${id}-hint`} className="form-hint">{hint}</span>}
       {error && (
         <span id={`${id}-error`} className="form-error" role="alert">
           {error}

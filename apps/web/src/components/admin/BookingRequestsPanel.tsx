@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Check, Pencil, X, XCircle } from 'lucide-react';
 import { useDialogs } from '@/components/DialogProvider';
 import { isoToLondonLocal, londonLocalToIso, penceFromPounds, poundsFromPence, staffCall } from '@/lib/staffApi';
+import { isAirportService } from '@/lib/bookingLabels';
 
 const box: React.CSSProperties = { backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', padding: '24px', marginBottom: '24px' };
 const h2: React.CSSProperties = { fontFamily: 'var(--font-serif)', fontSize: '1.2rem', color: 'var(--color-gold)', marginBottom: '14px' };
@@ -24,8 +25,9 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
   const job = booking.job || {};
   const open = !['cancelled', 'completed'].includes(booking.status);
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState({ when: '', pickup: '', dropoff: '', pax: '', notes: '', reason: '' });
+  const [f, setF] = useState({ when: '', pickup: '', dropoff: '', pax: '', notes: '', childSeats: '0', parking: false, reason: '' });
   const [busy, setBusy] = useState('');
+  const [formError, setFormError] = useState('');
 
   const run = async (key: string, fn: () => Promise<any>, ok: string) => {
     setBusy(key);
@@ -78,24 +80,52 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
   };
 
   const startEdit = () => {
-    setF({ when: isoToLondonLocal(job.pickupAt), pickup: '', dropoff: '', pax: '', notes: '', reason: '' });
+    // Start from what the booking says now, so staff change only what needs changing.
+    setF({
+      when: isoToLondonLocal(job.pickupAt),
+      pickup: job.pickupAddress || '',
+      dropoff: job.dropoffAddress || '',
+      pax: job.passengers != null ? String(job.passengers) : '',
+      notes: job.notes || '',
+      childSeats: String(job.childSeats || 0),
+      parking: !!job.airportParking,
+      reason: ''
+    });
+    setFormError('');
     setEditing(true);
   };
 
   const saveEdit = async () => {
+    setFormError('');
     const body: Record<string, unknown> = { reason: f.reason.trim() };
-    if (f.pickup.trim()) body.pickup_address = f.pickup.trim();
-    if (f.dropoff.trim()) body.dropoff_address = f.dropoff.trim();
-    if (f.pax.trim()) body.passengers = Number(f.pax);
-    if (f.notes.trim()) body.notes = f.notes.trim();
+    if (f.pickup.trim() && f.pickup.trim() !== (job.pickupAddress || '')) body.pickup_address = f.pickup.trim();
+    if (f.dropoff.trim() && f.dropoff.trim() !== (job.dropoffAddress || '')) body.dropoff_address = f.dropoff.trim();
+    if (f.pax.trim() && Number(f.pax) !== job.passengers) {
+      const n = Number(f.pax);
+      if (!Number.isInteger(n) || n < 1) return setFormError('Passengers must be a whole number, at least 1.');
+      if (job.vehicleSeats && n > job.vehicleSeats) return setFormError(`The ${job.vehicleName} seats up to ${job.vehicleSeats} passengers.`);
+      body.passengers = n;
+    }
+    if (f.notes.trim() !== (job.notes || '').trim()) body.notes = f.notes.trim();
+    if (Number(f.childSeats) !== (job.childSeats || 0)) body.child_seats = Number(f.childSeats);
+    if (isAirportService(job.serviceType) && f.parking !== !!job.airportParking) body.airport_parking = f.parking;
     if (f.when && f.when !== isoToLondonLocal(job.pickupAt)) {
       const iso = londonLocalToIso(f.when);
-      if (!iso) return dlg.notify('Enter the pickup date and time.', 'error');
+      if (!iso) return setFormError('Enter the pickup date and time.');
       body.pickup_at = iso;
     }
-    if (Object.keys(body).length < 2) return dlg.notify('Change at least one thing.', 'error');
-    const ok = await run('edit', () => staffCall('PATCH', `admin/jobs/${job.id}`, body), 'Journey changed. The chauffeur has been told and must confirm again if the time moved.');
-    if (ok) setEditing(false);
+    if (Object.keys(body).length < 2) return setFormError('Nothing has changed yet. Edit a field, then save.');
+    setBusy('edit');
+    try {
+      await staffCall('PATCH', `admin/jobs/${job.id}`, body);
+      dlg.notify('Booking details saved. The chauffeur has been told and must confirm again if the time moved.', 'success');
+      setEditing(false);
+      onChanged();
+    } catch (e: any) {
+      setFormError(e?.message || 'The change could not be saved.');
+    } finally {
+      setBusy('');
+    }
   };
 
   const cancelJourney = async () => {
@@ -161,25 +191,28 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
       {open && job.id && (
         <section style={box} aria-label="Change or cancel the journey">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            <h2 style={{ ...h2, marginBottom: 0 }}>Journey</h2>
+            <h2 style={{ ...h2, marginBottom: 0 }}>Booking details</h2>
             {!editing && (
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-outline" style={{ padding: '8px 16px', fontSize: '0.82rem' }} onClick={startEdit}><Pencil size={14} aria-hidden="true" /> Change this journey</button>
+                <button type="button" className="btn btn-outline" style={{ padding: '8px 16px', fontSize: '0.82rem' }} onClick={startEdit}><Pencil size={14} aria-hidden="true" /> Edit booking details</button>
                 <button type="button" className="btn btn-outline" style={{ padding: '8px 16px', fontSize: '0.82rem', color: '#F87171', borderColor: '#F87171' }} disabled={busy === 'cancel'} onClick={cancelJourney}><XCircle size={14} aria-hidden="true" /> Cancel journey</button>
               </div>
             )}
           </div>
           {editing && (
             <div style={{ display: 'grid', gap: 14, marginTop: 16 }}>
-              <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>Fill in only what changes. Times are London time. The chauffeur is told, and must confirm again if the time moves.</p>
+              <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>The fields show what the booking says now. Change what needs changing. Times are London time. Moving the pickup keeps the journey the same length. The chauffeur is told, and must confirm again if the time moves.</p>
               <div><label htmlFor="je-when" style={label}>Pickup date and time</label><input id="je-when" type="datetime-local" style={input} value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></div>
-              <div><label htmlFor="je-pickup" style={label}>New pickup address</label><input id="je-pickup" style={input} value={f.pickup} onChange={(e) => setF({ ...f, pickup: e.target.value })} placeholder={job.pickupAddress} /></div>
-              <div><label htmlFor="je-drop" style={label}>New drop-off address</label><input id="je-drop" style={input} value={f.dropoff} onChange={(e) => setF({ ...f, dropoff: e.target.value })} placeholder={job.dropoffAddress} /></div>
-              <div><label htmlFor="je-pax" style={label}>Passengers</label><input id="je-pax" type="number" min={1} max={60} style={input} value={f.pax} onChange={(e) => setF({ ...f, pax: e.target.value })} placeholder={String(job.passengers ?? '')} /></div>
+              <div><label htmlFor="je-pickup" style={label}>New pickup address</label><input id="je-pickup" style={input} value={f.pickup} onChange={(e) => setF({ ...f, pickup: e.target.value })} /></div>
+              <div><label htmlFor="je-drop" style={label}>New drop-off address</label><input id="je-drop" style={input} value={f.dropoff} onChange={(e) => setF({ ...f, dropoff: e.target.value })} /></div>
+              <div><label htmlFor="je-pax" style={label}>Passengers</label><input id="je-pax" type="number" min={1} max={job.vehicleSeats || 60} style={input} value={f.pax} onChange={(e) => setF({ ...f, pax: e.target.value })} />{job.vehicleSeats ? <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: 4 }}>This vehicle seats up to {job.vehicleSeats}.</div> : null}</div>
+              <div><label htmlFor="je-child" style={label}>Child seats</label><select id="je-child" style={input} value={f.childSeats} onChange={(e) => setF({ ...f, childSeats: e.target.value })}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></div>
+              {isAirportService(job.serviceType) && <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#E5E7EB', fontSize: '0.9rem' }}><input type="checkbox" checked={f.parking} onChange={(e) => setF({ ...f, parking: e.target.checked })} /> Airport parking requested</label>}
               <div><label htmlFor="je-notes" style={label}>Notes</label><input id="je-notes" style={input} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
-              <div><label htmlFor="je-reason" style={label}>Why is it changing? *</label><input id="je-reason" style={input} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></div>
+              <div><label htmlFor="je-reason" style={label}>Why is it changing? * (at least 5 characters, kept in the audit record)</label><input id="je-reason" style={input} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></div>
+              {formError && <div role="alert" style={{ color: '#F87171', border: '1px solid #7f1d1d', background: 'rgba(127,29,29,0.25)', padding: '10px 12px', fontSize: '0.88rem' }}>{formError}</div>}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-primary" disabled={busy === 'edit' || f.reason.trim().length < 5} onClick={saveEdit} style={{ padding: '10px 20px' }}>{busy === 'edit' ? 'Saving...' : 'Save change'}</button>
+                <button type="button" className="btn btn-primary" disabled={busy === 'edit'} onClick={saveEdit} style={{ padding: '10px 20px' }}>{busy === 'edit' ? 'Saving...' : 'Save changes'}</button>
                 <button type="button" className="btn btn-outline" onClick={() => setEditing(false)} style={{ padding: '10px 20px' }}>Close</button>
               </div>
             </div>

@@ -266,7 +266,15 @@ async function runPhase3AcceptanceSuite() {
   console.log('\nCriterion 3: Ineligibility Constraints Enforcement');
 
   // Test 3a: Excess verified passenger load
-  const excessLoadJobId = await createBooking(5, dStr(1, '10:00:00'), dStr(1, '12:00:00'));
+  // A booking can no longer ask for more passengers than the vehicle seats, so a job with an excess load is set up directly.
+  const excessLoadJobId = await createBooking(2, dStr(1, '10:00:00'), dStr(1, '12:00:00'));
+  {
+    const { Client } = require('pg');
+    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
+    await c.connect();
+    await c.query('UPDATE booking_jobs SET passengers = 5 WHERE id = $1', [excessLoadJobId]);
+    await c.end();
+  }
   const assignExcessLoad = await request('/admin/assignments', {
     method: 'POST',
     headers: { Authorization: `Bearer ${opsToken}` },

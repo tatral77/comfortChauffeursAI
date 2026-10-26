@@ -93,10 +93,15 @@ export class BookingsService {
       }
     }
 
-    // Check passenger capacity flag
+    // A vehicle cannot carry more passengers than it has seats.
     if (vehicle.verifiedPassengerCapacity && dto.passengers > vehicle.verifiedPassengerCapacity) {
-      reviewFlags.push('PASSENGERS_EXCEED_STANDARD_CAPACITY');
+      throw new BadRequestException(`The ${vehicle.displayName} seats up to ${vehicle.verifiedPassengerCapacity} passengers. Choose a larger vehicle or fewer passengers.`);
     }
+
+    // Parking and meet and greet exist only for airport transfers; child seats are available on any booking.
+    const isAirportService = dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP || dto.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
+    const airportParking = isAirportService && dto.airportParkingRequested === true;
+    const childSeats = Math.max(0, Math.min(2, Math.trunc(dto.childSeats || 0)));
 
     const reference = this.generateReference();
     const submittedAt = new Date().toISOString();
@@ -170,7 +175,7 @@ export class BookingsService {
               flightDate: dto.flightDate,
               scheduledFlightArrivalDateTime: dto.scheduledFlightArrivalDateTime,
               requestedChauffeurPickupDateTime: dto.requestedChauffeurPickupDateTime,
-              meetAndGreetRequested: dto.meetAndGreetRequested,
+              meetAndGreetRequested: dto.meetAndGreetRequested === true,
               signboardName: dto.signboardName,
               scheduledFlightDepartureDateTime: dto.scheduledFlightDepartureDateTime,
               desiredAirportArrivalDateTime: dto.desiredAirportArrivalDateTime
@@ -195,8 +200,10 @@ export class BookingsService {
           hourly_hours,
           notes,
           airport_details,
-          review_flags
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          review_flags,
+          child_seats,
+          airport_parking
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [
           bookingId,
           vehicle.id,
@@ -213,7 +220,9 @@ export class BookingsService {
           dto.hourlyHours || null,
           dto.journeyNotes || null,
           airportDetails ? JSON.stringify(airportDetails) : null,
-          JSON.stringify(reviewFlags)
+          JSON.stringify(reviewFlags),
+          childSeats,
+          airportParking
         ]
       );
 
@@ -339,7 +348,7 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
+              j.airport_details, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
               v.public_image_path,
               EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
@@ -381,6 +390,8 @@ export class BookingsService {
         hourlyHours: r.hourly_hours,
         notes: r.job_notes,
         airportDetails: r.airport_details,
+        childSeats: r.child_seats ?? 0,
+        airportParking: !!r.airport_parking,
         vehicleName: r.vehicle_name,
         vehicleCategory: r.vehicle_category,
         vehicleImagePath: r.public_image_path,
@@ -422,7 +433,7 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
+              j.airport_details, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
               v.public_image_path,
               EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
@@ -497,6 +508,8 @@ export class BookingsService {
         hourlyHours: b.hourly_hours,
         notes: b.job_notes,
         airportDetails: b.airport_details,
+        childSeats: b.child_seats ?? 0,
+        airportParking: !!b.airport_parking,
         vehicleName: b.vehicle_name,
         vehicleCategory: b.vehicle_category,
         vehicleImagePath: b.public_image_path,

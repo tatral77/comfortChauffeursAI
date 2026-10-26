@@ -256,6 +256,13 @@ export class ComprehensiveJobDto {
   @IsString({ each: true })
   specialEquipment?: string[];
 
+  /** Child seats needed in this vehicle, 0 to 2. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  childSeats?: number;
+
   @IsOptional()
   @IsNumber()
   standbyDurationHours?: number;

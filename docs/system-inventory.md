@@ -113,7 +113,7 @@ Footer: Insured vehicles note, service links, About Us, Our Fleet, Gallery, Jour
 
 **Single-vehicle booking form** (web `/book`, 4 steps; mobile "Reserve Transfer" has the same steps): [apps/web/src/components/BookingWizard.tsx, apps/mobile/app/(customer)/book.tsx]
 1. **Service and route**: service type: Point-to-point transfer, Airport pickup (inbound landing), Airport drop-off (outbound departure), Hourly hire (minimum 6 hours). Pickup address*, drop-off address*, pickup date and time* (London time). Hourly hire adds a duration (minimum 6 hours). Airport pickup adds arrival airport*, terminal, flight number (a missing flight number only flags the request for staff review), airline, signboard name for meet-and-greet. Airport drop-off adds departure airport*, outbound flight number, desired airport arrival time. Point-to-point has no drop-off time (a drop-off time is set 2 hours after pickup if missing).
-2. **Vehicle and load**: choose a vehicle card; passengers (at least 1), large suitcases, cabin bags, special baggage notes (golf clubs, child seats). More passengers than the vehicle's verified capacity flags the request for staff review but does not block it.
+2. **Vehicle and load**: choose a vehicle card; passengers (at least 1), large suitcases, cabin bags, special baggage notes (golf clubs), **child seats** (none, 1 or 2; any booking) and, for airport transfers only, **airport parking** and **terminal meet and greet** (both off unless chosen; the quotation form adds a line for each only when chosen). The number of passengers cannot exceed the vehicle's passenger seats (set per vehicle in Fleet > Vehicle listings as "Number of passenger seats"); the booking is refused with a message if it does.
 3. **Contact details**: booker full name*, email*, phone*; "I am the lead passenger" switch (off asks for passenger name and mobile); special requests.
 4. **Review and submit**: summary and an "Important notice" (subject to availability and written confirmation; prices subject to VAT, car park and airport fees); tick to accept the Terms and Privacy Notice*.
 
@@ -383,7 +383,7 @@ Event bookings can be created and managed on the web and on the phone.
 
 - Terms and privacy must be accepted. Vehicle must be active. [bookings.service.ts]
 - Pickup cannot be more than 5 minutes in the past. Drop-off must be after pickup for hourly hire; otherwise it is set to 2 hours after pickup. Hourly hire minimum is 6 hours. Airport pickup needs an arrival airport; airport drop-off needs a departure airport. [bookings.service.ts]
-- Review flags (do not block): missing flight number on airport pickup; passengers above the vehicle's verified capacity. [bookings.service.ts]
+- Review flags (do not block): missing flight number on airport pickup. Passengers above the vehicle's seats are refused, not flagged. [bookings.service.ts]
 - Booking types in the data: `single` and event/multi-vehicle. Journey service types: `point-to-point`, `airport-pickup`, `airport-dropoff`, `hourly-hire`; event job types: transfer, standby, disposal, tour day. [packages/contracts/src/constants.ts, comprehensive.ts]
 - Return journeys: there is **no "return trip" option**. A customer who wants a return books a second journey, or asks the office (or uses an event booking). **GAP/UNCLEAR**.
 - Promo codes: none found anywhere in the code.

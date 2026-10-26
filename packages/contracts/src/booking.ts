@@ -31,6 +31,10 @@ export interface CreateBookingRequestDto {
   scheduledFlightArrivalDateTime?: string;
   requestedChauffeurPickupDateTime?: string;
   meetAndGreetRequested?: boolean;
+  /** Airport transfers only. */
+  airportParkingRequested?: boolean;
+  /** Child seats needed, 0 to 2, on any booking. */
+  childSeats?: number;
   signboardName?: string;
   scheduledFlightDepartureDateTime?: string;
   desiredAirportArrivalDateTime?: string;

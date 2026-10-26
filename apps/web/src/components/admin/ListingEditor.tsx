@@ -116,7 +116,7 @@ const toPayload = (f: FormState, groups: GroupForm[]) => ({
   publishedMinHours: parseInt(f.minHours || '6', 10),
   publishedSeatLabel: f.seatLabel.trim(),
   publishedBagLabel: f.bagLabel.trim(),
-  verifiedPassengerCapacity: f.verifiedCap === '' ? null : parseInt(f.verifiedCap, 10),
+  verifiedPassengerCapacity: f.verifiedCap === '' ? null : Math.max(1, parseInt(f.verifiedCap, 10)),
   verifiedLuggageRules: f.luggageRules.trim() || null,
   operationalReviewRequired: f.opReview,
   active: f.active,
@@ -511,7 +511,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
           <Text label="Luton *" required type="number" min="0" step="0.01" value={form.luton} onChange={(e) => set('luton', e.target.value)} />
         </Grid>
         <Grid cols={2}>
-          <Text label="Verified passenger capacity" type="number" min="0" max="60" value={form.verifiedCap} onChange={(e) => set('verifiedCap', e.target.value)} hint="What the operations team has confirmed (not shown as a promise on the site)." />
+          <Text label="Number of passenger seats *" required type="number" min="1" max="16" value={form.verifiedCap} onChange={(e) => set('verifiedCap', e.target.value)} hint="Passengers only, not the chauffeur. A booking for this vehicle cannot have more passengers than this." />
           <Text label="Verified luggage rules" value={form.luggageRules} onChange={(e) => set('luggageRules', e.target.value)} placeholder="Up to 2 large suitcases ..." />
         </Grid>
         <Check label="Operations must review capacity and luggage before confirming bookings" checked={form.opReview} onChange={(v) => set('opReview', v)} />

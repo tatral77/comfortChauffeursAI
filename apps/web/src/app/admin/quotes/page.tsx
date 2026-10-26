@@ -8,6 +8,8 @@ import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuo
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 
+const BASE_LINE = { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 };
+
 export default function AdminQuotesPage() {
   const dlg = useDialogs();
   const searchParams = useSearchParams();
@@ -20,10 +22,7 @@ export default function AdminQuotesPage() {
   // New Quote Drawer
   const [showDrawer, setShowDrawer] = useState(false);
   const [bookingId, setBookingId] = useState(preselectedBookingId || '');
-  const [lines, setLines] = useState<any[]>([
-    { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 },
-    { lineType: 'airport_fee', description: 'Airport Parking & Terminal Meet & Greet', unitPriceGbp: 25, quantity: 1 }
-  ]);
+  const [lines, setLines] = useState<any[]>([BASE_LINE]);
   const [inclusions, setInclusions] = useState('Chauffeur in professional attire\nBottled mineral water & onboard Wi-Fi\nFlight tracking & 60 mins complimentary wait time');
   const [exclusions, setExclusions] = useState('Additional wait time after complimentary allowance (£45/hr)\nUnscheduled route diversions');
   const [terms, setTerms] = useState('Payment terms: Commercial 14-day invoice or corporate card on file.');
@@ -41,6 +40,7 @@ export default function AdminQuotesPage() {
       ]);
       setQuotes(qData);
       setBookings(bData);
+      if (preselectedBookingId) chooseBooking(preselectedBookingId, bData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -58,11 +58,20 @@ export default function AdminQuotesPage() {
   }, []);
 
   const resetForm = () => {
-    setLines([
-      { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 },
-      { lineType: 'airport_fee', description: 'Airport Parking & Terminal Meet & Greet', unitPriceGbp: 25, quantity: 1 }
-    ]);
+    setLines([BASE_LINE]);
     setBookingId('');
+  };
+
+  // Extras are quoted only when the customer asked for them: parking and meet and greet on airport
+  // transfers, and child seats on any booking. Prices are a starting point for staff to adjust.
+  const chooseBooking = (id: string, list: any[] = bookings) => {
+    setBookingId(id);
+    const j = list.find((b: any) => b.id === id)?.job;
+    const next: any[] = [BASE_LINE];
+    if (j?.airportParking) next.push({ lineType: 'airport_fee', description: 'Airport parking', unitPriceGbp: 25, quantity: 1 });
+    if (j?.meetAndGreet) next.push({ lineType: 'airport_fee', description: 'Terminal meet & greet', unitPriceGbp: 25, quantity: 1 });
+    if (j?.childSeats > 0) next.push({ lineType: 'other', description: j.childSeats === 1 ? 'Child seat' : 'Child seats', unitPriceGbp: 0, quantity: j.childSeats });
+    setLines(next);
   };
 
   const handleAddLine = () => {
@@ -365,7 +374,7 @@ export default function AdminQuotesPage() {
                 <select
                   required
                   value={bookingId}
-                  onChange={(e) => setBookingId(e.target.value)}
+                  onChange={(e) => chooseBooking(e.target.value)}
                   style={{ width: '100%', padding: '10px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.88rem' }}
                 >
                   <option value="">-- Choose a booking --</option>

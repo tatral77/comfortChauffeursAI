@@ -145,6 +145,18 @@ export class CreateBookingDto {
   @IsBoolean()
   meetAndGreetRequested?: boolean;
 
+  /** Airport transfers only: the customer wants airport parking arranged. */
+  @IsOptional()
+  @IsBoolean()
+  airportParkingRequested?: boolean;
+
+  /** Child seats needed, 0 to 2, on any booking. */
+  @IsOptional()
+  @IsInt({ message: 'Child seats must be a whole number' })
+  @Min(0)
+  @Max(2, { message: 'You can request at most 2 child seats' })
+  childSeats?: number;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)

@@ -38,7 +38,7 @@ export class StaffBookingsService {
 
   async editJob(actor: any, jobId: string, dto: EditJobDto) {
     if (!reasonOk(dto.reason)) throw new BadRequestException('Give a reason for the change (at least 5 characters).');
-    const fields = ['pickup_address', 'dropoff_address', 'pickup_at', 'requested_dropoff_at', 'passengers', 'large_suitcases', 'cabin_bags', 'notes'] as const;
+    const fields = ['pickup_address', 'dropoff_address', 'pickup_at', 'requested_dropoff_at', 'passengers', 'large_suitcases', 'cabin_bags', 'notes', 'child_seats', 'airport_parking'] as const;
     if (!fields.some((f) => (dto as any)[f] !== undefined)) throw new BadRequestException('Nothing to change.');
     const notify: { chauffeurId?: string; providerId?: string; ref: string; bookingId: string } = { ref: '', bookingId: '' };
     let result: any;
@@ -53,6 +53,17 @@ export class StaffBookingsService {
       const next: any = { ...job };
       for (const f of fields) if ((dto as any)[f] !== undefined) next[f] = (dto as any)[f];
       if (dto.pickup_at && new Date(dto.pickup_at).getTime() < Date.now() - 5 * 60000) throw new BadRequestException('The new pickup time is in the past.');
+      // Moving the pickup without naming a new drop-off keeps the journey the same length.
+      if (dto.pickup_at !== undefined && dto.requested_dropoff_at === undefined && job.requested_dropoff_at) {
+        const length = new Date(job.requested_dropoff_at).getTime() - new Date(job.pickup_at).getTime();
+        next.requested_dropoff_at = new Date(new Date(dto.pickup_at).getTime() + Math.max(length, 0)).toISOString();
+        (dto as any).requested_dropoff_at = next.requested_dropoff_at;
+      }
+      if (dto.passengers !== undefined) {
+        const cap = (await client.query(`SELECT v.verified_passenger_capacity AS cap, v.display_name FROM vehicles v WHERE v.id = $1`, [job.vehicle_id])).rows[0];
+        if (cap?.cap && dto.passengers > cap.cap) throw new BadRequestException(`The ${cap.display_name} seats up to ${cap.cap} passengers.`);
+      }
+      if (next.airport_parking && !String(job.service_type).startsWith('airport')) throw new BadRequestException('Airport parking is only for airport transfers.');
       if (new Date(next.requested_dropoff_at) <= new Date(next.pickup_at)) throw new BadRequestException('The drop-off must be after the pickup.');
 
       const timeChanged = dto.pickup_at !== undefined || dto.requested_dropoff_at !== undefined;
@@ -60,8 +71,8 @@ export class StaffBookingsService {
       const placeChanged = dto.pickup_address !== undefined || dto.dropoff_address !== undefined;
 
       await client.query(
-        `UPDATE booking_jobs SET pickup_address = $2, dropoff_address = $3, pickup_at = $4, requested_dropoff_at = $5, passengers = $6, large_suitcases = $7, cabin_bags = $8, notes = $9 WHERE id = $1`,
-        [jobId, next.pickup_address, next.dropoff_address, next.pickup_at, next.requested_dropoff_at, next.passengers, next.large_suitcases, next.cabin_bags, next.notes]
+        `UPDATE booking_jobs SET pickup_address = $2, dropoff_address = $3, pickup_at = $4, requested_dropoff_at = $5, passengers = $6, large_suitcases = $7, cabin_bags = $8, notes = $9, child_seats = $10, airport_parking = $11 WHERE id = $1`,
+        [jobId, next.pickup_address, next.dropoff_address, next.pickup_at, next.requested_dropoff_at, next.passengers, next.large_suitcases, next.cabin_bags, next.notes, next.child_seats ?? 0, !!next.airport_parking]
       );
 
       // The chauffeur and vehicle must still be able to do the changed journey; if not, nothing changes.

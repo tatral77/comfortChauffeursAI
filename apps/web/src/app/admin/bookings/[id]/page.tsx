@@ -31,6 +31,7 @@ import {
 } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import { bookingKindLabel, isAirportService } from '@/lib/bookingLabels';
 
 export default function AdminBookingDetailPage() {
   const dlg = useDialogs();
@@ -181,6 +182,9 @@ export default function AdminBookingDetailPage() {
             >
               {booking.status}
             </span>
+            <span style={{ fontSize: '0.8rem', padding: '4px 10px', border: '1px solid var(--color-border)', color: '#E5E7EB' }}>
+              {bookingKindLabel(booking.bookingType, job?.serviceType)}
+            </span>
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
             Client: <strong>{booking.bookerName}</strong> &bull; {booking.bookerEmail} &bull; {booking.bookerPhone}
@@ -218,6 +222,13 @@ export default function AdminBookingDetailPage() {
             </h2>
 
             <div style={{ display: 'grid', gap: '16px', fontSize: '0.92rem' }}>
+              <div>
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Booking Type
+                </div>
+                <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{bookingKindLabel(booking.bookingType, job?.serviceType)}</div>
+              </div>
+
               <div>
                 <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
                   Requested Fleet Class
@@ -274,6 +285,21 @@ export default function AdminBookingDetailPage() {
                 </div>
               </div>
 
+              <div>
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Extras requested
+                </div>
+                <div style={{ color: '#FFFFFF', lineHeight: 1.6 }}>
+                  <div>Child seats: {job?.childSeats ? job.childSeats : 'none'}</div>
+                  {isAirportService(job?.serviceType) && (
+                    <>
+                      <div>Airport parking: {job?.airportParking ? 'requested' : 'not requested'}</div>
+                      <div>Terminal meet &amp; greet: {job?.airportDetails?.meetAndGreetRequested ? 'requested' : 'not requested'}</div>
+                    </>
+                  )}
+                </div>
+              </div>
+
               {job?.airportDetails && (
                 <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '8px' }}>
                   <div style={{ color: 'var(--color-gold)', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.88rem', fontWeight: 600, marginBottom: '8px' }}>
@@ -327,7 +353,7 @@ export default function AdminBookingDetailPage() {
                 }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                {notesSaved && <span style={{ color: '#4ADE80', fontSize: '0.82rem' }}>&check; Saved to audit ledger</span>}
+                {notesSaved && <span style={{ color: '#4ADE80', fontSize: '0.82rem' }}>&check; Notes saved</span>}
                 <div style={{ marginLeft: 'auto' }}>
                   <button
                     type="submit"

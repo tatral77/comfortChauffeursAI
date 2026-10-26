@@ -29,7 +29,7 @@ export default function AdminNewBookingPage() {
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({
     source: 'phone', service: 'point-to-point', vehicle: '', pickup: '', dropoff: '', when: '', hours: '6', pax: '1', large: '0', cabin: '0',
-    name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', airport: AIRPORTS[0], terminal: '', flight: '', airline: '', notes: ''
+    name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', airport: AIRPORTS[0], terminal: '', flight: '', airline: '', notes: '', childSeats: '0', parking: false, meetGreet: false, signboard: ''
   });
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
 
@@ -40,12 +40,14 @@ export default function AdminNewBookingPage() {
   const isHourly = f.service === 'hourly-hire';
   const isArrival = f.service === 'airport-pickup';
   const isDeparture = f.service === 'airport-dropoff';
+  const seats: number | null = vehicles.find((v) => v.slug === f.vehicle)?.verifiedPassengerCapacity || null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const pickupIso = londonLocalToIso(f.when);
     if (!pickupIso) return dlg.notify('Enter the pickup date and time (London time).', 'error');
     const hours = isHourly ? Number(f.hours) : undefined;
+    if (seats && Number(f.pax) > seats) return dlg.notify(`This vehicle seats up to ${seats} passengers.`, 'error');
     if (isHourly && (!hours || hours < 6)) return dlg.notify('Hourly hire needs at least 6 hours.', 'error');
     const dropIso = new Date(new Date(pickupIso).getTime() + (hours || 2) * 3600000).toISOString();
     const body: Record<string, unknown> = {
@@ -67,10 +69,12 @@ export default function AdminNewBookingPage() {
       passengerPhone: f.leadIsBooker ? undefined : f.passPhone.trim() || undefined,
       journeyNotes: f.notes.trim() || undefined,
       hourlyHours: hours,
+      childSeats: Number(f.childSeats) || 0,
       termsAccepted: true
     };
     if (isArrival) Object.assign(body, { arrivalAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
     if (isDeparture) Object.assign(body, { departureAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
+    if (isArrival || isDeparture) Object.assign(body, { airportParkingRequested: f.parking, meetAndGreetRequested: f.meetGreet, signboardName: f.meetGreet ? f.signboard || undefined : undefined });
     setBusy(true);
     try {
       const r = await staffCall('POST', 'admin/staff-bookings', body);
@@ -129,10 +133,19 @@ export default function AdminNewBookingPage() {
           </>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-          <div><label htmlFor="nb-pax" style={label}>Passengers *</label><input id="nb-pax" type="number" min={1} max={60} style={input} value={f.pax} onChange={(e) => set('pax', e.target.value)} required /></div>
+          <div><label htmlFor="nb-pax" style={label}>Passengers *</label><input id="nb-pax" type="number" min={1} max={seats || 60} style={input} value={f.pax} onChange={(e) => set('pax', e.target.value)} required />{seats ? <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 4 }}>Seats up to {seats}</div> : null}</div>
           <div><label htmlFor="nb-large" style={label}>Large suitcases</label><input id="nb-large" type="number" min={0} max={60} style={input} value={f.large} onChange={(e) => set('large', e.target.value)} /></div>
           <div><label htmlFor="nb-cabin" style={label}>Cabin bags</label><input id="nb-cabin" type="number" min={0} max={60} style={input} value={f.cabin} onChange={(e) => set('cabin', e.target.value)} /></div>
         </div>
+        <div><label htmlFor="nb-child" style={label}>Child seats</label>
+          <select id="nb-child" style={input} value={f.childSeats} onChange={(e) => set('childSeats', e.target.value)}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></div>
+        {(isArrival || isDeparture) && (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}><input type="checkbox" checked={f.parking} onChange={(e) => set('parking', e.target.checked)} /> Airport parking requested</label>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}><input type="checkbox" checked={f.meetGreet} onChange={(e) => set('meetGreet', e.target.checked)} /> Terminal meet &amp; greet requested</label>
+            {f.meetGreet && <div><label htmlFor="nb-sign" style={label}>Name on the signboard</label><input id="nb-sign" style={input} value={f.signboard} onChange={(e) => set('signboard', e.target.value)} /></div>}
+          </div>
+        )}
         <div><label htmlFor="nb-notes" style={label}>Notes</label><input id="nb-notes" style={input} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       </section>
 

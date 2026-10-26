@@ -1,5 +1,6 @@
 'use client';
 
+import { bookingKindLabel } from '@/lib/bookingLabels';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, Search, Filter, Clock, MapPin, Eye } from 'lucide-react';
@@ -109,6 +110,7 @@ export default function AdminBookingsListPage() {
               <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Ref</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Booker</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Booking Type</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Vehicle</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Route</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Pickup Time</th>
@@ -127,6 +129,7 @@ export default function AdminBookingsListPage() {
                     {b.bookerName} <br />
                     <span style={{ fontSize: '0.78rem', color: '#888' }}>{b.bookerEmail}</span>
                   </td>
+                  <td style={{ padding: '12px 16px', color: '#CCC' }}>{bookingKindLabel(b.bookingType, b.job?.serviceType)}</td>
                   <td style={{ padding: '12px 16px', color: '#CCC' }}>
                     {b.job?.vehicleName}
                   </td>

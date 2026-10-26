@@ -37,7 +37,7 @@ interface EventForm {
 interface Job {
   id: string; vehicleSlug: string; dayNumber: string; jobType: string;
   pickupAddress: string; pickupAt: string; dropoffAddress: string; dropoffAt: string;
-  passengers: string; largeSuitcases: string; cabinBags: string;
+  passengers: string; largeSuitcases: string; cabinBags: string; childSeats: string;
   leadPassengerName: string; leadPassengerPhone: string; flightNumber: string; notes: string;
 }
 
@@ -137,7 +137,7 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
     return {
       id: uid(), vehicleSlug: slug, dayNumber: day, jobType: from?.jobType || 'transfer',
       pickupAddress: from?.pickupAddress || '', pickupAt: from?.pickupAt || base, dropoffAddress: from?.dropoffAddress || '', dropoffAt: from?.dropoffAt || (base ? addHours(base, 2) : ''),
-      passengers: from?.passengers || '1', largeSuitcases: from?.largeSuitcases || '0', cabinBags: from?.cabinBags || '0',
+      passengers: from?.passengers || '1', largeSuitcases: from?.largeSuitcases || '0', cabinBags: from?.cabinBags || '0', childSeats: from?.childSeats || '0',
       leadPassengerName: '', leadPassengerPhone: '', flightNumber: '', notes: ''
     };
   };
@@ -253,7 +253,7 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
           jobSequence: i + 1, dayNumber: Number(j.dayNumber) || 1, jobType: j.jobType, vehicleSlug: j.vehicleSlug,
           serviceType: j.jobType === 'transfer' ? 'point-to-point' : 'hourly-hire',
           pickupAddress: j.pickupAddress.trim(), pickupAt: londonToIso(j.pickupAt)!, dropoffAddress: j.dropoffAddress.trim(), dropoffAt: londonToIso(j.dropoffAt)!,
-          passengers: Number(j.passengers), largeSuitcases: Number(j.largeSuitcases) || 0, cabinBags: Number(j.cabinBags) || 0,
+          passengers: Number(j.passengers), largeSuitcases: Number(j.largeSuitcases) || 0, cabinBags: Number(j.cabinBags) || 0, childSeats: Math.min(2, Math.max(0, Number(j.childSeats) || 0)),
           leadPassengerName: j.leadPassengerName.trim() || undefined, leadPassengerPhone: j.leadPassengerPhone.trim() || undefined,
           flightNumber: j.flightNumber.trim() || undefined, notes: j.notes.trim() || undefined,
           standbyDurationHours: j.jobType === 'transfer' ? undefined : Math.max(1, Math.ceil((new Date(londonToIso(j.dropoffAt)!).getTime() - new Date(londonToIso(j.pickupAt)!).getTime()) / 3600000))
@@ -438,6 +438,7 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
                 <FormField id={`ls-${j.id}`} label="Large suitcases"><input id={`ls-${j.id}`} type="number" min={0} className="form-input" value={j.largeSuitcases} onChange={(e) => setJ(j.id, 'largeSuitcases', e.target.value)} /></FormField>
                 <FormField id={`cb-${j.id}`} label="Cabin bags"><input id={`cb-${j.id}`} type="number" min={0} className="form-input" value={j.cabinBags} onChange={(e) => setJ(j.id, 'cabinBags', e.target.value)} /></FormField>
               </div>
+              <FormField id={`cs-${j.id}`} label="Child seats"><select id={`cs-${j.id}`} className="form-select" value={j.childSeats} onChange={(e) => setJ(j.id, 'childSeats', e.target.value)}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></FormField>
               <FormField id={`ln-${j.id}`} label="Lead passenger (optional)"><input id={`ln-${j.id}`} className="form-input" value={j.leadPassengerName} onChange={(e) => setJ(j.id, 'leadPassengerName', e.target.value)} /></FormField>
               <FormField id={`lp-${j.id}`} label="Lead passenger phone (optional)"><input id={`lp-${j.id}`} type="tel" className="form-input" value={j.leadPassengerPhone} onChange={(e) => setJ(j.id, 'leadPassengerPhone', e.target.value)} /></FormField>
               <FormField id={`fl-${j.id}`} label="Flight number (optional)"><input id={`fl-${j.id}`} className="form-input" value={j.flightNumber} onChange={(e) => setJ(j.id, 'flightNumber', e.target.value)} /></FormField>

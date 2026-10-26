@@ -322,6 +322,7 @@ img {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 32px;
+  align-items: start;
 }
 
 .grid-3 {
