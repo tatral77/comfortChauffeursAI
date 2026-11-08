@@ -9,6 +9,7 @@ import {
   substituteCompanyResources
 } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanyJobs() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -31,9 +32,10 @@ export default function PartnerCompanyJobs() {
   const [subReason, setSubReason] = useState<string>('');
   const [substituting, setSubstituting] = useState(false);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadData();
-  }, []);
+  }, [tick]);
 
   async function loadData() {
     try {

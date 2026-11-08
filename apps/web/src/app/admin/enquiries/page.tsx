@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Mail, RefreshCw, Eye, CheckCircle2, AlertCircle } from 'lucide-react';
 import { getAdminEnquiries, resendAdminEnquiry } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminEnquiriesPage() {
   const [enquiries, setEnquiries] = useState<any[]>([]);
@@ -23,9 +24,10 @@ export default function AdminEnquiriesPage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     fetchEnquiries();
-  }, []);
+  }, [tick]);
 
   const handleResend = async (id: string) => {
     setResendingId(id);

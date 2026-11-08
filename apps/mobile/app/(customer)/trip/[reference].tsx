@@ -12,7 +12,8 @@ import {
   Keyboard,
   TouchableWithoutFeedback,
   KeyboardAvoidingView,
-  Platform
+  Platform,
+  ScrollViewInstance
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -30,7 +31,7 @@ import { useNotifications } from '../../../src/notifications/NotificationContext
 
 export default function TripDetailsScreen() {
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const params = useLocalSearchParams();
   const reference = params.reference as string;
   const { triggerPushAlert } = useNotifications();

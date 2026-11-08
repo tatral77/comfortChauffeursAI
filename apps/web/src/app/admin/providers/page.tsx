@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   getAdminPartnerApplications,
   reviewPartnerApplication,
@@ -12,6 +12,7 @@ import {
 } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
 import { PartnersTab } from '@/components/admin/PartnersTab';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminProvidersPage() {
   const [activeTab, setActiveTab] = useState<'applications' | 'partners' | 'documents' | 'payables'>('applications');
@@ -46,12 +47,15 @@ export default function AdminProvidersPage() {
   const [selectedPayableIds, setSelectedPayableIds] = useState<string[]>([]);
   const [recordingBatch, setRecordingBatch] = useState(false);
 
+  const tick = useLiveTick();
+  const seen = useRef(false);
   useEffect(() => {
     loadAll();
-  }, []);
+  }, [tick]);
 
   async function loadAll() {
-    setLoading(true);
+    if (!seen.current) setLoading(true);
+    seen.current = true;
     try {
       const [apps, docs, pays] = await Promise.all([
         getAdminPartnerApplications().catch(() => []),

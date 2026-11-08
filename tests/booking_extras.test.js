@@ -96,6 +96,26 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
     assert.strictEqual((await job(r.body.reference)).vehicleSeats, seats);
   });
 
+  await check('staff can change the vehicle, but not to one with too few seats', async () => {
+    const others = (await db.query(`SELECT slug, verified_passenger_capacity AS c FROM vehicles WHERE active AND slug <> $1 ORDER BY verified_passenger_capacity`, [slug])).rows;
+    assert.ok(others.length, 'another active vehicle exists');
+    const r = await call('POST', '/api/v1/booking-requests', body({ passengers: Math.min(seats, 3) }));
+    const j = await job(r.body.reference);
+    const small = others.find((o) => o.c && o.c < Math.min(seats, 3));
+    if (small) {
+      const bad = await call('PATCH', `/admin/jobs/${j.id}`, { vehicle_slug: small.slug, reason: 'Try a smaller car' }, ops);
+      assert.strictEqual(bad.status, 400, bad.text);
+    }
+    const target = others.find((o) => !o.c || o.c >= Math.min(seats, 3));
+    const ok = await call('PATCH', `/admin/jobs/${j.id}`, { vehicle_slug: target.slug, reason: 'Customer wants a different car' }, ops);
+    assert.strictEqual(ok.status, 200, ok.text);
+    assert.ok(ok.body.changed.includes('vehicle'), 'the change is reported');
+    const after = await job(r.body.reference);
+    assert.notStrictEqual(after.vehicleId, j.vehicleId);
+    const missing = await call('PATCH', `/admin/jobs/${j.id}`, { vehicle_slug: 'no-such-car', reason: 'Bad slug here' }, ops);
+    assert.strictEqual(missing.status, 400, missing.text);
+  });
+
   await db.end();
   console.log(failed ? `\n${failed} FAILED` : '\nAll booking extras checks passed.');
   process.exit(failed ? 1 : 0);

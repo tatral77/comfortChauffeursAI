@@ -11,7 +11,8 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
-  KeyboardAvoidingView
+  KeyboardAvoidingView,
+  ScrollViewInstance
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -36,7 +37,7 @@ export default function ChauffeurJobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getMyOffers, acceptOffer, declineOffer } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanyOffers() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -13,9 +14,10 @@ export default function PartnerCompanyOffers() {
   const [declineReason, setDeclineReason] = useState<string>('');
   const [activeDeclineId, setActiveDeclineId] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadOffers();
-  }, []);
+  }, [tick]);
 
   async function loadOffers() {
     try {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -35,7 +35,7 @@ export default function ChatThreadScreen() {
   const [fatal, setFatal] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const lastCount = useRef(0);
 
   // "booking_<id>" is the office conversation about a booking; anything else is a journey chat with the chauffeur.

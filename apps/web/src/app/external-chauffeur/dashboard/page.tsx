@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { getMyOffers, getExternalJobs, getMyEarnings, getMyComplianceDocuments } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
 import OnboardingChecklist from '@/components/OnboardingChecklist';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurDashboard() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -13,6 +14,7 @@ export default function ExternalChauffeurDashboard() {
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function load() {
       try {
@@ -31,7 +33,7 @@ export default function ExternalChauffeurDashboard() {
       }
     }
     load();
-  }, []);
+  }, [tick]);
 
   if (loading) {
     return <LoadingState message="Loading dashboard overview..." />;

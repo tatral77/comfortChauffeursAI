@@ -5,6 +5,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { colors, typography } from '../../src/theme/tokens';
 import { useChatUnread } from '../../src/chat/ChatContext';
 import { chatTabOptions } from '../../src/chat/chatTab';
+import { hiddenTab } from '../../src/navigation/hiddenTab';
 
 /** Workspace for the people who run an external company: opportunities, driver and vehicle nomination, statements. */
 export default function PartnerCompanyTabsLayout() {
@@ -37,7 +38,7 @@ export default function PartnerCompanyTabsLayout() {
       <Tabs.Screen name="earnings" options={{ title: 'Account', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>£</Text> }} />
       <Tabs.Screen name="company" options={{ title: 'Company', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>🏢</Text> }} />
       {['company-chauffeurs', 'company-fleet', 'company-invoices', 'company-settlements', 'company-documents', 'company-details', 'company-bank'].map((name) => (
-        <Tabs.Screen key={name} name={name} options={{ href: null }} />
+        <Tabs.Screen key={name} name={name} options={hiddenTab} />
       ))}
     </Tabs>
   );

@@ -3,6 +3,7 @@ import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { DispatchService } from '../dispatch/dispatch.service';
+import { OpportunitiesService } from '../opportunities/opportunities.service';
 import { supplierRoute } from '../common/routes';
 import { StaffCreateBookingDto, EditJobDto, AddVehicleDto } from './staff-bookings.dto';
 
@@ -19,6 +20,7 @@ export class StaffBookingsService {
     private readonly db: DatabaseService,
     private readonly bookings: BookingsService,
     private readonly dispatch: DispatchService,
+    private readonly opportunities: OpportunitiesService,
     private readonly notifications: NotificationsService
   ) {}
 
@@ -39,7 +41,7 @@ export class StaffBookingsService {
   async editJob(actor: any, jobId: string, dto: EditJobDto) {
     if (!reasonOk(dto.reason)) throw new BadRequestException('Give a reason for the change (at least 5 characters).');
     const fields = ['pickup_address', 'dropoff_address', 'pickup_at', 'requested_dropoff_at', 'passengers', 'large_suitcases', 'cabin_bags', 'notes', 'child_seats', 'airport_parking'] as const;
-    if (!fields.some((f) => (dto as any)[f] !== undefined)) throw new BadRequestException('Nothing to change.');
+    if (!fields.some((f) => (dto as any)[f] !== undefined) && !dto.vehicle_slug) throw new BadRequestException('Nothing to change.');
     const notify: { chauffeurId?: string; providerId?: string; ref: string; bookingId: string } = { ref: '', bookingId: '' };
     let result: any;
     await this.db.transaction(async (client) => {
@@ -59,9 +61,16 @@ export class StaffBookingsService {
         next.requested_dropoff_at = new Date(new Date(dto.pickup_at).getTime() + Math.max(length, 0)).toISOString();
         (dto as any).requested_dropoff_at = next.requested_dropoff_at;
       }
-      if (dto.passengers !== undefined) {
-        const cap = (await client.query(`SELECT v.verified_passenger_capacity AS cap, v.display_name FROM vehicles v WHERE v.id = $1`, [job.vehicle_id])).rows[0];
-        if (cap?.cap && dto.passengers > cap.cap) throw new BadRequestException(`The ${cap.display_name} seats up to ${cap.cap} passengers.`);
+      // Changing the vehicle class: it must be an active listing with enough seats for the passengers.
+      let newVehicle: any = null;
+      if (dto.vehicle_slug) {
+        newVehicle = (await client.query(`SELECT id, display_name, verified_passenger_capacity AS cap FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
+        if (!newVehicle) throw new BadRequestException('That vehicle is not available.');
+        if (newVehicle.id === job.vehicle_id) newVehicle = null;
+      }
+      if (dto.passengers !== undefined || newVehicle) {
+        const cap = newVehicle || (await client.query(`SELECT v.verified_passenger_capacity AS cap, v.display_name FROM vehicles v WHERE v.id = $1`, [job.vehicle_id])).rows[0];
+        if (cap?.cap && next.passengers > cap.cap) throw new BadRequestException(`The ${cap.display_name} seats up to ${cap.cap} passengers. The booking has ${next.passengers}.`);
       }
       if (next.airport_parking && !String(job.service_type).startsWith('airport')) throw new BadRequestException('Airport parking is only for airport transfers.');
       if (new Date(next.requested_dropoff_at) <= new Date(next.pickup_at)) throw new BadRequestException('The drop-off must be after the pickup.');
@@ -69,15 +78,16 @@ export class StaffBookingsService {
       const timeChanged = dto.pickup_at !== undefined || dto.requested_dropoff_at !== undefined;
       const loadChanged = (dto.passengers !== undefined && dto.passengers > job.passengers) || (dto.large_suitcases !== undefined && dto.large_suitcases > (job.large_suitcases || 0));
       const placeChanged = dto.pickup_address !== undefined || dto.dropoff_address !== undefined;
+      const vehicleChanged = !!newVehicle;
 
       await client.query(
-        `UPDATE booking_jobs SET pickup_address = $2, dropoff_address = $3, pickup_at = $4, requested_dropoff_at = $5, passengers = $6, large_suitcases = $7, cabin_bags = $8, notes = $9, child_seats = $10, airport_parking = $11 WHERE id = $1`,
-        [jobId, next.pickup_address, next.dropoff_address, next.pickup_at, next.requested_dropoff_at, next.passengers, next.large_suitcases, next.cabin_bags, next.notes, next.child_seats ?? 0, !!next.airport_parking]
+        `UPDATE booking_jobs SET pickup_address = $2, dropoff_address = $3, pickup_at = $4, requested_dropoff_at = $5, passengers = $6, large_suitcases = $7, cabin_bags = $8, notes = $9, child_seats = $10, airport_parking = $11, vehicle_id = $12 WHERE id = $1`,
+        [jobId, next.pickup_address, next.dropoff_address, next.pickup_at, next.requested_dropoff_at, next.passengers, next.large_suitcases, next.cabin_bags, next.notes, next.child_seats ?? 0, !!next.airport_parking, newVehicle ? newVehicle.id : job.vehicle_id]
       );
 
       // The chauffeur and vehicle must still be able to do the changed journey; if not, nothing changes.
       let rebooked: any = { rebooked: false };
-      if (job.assigned_chauffeur_id && (timeChanged || loadChanged)) {
+      if (job.assigned_chauffeur_id && (timeChanged || loadChanged || vehicleChanged)) {
         rebooked = await this.dispatch.revalidateAndRebook(client, jobId, actor.id);
       }
       // A published opportunity describes the old journey: take it down so suppliers never act on stale details.
@@ -90,6 +100,10 @@ export class StaffBookingsService {
       }
       const before: any = {}, after: any = {};
       for (const f of fields) if ((dto as any)[f] !== undefined) { before[f] = job[f]; after[f] = (dto as any)[f]; }
+      if (newVehicle) {
+        before.vehicle = (await client.query(`SELECT display_name FROM vehicles WHERE id = $1`, [job.vehicle_id])).rows[0]?.display_name;
+        after.vehicle = newVehicle.display_name;
+      }
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations','booking_job',$2,'job.edited_by_staff',$3)`,
         [actor.id, jobId, JSON.stringify({ reason: dto.reason.trim(), before, after, rebooked: rebooked.rebooked, opportunitiesWithdrawn: withdrawn })]
@@ -98,8 +112,12 @@ export class StaffBookingsService {
       notify.providerId = job.assigned_provider_id || undefined;
       notify.ref = job.public_reference;
       notify.bookingId = job.booking_id;
-      result = { jobId, changed: Object.keys(after), chauffeurMustReconfirm: rebooked.rebooked, opportunitiesWithdrawn: withdrawn, reminder: 'The customer quotation is not changed by this edit. Issue a revised quotation if the price changes.' };
+      result = { jobId, vehicleChanged, changed: Object.keys(after), chauffeurMustReconfirm: rebooked.rebooked, opportunitiesWithdrawn: withdrawn, reminder: 'The customer quotation is not changed by this edit. Issue a revised quotation if the price changes.' };
     });
+    // A job posted to a supplier group follows the new vehicle into its own group (outside the transaction: it reads the saved vehicle).
+    if (result.vehicleChanged && !result.opportunitiesWithdrawn) {
+      try { result.groupMove = await this.opportunities.moveToVehicleGroup(jobId, actor.id); } catch { result.groupMove = { moved: false, error: true }; }
+    }
     // Tell the people doing the job. Best effort: a failed notification never undoes the change.
     if (notify.chauffeurId) {
       this.notifications.notifyChauffeur(notify.chauffeurId, { title: 'Journey changed', body: `${notify.ref}: details were changed by dispatch${result.chauffeurMustReconfirm ? '. Please confirm again.' : '.'}`, category: 'dispatch', reference: notify.ref, route: `/(chauffeur)/job/${jobId}` }).catch(() => undefined);

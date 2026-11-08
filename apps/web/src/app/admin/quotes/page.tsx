@@ -7,6 +7,7 @@ import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail, E
 import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const BASE_LINE = { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 };
 
@@ -40,7 +41,7 @@ export default function AdminQuotesPage() {
       ]);
       setQuotes(qData);
       setBookings(bData);
-      if (preselectedBookingId) chooseBooking(preselectedBookingId, bData);
+      if (preselectedBookingId && !preselectDone.current) { preselectDone.current = true; chooseBooking(preselectedBookingId, bData); }
     } catch (err) {
       console.error(err);
     } finally {
@@ -48,14 +49,16 @@ export default function AdminQuotesPage() {
     }
   };
 
+  const preselectDone = useRef(false);
+  const tick = useLiveTick();
   useEffect(() => {
     loadData();
-    // A link from a booking opens the form once; saving or cancelling must not bring it back.
-    if (preselectedBookingId) {
+    // A link from a booking opens the form once; saving, cancelling or a background refresh must not bring it back.
+    if (preselectedBookingId && !preselectDone.current) {
       setBookingId(preselectedBookingId);
       setShowDrawer(true);
     }
-  }, []);
+  }, [tick]);
 
   const resetForm = () => {
     setLines([BASE_LINE]);

@@ -7,6 +7,7 @@ import { getComprehensiveBooking, acceptItineraryRevision, submitVariationReques
 import { Field, Notice, Panel, Pill, Stat, fmtDate, fmtWhen, input, poundsFromPence, td, th } from '@/components/EventUi';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const TYPE_LABEL: Record<string, string> = { transfer: 'Transfer', standby: 'Standby', disposal: 'Disposal', tour_day: 'Tour day' };
 const EVENT_LABEL: Record<string, string> = {
@@ -39,7 +40,8 @@ export default function CustomerEventBookingPage() {
       setLoading(false);
     }
   }, [reference]);
-  useEffect(() => { if (reference) load(); }, [reference, load]);
+  const tick = useLiveTick();
+  useEffect(() => { if (reference) load(); }, [reference, load, tick]);
 
   const revisions: any[] = useMemo(() => b?.revisions || [], [b]);
   const current = revisions.find((r) => r.status === 'issued') || revisions.find((r) => r.status === 'accepted');

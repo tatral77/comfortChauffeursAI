@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl, DOCUMENT_ACCEPT } from '../../../lib/api';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurDocuments() {
   const dlg = useDialogs();
@@ -18,9 +19,10 @@ export default function ExternalChauffeurDocuments() {
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docExpiry, setDocExpiry] = useState('');
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadDocs();
-  }, []);
+  }, [tick]);
 
   async function loadDocs() {
     try {

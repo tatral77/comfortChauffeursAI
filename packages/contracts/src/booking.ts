@@ -35,6 +35,9 @@ export interface CreateBookingRequestDto {
   airportParkingRequested?: boolean;
   /** Child seats needed, 0 to 2, on any booking. */
   childSeats?: number;
+  /** Guests choose a password with the booking; this creates their portal account (enabled once the email is confirmed). */
+  password?: string;
+  confirmPassword?: string;
   signboardName?: string;
   scheduledFlightDepartureDateTime?: string;
   desiredAirportArrivalDateTime?: string;
@@ -45,4 +48,6 @@ export interface BookingResponseDto {
   status: 'requested';
   message: string;
   submittedAt: string;
+  /** True when this booking created a portal account that is waiting for the customer to confirm their email. */
+  accountPending?: boolean;
 }

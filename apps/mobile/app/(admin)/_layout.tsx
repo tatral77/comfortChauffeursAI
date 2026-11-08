@@ -6,6 +6,7 @@ import { colors, typography } from '../../src/theme/tokens';
 import { useChatUnread } from '../../src/chat/ChatContext';
 import { chatTabOptions } from '../../src/chat/chatTab';
 import { canAccess } from '../../src/admin/adminApi';
+import { hiddenTab } from '../../src/navigation/hiddenTab';
 
 const icon = (glyph: string) => ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{glyph}</Text>;
 
@@ -45,13 +46,13 @@ export default function AdminTabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Overview', tabBarIcon: icon('📊') }} />
-      <Tabs.Screen name="bookings" options={{ title: 'Bookings', tabBarIcon: icon('📅'), href: canAccess(roles, 'bookings') ? undefined : null }} />
-      <Tabs.Screen name="dispatch" options={{ title: 'Dispatch', tabBarIcon: icon('⚡'), href: canAccess(roles, 'dispatch') ? undefined : null }} />
+      <Tabs.Screen name="bookings" options={{ title: 'Bookings', tabBarIcon: icon('📅'), ...(canAccess(roles, 'bookings') ? {} : hiddenTab) }} />
+      <Tabs.Screen name="dispatch" options={{ title: 'Dispatch', tabBarIcon: icon('⚡'), ...(canAccess(roles, 'dispatch') ? {} : hiddenTab) }} />
       <Tabs.Screen name="chats" options={chatTabOptions(chatUnread)} />
-      <Tabs.Screen name="fleet" options={{ title: 'Fleet', tabBarIcon: icon('🚘'), href: canAccess(roles, 'fleet') ? undefined : null }} />
+      <Tabs.Screen name="fleet" options={{ title: 'Fleet', tabBarIcon: icon('🚘'), ...(canAccess(roles, 'fleet') ? {} : hiddenTab) }} />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon('⋯') }} />
       {HIDDEN.map((name) => (
-        <Tabs.Screen key={name} name={name} options={{ href: null }} />
+        <Tabs.Screen key={name} name={name} options={hiddenTab} />
       ))}
     </Tabs>
   );

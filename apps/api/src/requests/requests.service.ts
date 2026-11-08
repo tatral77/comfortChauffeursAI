@@ -196,6 +196,8 @@ export class RequestsService {
       [staffUser.id, id, JSON.stringify({ status: r.status, staffNotes })]
     );
 
+    await this.notifyCustomerOfReview(r.booking_id, 'change', approve, r.staff_notes);
+
     return {
       id: r.id,
       bookingId: r.booking_id,
@@ -214,7 +216,7 @@ export class RequestsService {
     staffNotes: string,
     staffUser: UserProfile
   ): Promise<CancellationRequestDto> {
-    return this.db.transaction(async (client) => {
+    const result = await this.db.transaction(async (client) => {
       const res = await client.query(
         `UPDATE cancellation_requests
          SET status = $1,
@@ -262,5 +264,29 @@ export class RequestsService {
         createdAt: r.created_at
       };
     });
+    await this.notifyCustomerOfReview(result.bookingId, 'cancellation', approve, result.staffNotes, result.cancellationFeePence);
+    return result;
+  }
+
+  /** Tells the customer (bell and push) how staff answered their request. Never throws. */
+  private async notifyCustomerOfReview(bookingId: string, kind: 'cancellation' | 'change', approved: boolean, staffNotes?: string | null, feePence?: number) {
+    try {
+      const b = (await this.db.query(`SELECT customer_user_id, public_reference FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+      if (!b?.customer_user_id) return;
+      const what = kind === 'cancellation' ? 'cancellation' : 'change';
+      const title = approved ? `${what[0].toUpperCase()}${what.slice(1)} request approved` : `${what[0].toUpperCase()}${what.slice(1)} request declined`;
+      const fee = approved && kind === 'cancellation' && feePence ? ` A cancellation fee of £${(feePence / 100).toFixed(2)} applies.` : '';
+      const note = staffNotes ? ` Note from our team: ${String(staffNotes).slice(0, 200)}` : '';
+      await this.notifications.createNotification({
+        userId: b.customer_user_id,
+        title,
+        body: `Your ${what} request for ${b.public_reference} was ${approved ? 'approved' : 'declined'}.${fee}${note}`,
+        category: 'booking_update',
+        reference: b.public_reference,
+        route: `/(customer)/trip/${b.public_reference}`
+      });
+    } catch {
+      /* a notification must never undo the review */
+    }
   }
 }

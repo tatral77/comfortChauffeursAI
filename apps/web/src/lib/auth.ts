@@ -91,6 +91,27 @@ export function loginUser(email: string, password: string) {
   return postAuth('/api/auth/login', { email, password }, 'Invalid email or password.');
 }
 
+/** Confirms the email from the link. For an account a booking created, this also signs the customer in. */
+export async function confirmEmailAndSignIn(token: string): Promise<{ activated: boolean; user?: UserProfile }> {
+  const res = await fetch('/api/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 429) throw new Error('Too many attempts. Please wait a while and try again.');
+    const msg = body?.error?.message ?? body?.message;
+    throw new Error(Array.isArray(msg) ? msg.join(', ') : msg || 'Could not verify the email address.');
+  }
+  if (body.activated && body.user) {
+    storeUser(body.user);
+    purgeLegacyTokens();
+    return { activated: true, user: body.user };
+  }
+  return { activated: false };
+}
+
 export function registerUser(email: string, password: string, fullName: string, phone?: string) {
   return postAuth('/api/auth/register', { email, password, fullName, phone }, 'Registration failed.');
 }

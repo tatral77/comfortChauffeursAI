@@ -5,6 +5,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { colors, typography } from '../../src/theme/tokens';
 import { useChatUnread } from '../../src/chat/ChatContext';
 import { chatTabOptions } from '../../src/chat/chatTab';
+import { hiddenTab } from '../../src/navigation/hiddenTab';
 
 export default function CustomerTabsLayout() {
   const { isAuthenticated, availableWorkspaces, isLoading } = useAuth();
@@ -22,6 +23,7 @@ export default function CustomerTabsLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
@@ -65,7 +67,7 @@ export default function CustomerTabsLayout() {
         }}
       />
       <Tabs.Screen name="chats" options={chatTabOptions(chatUnread)} />
-      <Tabs.Screen name="inbox" options={{ href: null }} />
+      <Tabs.Screen name="inbox" options={hiddenTab} />
       <Tabs.Screen
         name="account"
         options={{
@@ -78,41 +80,41 @@ export default function CustomerTabsLayout() {
       <Tabs.Screen
         name="trip/[reference]"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
       <Tabs.Screen
         name="quotes/[id]"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
       <Tabs.Screen
         name="receipt"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
       <Tabs.Screen
         name="claim"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
       <Tabs.Screen
         name="documents"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          href: null
+          ...hiddenTab
         }}
       />
-      <Tabs.Screen name="event-new" options={{ href: null }} />
-      <Tabs.Screen name="event/[reference]" options={{ href: null }} />
+      <Tabs.Screen name="event-new" options={hiddenTab} />
+      <Tabs.Screen name="event/[reference]" options={hiddenTab} />
     </Tabs>
   );
 }

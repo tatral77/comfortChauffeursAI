@@ -5,17 +5,19 @@ import Link from 'next/link';
 import { Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { getCustomerBookings } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     getCustomerBookings()
       .then((data) => setBookings(data))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [tick]);
 
   return (
     <div>

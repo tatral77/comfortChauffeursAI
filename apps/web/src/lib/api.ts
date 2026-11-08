@@ -21,7 +21,7 @@ import { authHeader } from './auth';
 
 // Server components call NestJS directly; the browser only talks to the same-origin gateway
 // (/api/proxy), which attaches the HttpOnly session cookie. No API URL or token reaches the client.
-const SERVER_API_BASE = process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const SERVER_API_BASE = process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000';
 const API_BASE = typeof window === 'undefined' ? SERVER_API_BASE : '/api/proxy';
 
 /* PUBLIC API */

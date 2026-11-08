@@ -129,7 +129,7 @@ export default function CustomerHomeScreen() {
         ) : activeBooking ? (
           <TouchableOpacity
             style={styles.activeCard}
-            onPress={() => router.push(`/(customer)/trip/${activeBooking.publicReference}` as any)}
+            onPress={() => router.navigate({ pathname: '/(customer)/trip/[reference]', params: { reference: activeBooking.publicReference } } as any)}
             activeOpacity={0.85}
           >
             <View style={styles.activeCardTopAccent} />

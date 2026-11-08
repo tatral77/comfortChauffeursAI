@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getMySupplierInvoices, submitSupplierInvoice } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurInvoices() {
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -16,9 +17,10 @@ export default function ExternalChauffeurInvoices() {
   const [description, setDescription] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadInvoices();
-  }, []);
+  }, [tick]);
 
   async function loadInvoices() {
     try {

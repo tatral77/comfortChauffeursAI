@@ -111,7 +111,7 @@ export function StaffNotificationBell() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000);
+    const t = setInterval(load, 10000);
     const onFocus = () => load();
     window.addEventListener('focus', onFocus);
     return () => {

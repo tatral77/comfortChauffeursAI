@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Calendar, KeyRound, ArrowRight, CheckCircle2, AlertCircle, Clock, MapPin, Car } from 'lucide-react';
 import { getCustomerBookings, claimBooking, requestClaimToken } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerDashboardPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -26,9 +27,10 @@ export default function CustomerDashboardPage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     fetchBookings();
-  }, []);
+  }, [tick]);
 
   const handleClaim = async (e: React.FormEvent) => {
     e.preventDefault();

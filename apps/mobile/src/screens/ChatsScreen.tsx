@@ -67,7 +67,7 @@ export function ChatsScreen() {
           keyExtractor={(r) => r.jobId}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.gold} onRefresh={async () => { setRefreshing(true); await load(); await refresh(); setRefreshing(false); }} />}
-          ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
+          ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : undefined}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>💬</Text>

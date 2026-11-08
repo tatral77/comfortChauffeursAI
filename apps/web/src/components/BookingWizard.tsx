@@ -30,6 +30,7 @@ import {
 import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
+import { getStoredUser } from '../lib/auth';
 
 interface BookingWizardProps {
   vehicles: Vehicle[];
@@ -47,6 +48,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const draftReady = useRef(false);
+  // A guest sets a password with the booking; that creates their portal account. Never kept in the saved draft.
+  const [signedIn, setSignedIn] = useState(true);
+  const [guestPassword, setGuestPassword] = useState('');
+  const [guestPassword2, setGuestPassword2] = useState('');
+  useEffect(() => { setSignedIn(!!getStoredUser()); }, []);
   const prefillRef = useRef<any>(undefined);
 
   // Form State
@@ -253,6 +259,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         errs.push('A valid booker email address is required.');
       }
       if (!formData.bookerPhone.trim()) errs.push('Booker telephone number is required.');
+      if (!signedIn) {
+        if (guestPassword.length < 10) errs.push('Choose a password of at least 10 characters for your customer account.');
+        else if (guestPassword !== guestPassword2) errs.push('The two passwords do not match.');
+      }
 
       if (!formData.isPassengerBooker) {
         if (!formData.passengerName?.trim()) errs.push('Lead passenger name is required.');
@@ -290,7 +300,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     setErrors([]);
 
     try {
-      const result = await submitBookingRequest(formData, idempotencyKey);
+      const payload = signedIn ? formData : { ...formData, password: guestPassword, confirmPassword: guestPassword2 };
+      const result = await submitBookingRequest(payload, idempotencyKey);
+      setGuestPassword('');
+      setGuestPassword2('');
       setSubmissionResult(result);
     } catch (err: any) {
       setErrors([err.message || 'Submission failed. Please check your details and try again.']);
@@ -1002,6 +1015,24 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       value={formData.passengerPhone || ''}
                       onChange={(e) => handleChange('passengerPhone', e.target.value)}
                     />
+                  </FormField>
+                </div>
+              </div>
+            )}
+
+            {!signedIn && (
+              <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '20px' }}>
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '1rem', margin: '0 0 6px' }}>Your customer account</h4>
+                <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
+                  Choose a password to complete your booking. We create your account with it and email you a link; click the link to switch your portal on and go straight to it.
+                  Your booking goes ahead either way. Already have an account? <Link href="/auth/login?next=/book" style={{ color: 'var(--color-gold)' }}>Sign in</Link> first.
+                </p>
+                <div className="grid-2">
+                  <FormField id="guestPassword" label="Password" required hint="At least 10 characters.">
+                    <input id="guestPassword" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
+                  </FormField>
+                  <FormField id="guestPassword2" label="Re-enter password" required>
+                    <input id="guestPassword2" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword2} onChange={(e) => setGuestPassword2(e.target.value)} />
                   </FormField>
                 </div>
               </div>

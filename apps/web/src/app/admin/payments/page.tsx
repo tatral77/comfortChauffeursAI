@@ -7,6 +7,7 @@ import {
 } from '@/lib/paymentsApi';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -35,7 +36,8 @@ export default function PaymentsPage() {
   const [src, setSrc] = useState<any | null>(null);
   const [rf, setRf] = useState({ source: '', pounds: '', reason: '', evidence: '', method: 'company_funded' });
   const loadRefunds = useCallback(async () => { try { setRefunds(await listRefunds()); setSettings(await refundSettings()); } catch (e: any) { setMsg(e.message); } }, []);
-  useEffect(() => { loadRefunds(); }, [loadRefunds]);
+  const tick = useLiveTick();
+  useEffect(() => { loadRefunds(); }, [loadRefunds, tick]);
   const pick = src?.sources.find((s: any) => `${s.type}:${s.id}` === rf.source);
 
   // ---- links

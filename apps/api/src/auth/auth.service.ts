@@ -166,6 +166,9 @@ export class AuthService {
     if (user.status === 'suspended') {
       throw new ForbiddenException('Your account has been suspended. Please contact our office.');
     }
+    if (user.status === 'pending_verification') {
+      throw new ForbiddenException('Please confirm your email address to open your portal. We emailed you a link when you booked; you can ask for a new one below.');
+    }
 
     if (needsRehash) {
       await this.db.query(
@@ -240,19 +243,25 @@ export class AuthService {
   private async sendOneTimeToken(
     userId: string,
     email: string,
-    purpose: 'email_verify' | 'password_reset'
+    purpose: 'email_verify' | 'password_reset',
+    opts: { bookingReference?: string } = {}
   ) {
     const token = crypto.randomBytes(32).toString('base64url');
     const isReset = purpose === 'password_reset';
     const ttlMs = isReset ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
     const web = process.env.WEB_BASE_URL || 'http://localhost:3000';
     const link = `${web}/auth/${isReset ? 'reset-password' : 'verify-email'}?token=${token}`;
+    const fromBooking = !isReset && !!opts.bookingReference;
     const subject = isReset
       ? 'Reset your Comfort Chauffeurs password'
-      : 'Verify your Comfort Chauffeurs email';
+      : fromBooking
+        ? 'Confirm your email to open your Comfort Chauffeurs portal'
+        : 'Verify your Comfort Chauffeurs email';
     const intro = isReset
       ? 'A password reset was requested for your account. This link is valid for 1 hour. If you did not ask for it, you can ignore this email.'
-      : 'Please confirm your email address using the link below. It is valid for 24 hours.';
+      : fromBooking
+        ? `Thank you for booking with Comfort Chauffeurs. Your request ${opts.bookingReference} has been received. We also created your customer account with the password you chose. Confirm your email address using the link below to switch your portal on and go straight to it. The link is valid for 24 hours. If this was not you, ignore this email and the account will stay switched off.`
+        : 'Please confirm your email address using the link below. It is valid for 24 hours.';
 
     await this.db.transaction(async (client) => {
       await client.query(
@@ -287,6 +296,42 @@ export class AuthService {
     });
   }
 
+  /**
+   * An account created by a booking. The booking itself goes ahead at once, but the portal stays switched off
+   * (status 'pending_verification', no sign-in) until the emailed link is used. An existing account is never touched.
+   */
+  async createPendingCustomer(input: { email: string; fullName: string; phone?: string; password: string; bookingReference?: string }): Promise<{ created: boolean; userId?: string }> {
+    const email = input.email.toLowerCase().trim();
+    const existing = await this.db.query(`SELECT id FROM profiles WHERE email = $1`, [email]);
+    if (existing.rows.length > 0) return { created: false };
+    const passwordHash = await this.hashPassword(input.password);
+    let userId: string;
+    try {
+      userId = await this.db.transaction(async (client) => {
+        const p = await client.query(
+          `INSERT INTO profiles (email, full_name, phone, password_hash, status) VALUES ($1, $2, $3, $4, 'pending_verification') RETURNING id`,
+          [email, input.fullName.trim().slice(0, 120), input.phone?.trim() || null, passwordHash]
+        );
+        await client.query(`INSERT INTO role_memberships (user_id, role) VALUES ($1, 'customer')`, [p.rows[0].id]);
+        return p.rows[0].id;
+      });
+    } catch (e: any) {
+      if (e.code === '23505') return { created: false }; // someone registered the same email a moment ago
+      throw e;
+    }
+    await this.sendOneTimeToken(userId, email, 'email_verify', { bookingReference: input.bookingReference }).catch(() => undefined);
+    return { created: true, userId };
+  }
+
+  /** A new confirmation link for a portal that is still switched off. Answers the same whether or not the address has an account. */
+  async resendConfirmationLink(email: string) {
+    const r = await this.db.query(`SELECT id, email, status FROM profiles WHERE email = $1`, [email.toLowerCase().trim()]);
+    if (r.rows[0] && r.rows[0].status === 'pending_verification') {
+      await this.sendOneTimeToken(r.rows[0].id, r.rows[0].email, 'email_verify', { bookingReference: 'your booking' });
+    }
+    return { success: true, message: 'If that address is waiting for confirmation, we have sent a new link.' };
+  }
+
   async requestEmailVerification(userId: string) {
     const r = await this.db.query(`SELECT email, email_verified_at FROM profiles WHERE id = $1`, [
       userId
@@ -310,9 +355,19 @@ export class AuthService {
     return res.rows[0].user_id;
   }
 
-  async verifyEmail(token: string) {
+  /** Confirms the address. For an account a booking created this also switches the portal on and signs the customer in. */
+  async verifyEmail(token: string): Promise<{ success: true } | (AuthResponseDto & { success: true; activated: true })> {
     const userId = await this.consumeOneTimeToken(token, 'email_verify');
-    await this.db.query(`UPDATE profiles SET email_verified_at = NOW() WHERE id = $1`, [userId]);
+    const r = await this.db.query(
+      `UPDATE profiles p SET email_verified_at = NOW(), status = CASE WHEN p.status = 'pending_verification' THEN 'active' ELSE p.status END
+       FROM (SELECT status FROM profiles WHERE id = $1) before WHERE p.id = $1 RETURNING before.status AS was`,
+      [userId]
+    );
+    if (r.rows[0]?.was === 'pending_verification') {
+      const { profile, tokenVersion } = await this.getAuthContext(userId);
+      const session = await this.issueSession(profile, tokenVersion);
+      return { ...session, success: true, activated: true };
+    }
     return { success: true };
   }
 
@@ -340,7 +395,8 @@ export class AuthService {
         `UPDATE profiles
          SET password_hash = $1, token_version = token_version + 1,
              failed_login_attempts = 0, locked_until = NULL,
-             email_verified_at = COALESCE(email_verified_at, NOW())
+             email_verified_at = COALESCE(email_verified_at, NOW()),
+             status = CASE WHEN status = 'pending_verification' THEN 'active' ELSE status END
          WHERE id = $2`,
         [hash, userId]
       );

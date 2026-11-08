@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getCompanyVehicles, linkCompanyVehicle } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanyVehicles() {
   const [vehicles, setVehicles] = useState<any[]>([]);
@@ -13,9 +14,10 @@ export default function PartnerCompanyVehicles() {
   const [vehicleId, setVehicleId] = useState('');
   const [linking, setLinking] = useState(false);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadVehicles();
-  }, []);
+  }, [tick]);
 
   async function loadVehicles() {
     try {

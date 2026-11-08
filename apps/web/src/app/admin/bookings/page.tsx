@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Calendar, Search, Filter, Clock, MapPin, Eye } from 'lucide-react';
 import { getAdminBookings } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminBookingsListPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -14,7 +15,7 @@ export default function AdminBookingsListPage() {
   const [search, setSearch] = useState('');
 
   const fetchBookings = async () => {
-    setLoading(true);
+    if (!bookings.length) setLoading(true);
     try {
       const data = await getAdminBookings(statusFilter || undefined, search || undefined);
       setBookings(data);
@@ -25,9 +26,10 @@ export default function AdminBookingsListPage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     fetchBookings();
-  }, [statusFilter]);
+  }, [statusFilter, tick]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,9 +50,9 @@ export default function AdminBookingsListPage() {
 
         {/* Search & Filters */}
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <a href="/admin/bookings/new" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
+          <Link href="/admin/bookings/new" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
             + New booking
-          </a>
+          </Link>
           <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"

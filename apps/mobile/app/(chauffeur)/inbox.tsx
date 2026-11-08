@@ -7,7 +7,8 @@ import {
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
-  Platform
+  Platform,
+  ScrollViewInstance
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -43,7 +44,7 @@ export default function ChauffeurInboxScreen() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<DispatchMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const handleSend = () => {
     if (!inputText.trim()) return;

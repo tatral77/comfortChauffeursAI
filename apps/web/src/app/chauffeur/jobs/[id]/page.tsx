@@ -9,6 +9,7 @@ import {
   submitChauffeurExpense
 } from '../../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const MILESTONES = [
   { key: 'planned', label: 'Assigned' },
@@ -53,9 +54,10 @@ export default function ChauffeurJobDetailPage() {
     }
   }
 
+  const tick = useLiveTick();
   useEffect(() => {
     if (id) loadJob();
-  }, [id]);
+  }, [id, tick]);
 
   async function handleAction(actionKey: string, notes?: string) {
     setSubmitting(true);

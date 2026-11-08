@@ -15,17 +15,19 @@ import {
 } from 'lucide-react';
 import { getAdminDashboard } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     getAdminDashboard()
       .then((res) => setData(res))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [tick]);
 
   if (loading) {
     return <LoadingState message="Loading dashboard metrics..." />;

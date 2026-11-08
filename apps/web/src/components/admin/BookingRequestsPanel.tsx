@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Pencil, X, XCircle } from 'lucide-react';
 import { useDialogs } from '@/components/DialogProvider';
 import { isoToLondonLocal, londonLocalToIso, penceFromPounds, poundsFromPence, staffCall } from '@/lib/staffApi';
@@ -25,7 +25,8 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
   const job = booking.job || {};
   const open = !['cancelled', 'completed'].includes(booking.status);
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState({ when: '', pickup: '', dropoff: '', pax: '', notes: '', childSeats: '0', parking: false, reason: '' });
+  const [f, setF] = useState({ when: '', pickup: '', dropoff: '', pax: '', notes: '', childSeats: '0', parking: false, vehicle: '', reason: '' });
+  const [vehicles, setVehicles] = useState<any[]>([]);
   const [busy, setBusy] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -79,6 +80,14 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
     await run('x' + r.id, () => staffCall('PATCH', `requests/cancellation/${r.id}/review`, { approve, cancellationFeePence: fee, staffNotes: note }), approve ? 'Booking cancelled.' : 'Cancellation declined.');
   };
 
+  useEffect(() => {
+    if (editing && vehicles.length === 0) staffCall('GET', 'api/v1/vehicles').then((v) => { const list = Array.isArray(v) ? v : v?.vehicles || []; setVehicles(list); setF((p) => ({ ...p, vehicle: p.vehicle || list.find((x: any) => x.id === job.vehicleId)?.slug || '' })); }).catch(() => undefined);
+  }, [editing, vehicles.length]);
+
+  const currentSlug = vehicles.find((v) => v.id === job.vehicleId)?.slug || '';
+  const chosen = vehicles.find((v) => v.slug === f.vehicle);
+  const seats: number | null = chosen?.verifiedPassengerCapacity || job.vehicleSeats || null;
+
   const startEdit = () => {
     // Start from what the booking says now, so staff change only what needs changing.
     setF({
@@ -89,6 +98,7 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
       notes: job.notes || '',
       childSeats: String(job.childSeats || 0),
       parking: !!job.airportParking,
+      vehicle: vehicles.find((v) => v.id === job.vehicleId)?.slug || '',
       reason: ''
     });
     setFormError('');
@@ -103,8 +113,13 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
     if (f.pax.trim() && Number(f.pax) !== job.passengers) {
       const n = Number(f.pax);
       if (!Number.isInteger(n) || n < 1) return setFormError('Passengers must be a whole number, at least 1.');
-      if (job.vehicleSeats && n > job.vehicleSeats) return setFormError(`The ${job.vehicleName} seats up to ${job.vehicleSeats} passengers.`);
+      if (seats && n > seats) return setFormError(`${chosen?.displayName || job.vehicleName} seats up to ${seats} passengers.`);
       body.passengers = n;
+    }
+    if (f.vehicle && f.vehicle !== currentSlug) {
+      const n = Number(f.pax || job.passengers);
+      if (seats && n > seats) return setFormError(`${chosen?.displayName} seats up to ${seats} passengers. Lower the passengers or pick a larger vehicle.`);
+      body.vehicle_slug = f.vehicle;
     }
     if (f.notes.trim() !== (job.notes || '').trim()) body.notes = f.notes.trim();
     if (Number(f.childSeats) !== (job.childSeats || 0)) body.child_seats = Number(f.childSeats);
@@ -117,8 +132,14 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
     if (Object.keys(body).length < 2) return setFormError('Nothing has changed yet. Edit a field, then save.');
     setBusy('edit');
     try {
-      await staffCall('PATCH', `admin/jobs/${job.id}`, body);
-      dlg.notify('Booking details saved. The chauffeur has been told and must confirm again if the time moved.', 'success');
+      const r = await staffCall('PATCH', `admin/jobs/${job.id}`, body);
+      const gm = r?.groupMove;
+      const posted = gm?.moved
+        ? ` The job posted to suppliers moved to the "${gm.group}" group.`
+        : gm?.withdrawn
+          ? ' The job posted to suppliers was taken down because no eligible supplier group fits the new vehicle. Publish it again from Dispatch.'
+          : r?.opportunitiesWithdrawn ? ' The job posted to suppliers was taken down because the journey details changed. Publish it again.' : '';
+      dlg.notify('Booking details saved. The chauffeur has been told and must confirm again if the time moved.' + posted, gm?.withdrawn ? 'info' : 'success');
       setEditing(false);
       onChanged();
     } catch (e: any) {
@@ -205,7 +226,13 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
               <div><label htmlFor="je-when" style={label}>Pickup date and time</label><input id="je-when" type="datetime-local" style={input} value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></div>
               <div><label htmlFor="je-pickup" style={label}>New pickup address</label><input id="je-pickup" style={input} value={f.pickup} onChange={(e) => setF({ ...f, pickup: e.target.value })} /></div>
               <div><label htmlFor="je-drop" style={label}>New drop-off address</label><input id="je-drop" style={input} value={f.dropoff} onChange={(e) => setF({ ...f, dropoff: e.target.value })} /></div>
-              <div><label htmlFor="je-pax" style={label}>Passengers</label><input id="je-pax" type="number" min={1} max={job.vehicleSeats || 60} style={input} value={f.pax} onChange={(e) => setF({ ...f, pax: e.target.value })} />{job.vehicleSeats ? <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: 4 }}>This vehicle seats up to {job.vehicleSeats}.</div> : null}</div>
+              <div><label htmlFor="je-veh" style={label}>Vehicle</label>
+                <select id="je-veh" style={input} value={f.vehicle} onChange={(e) => setF({ ...f, vehicle: e.target.value })} disabled={vehicles.length === 0}>
+                  {vehicles.length === 0 && <option value="">{job.vehicleName || 'Loading vehicles...'}</option>}
+                  {vehicles.map((v) => <option key={v.slug} value={v.slug}>{v.displayName || v.display_name || v.slug}{v.verifiedPassengerCapacity ? ` (up to ${v.verifiedPassengerCapacity} passengers)` : ''}</option>)}
+                </select>
+                {f.vehicle && f.vehicle !== currentSlug && <div style={{ fontSize: '0.78rem', color: '#FBBF24', marginTop: 4 }}>The chauffeur is told, any published supplier offer is withdrawn, and the quotation price is not changed. Issue a revised quotation if the price changes.</div>}</div>
+              <div><label htmlFor="je-pax" style={label}>Passengers</label><input id="je-pax" type="number" min={1} max={seats || 60} style={input} value={f.pax} onChange={(e) => setF({ ...f, pax: e.target.value })} />{seats ? <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: 4 }}>This vehicle seats up to {seats}.</div> : null}</div>
               <div><label htmlFor="je-child" style={label}>Child seats</label><select id="je-child" style={input} value={f.childSeats} onChange={(e) => setF({ ...f, childSeats: e.target.value })}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></div>
               {isAirportService(job.serviceType) && <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#E5E7EB', fontSize: '0.9rem' }}><input type="checkbox" checked={f.parking} onChange={(e) => setF({ ...f, parking: e.target.checked })} /> Airport parking requested</label>}
               <div><label htmlFor="je-notes" style={label}>Notes</label><input id="je-notes" style={input} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>

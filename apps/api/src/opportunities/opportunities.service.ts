@@ -297,7 +297,11 @@ export class OpportunitiesService {
   private async bestGroupForJob(job: any): Promise<GroupRow | null> {
     const groups = await this.db.query(`SELECT * FROM dispatch_groups WHERE is_active = TRUE`);
     const vehicle = { category: job.vehicle_category, make: job.vehicle_name, model: job.vehicle_name };
-    const fitting = groups.rows.filter((g: GroupRow) => this.fits(g, vehicle) && (g.vehicle_category || g.vehicle_make || g.vehicle_model));
+    let fitting = groups.rows.filter((g: GroupRow) => this.fits(g, vehicle) && (g.vehicle_category || g.vehicle_make || g.vehicle_model));
+    // Groups are made per vehicle model (Mercedes-Benz E-Class, S-Class...). A group for a whole type (Executive saloon, MPV)
+    // is only a fallback when no model group fits this vehicle.
+    const byModel = fitting.filter((g: GroupRow) => g.vehicle_model);
+    if (byModel.length) fitting = byModel;
     fitting.sort((a: GroupRow, b: GroupRow) => this.criteriaCount(b) - this.criteriaCount(a) || String(a.name).localeCompare(String(b.name)));
     return fitting[0] || null;
   }
@@ -429,6 +433,70 @@ export class OpportunitiesService {
 
     await this.notifyVisibleRecipients(opp.id);
     return { ...opp, recipients: recipients.length, preferred_recipients: recipients.filter((r) => r.preferred).length, opens_to_everyone_at: openAt.toISOString() };
+  }
+
+  /**
+   * The vehicle on a job changed. If the job is posted to a group, move the posting to the group that fits the new vehicle:
+   * suppliers outside the new group lose it (their responses are withdrawn), suppliers in it are offered it now.
+   * Price, mode, deadline and how it is awarded stay as they were. With no fitting group, or nobody eligible in it,
+   * the posting is withdrawn so nobody works from the old vehicle.
+   */
+  async moveToVehicleGroup(jobId: string, actorId: string | null) {
+    const live = (await this.db.query(`SELECT * FROM opportunities WHERE job_id = $1 AND status IN ('draft','open') ORDER BY created_at DESC LIMIT 1`, [jobId])).rows[0];
+    if (!live) return { moved: false as const };
+    const job = (await this.db.query(
+      `SELECT j.*, v.category AS vehicle_category, v.display_name AS vehicle_name FROM booking_jobs j LEFT JOIN vehicles v ON v.id = j.vehicle_id WHERE j.id = $1`, [jobId]
+    )).rows[0];
+    const group = await this.bestGroupForJob(job);
+
+    const recipients: Array<{ providerId: string; preferred: boolean }> = [];
+    if (group) {
+      const members = await this.db.query(`SELECT provider_id, is_preferred FROM dispatch_group_members WHERE group_id = $1 AND status = 'approved'`, [group.id]);
+      for (const m of members.rows) {
+        const e = await this.providerEligibility(this.db, m.provider_id, group);
+        if (e.eligible) recipients.push({ providerId: m.provider_id, preferred: m.is_preferred });
+      }
+    }
+    if (!group || recipients.length === 0) {
+      await this.withdraw(live.id, actorId || '', group
+        ? `The vehicle changed and no eligible supplier is in "${group.name}". Publish it again when there is one.`
+        : 'The vehicle changed and no dispatch group fits the new vehicle. Publish it again once one does.');
+      return { moved: false as const, withdrawn: true as const, group: group?.name || null };
+    }
+
+    const keep = recipients.map((r) => r.providerId);
+    const client = await this.db.getClient();
+    let added = 0, removed = 0;
+    try {
+      await client.query('BEGIN');
+      const summary = { ...(live.public_summary || {}), vehicle: { category: job.vehicle_category || null, name: job.vehicle_name || null, group: group.name } };
+      await client.query(`UPDATE opportunities SET group_id = $2, public_summary = $3, updated_at = NOW() WHERE id = $1`, [live.id, group.id, JSON.stringify(summary)]);
+      // Suppliers outside the new group no longer see it and their responses end.
+      await client.query(
+        `UPDATE supplier_quotations SET status = 'withdrawn', updated_at = NOW()
+         WHERE opportunity_id = $1 AND status IN ('submitted','revised') AND provider_id <> ALL($2::uuid[])`, [live.id, keep]
+      );
+      removed = (await client.query(`DELETE FROM opportunity_recipients WHERE opportunity_id = $1 AND provider_id <> ALL($2::uuid[])`, [live.id, keep])).rowCount || 0;
+      for (const r of recipients) {
+        const ins = await client.query(
+          `INSERT INTO opportunity_recipients (opportunity_id, provider_id, source, visible_from) VALUES ($1,$2,$3,NOW()) ON CONFLICT (opportunity_id, provider_id) DO NOTHING RETURNING id`,
+          [live.id, r.providerId, r.preferred ? 'preferred' : 'group']
+        );
+        added += ins.rows.length;
+      }
+      await client.query(
+        `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations','opportunity',$2,'opportunity.moved_group',$3)`,
+        [actorId, live.id, JSON.stringify({ jobId, fromGroupId: live.group_id, toGroup: group.name, added, removed })]
+      );
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    await this.notifyVisibleRecipients(live.id);
+    return { moved: true as const, group: group.name, added, removed };
   }
 
   /** Sends a notification to every recipient whose window has opened and who has not been told yet. */

@@ -81,6 +81,14 @@ export class AuthController {
     return this.authService.verifyEmail(dto.token);
   }
 
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: HOUR } })
+  @HttpCode(200)
+  @Post(['auth/email/resend-link', 'api/v1/auth/email/resend-link'])
+  async resendConfirmationLink(@Body() dto: EmailRequestDto) {
+    return this.authService.resendConfirmationLink(dto.email);
+  }
+
   @Post(['auth/email/resend', 'api/v1/auth/email/resend'])
   @Throttle({ default: { limit: 3, ttl: HOUR } })
   @UseGuards(JwtAuthGuard)

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { listComprehensiveBookings } from '@/lib/api';
 import { Notice, Panel, Pill, fmtDate, input, poundsFromPence, td, th } from '@/components/EventUi';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const STATUSES = [
   { value: '', label: 'All statuses' }, { value: 'requested', label: 'Requested' }, { value: 'quoted', label: 'Quotation issued' },
@@ -17,13 +18,15 @@ export default function AdminEventBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const loadedOnce = useRef(false);
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!loadedOnce.current) setLoading(true);
     try { setRows(await listComprehensiveBookings({ status, search: search.trim() })); setError(''); }
     catch (e: any) { setError(e.message || 'Could not load event bookings.'); }
-    finally { setLoading(false); }
+    finally { setLoading(false); loadedOnce.current = true; }
   }, [status, search]);
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  const tick = useLiveTick();
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load, tick]);
 
   const needsAction = rows.filter((r) => r.latestRevisionStatus !== 'issued' && r.latestRevisionStatus !== 'accepted' && r.status !== 'cancelled').length;
   const variations = rows.reduce((a, r) => a + (r.pendingVariations || 0), 0);

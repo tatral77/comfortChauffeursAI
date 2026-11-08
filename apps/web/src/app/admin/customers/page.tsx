@@ -7,6 +7,7 @@ import { decideAccountClosure, listAccountClosures } from '@/lib/account';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const th: React.CSSProperties = { padding: '12px 16px', color: 'var(--color-gold)' };
 
@@ -29,7 +30,8 @@ export default function AdminCustomersPage() {
     }
     listAccountClosures('pending').then((r: any) => setClosures(r)).catch(() => setClosures([]));
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const tick = useLiveTick();
+  useEffect(() => { load(); }, [load, tick]);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();

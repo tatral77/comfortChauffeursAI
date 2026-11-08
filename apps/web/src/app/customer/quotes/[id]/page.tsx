@@ -9,6 +9,7 @@ import { QuoteVersionDto } from '@comfort-chauffeurs/contracts';
 import { useDialogs } from '@/components/DialogProvider';
 import { QuoteDocument } from '@/components/QuoteDocument';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerQuotePage() {
   const dlg = useDialogs();
@@ -34,11 +35,12 @@ export default function CustomerQuotePage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     if (id) {
       loadQuote();
     }
-  }, [id]);
+  }, [id, tick]);
 
   const handleAccept = async () => {
     if (!(await dlg.confirm({ title: 'Accept this quotation', message: 'Do you accept this quote and its payment terms? Your reservation is confirmed once you do.', confirmLabel: 'Accept quotation' }))) {

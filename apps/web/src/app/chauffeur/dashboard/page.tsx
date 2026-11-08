@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getChauffeurJobs, getChauffeurAvailability } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ChauffeurDashboardPage() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -11,6 +12,7 @@ export default function ChauffeurDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function loadData() {
       try {
@@ -27,7 +29,7 @@ export default function ChauffeurDashboardPage() {
       }
     }
     loadData();
-  }, []);
+  }, [tick]);
 
   if (loading) {
     return <LoadingState message="Loading your assigned duties..." />;

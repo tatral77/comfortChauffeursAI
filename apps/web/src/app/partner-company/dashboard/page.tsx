@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getMyOffers, getExternalJobs, getCompanyChauffeurs, getCompanyVehicles } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanyDashboard() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -12,6 +13,7 @@ export default function PartnerCompanyDashboard() {
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function load() {
       try {
@@ -30,7 +32,7 @@ export default function PartnerCompanyDashboard() {
       }
     }
     load();
-  }, []);
+  }, [tick]);
 
   if (loading) {
     return <LoadingState message="Loading company fleet workspace..." />;

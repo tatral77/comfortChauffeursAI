@@ -41,7 +41,7 @@ const nextConfig = {
   },
   // Uploaded vehicle photos are stored privately by the API and served to the public through this path.
   async rewrites() {
-    const api = (process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+    const api = (process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000').replace(/\/$/, '');
     return [
       { source: '/vehicle-media/:id', destination: `${api}/api/v1/vehicles/media/:id` },
       { source: '/team-media/:id', destination: `${api}/api/v1/team/:id/photo` }

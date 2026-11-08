@@ -5,6 +5,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { colors, typography } from '../../src/theme/tokens';
 import { useChatUnread } from '../../src/chat/ChatContext';
 import { chatTabOptions } from '../../src/chat/chatTab';
+import { hiddenTab } from '../../src/navigation/hiddenTab';
 
 export default function ChauffeurTabsLayout() {
   const { isAuthenticated, availableWorkspaces, isLoading } = useAuth();
@@ -58,7 +59,7 @@ export default function ChauffeurTabsLayout() {
         }}
       />
       <Tabs.Screen name="chats" options={chatTabOptions(chatUnread)} />
-      <Tabs.Screen name="inbox" options={{ href: null }} />
+      <Tabs.Screen name="inbox" options={hiddenTab} />
       <Tabs.Screen
         name="account"
         options={{
@@ -71,42 +72,42 @@ export default function ChauffeurTabsLayout() {
       <Tabs.Screen
         name="job/[id]"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'Job Details'
         }}
       />
       <Tabs.Screen
         name="reviews"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'My ratings'
         }}
       />
       <Tabs.Screen
         name="vehicle-check"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'Pre-Service Vehicle Check'
         }}
       />
       <Tabs.Screen
         name="defects"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'Report Vehicle Defect'
         }}
       />
       <Tabs.Screen
         name="expenses"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'Expense Logging'
         }}
       />
       <Tabs.Screen
         name="availability"
         options={{
-          href: null,
+          ...hiddenTab,
           title: 'Availability & Leave'
         }}
       />

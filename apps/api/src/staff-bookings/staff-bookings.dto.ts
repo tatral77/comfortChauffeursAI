@@ -17,6 +17,7 @@ export class EditJobDto {
   @IsOptional() @IsInt() @Min(0) @Max(60) cabin_bags?: number;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @IsOptional() @IsInt() @Min(0) @Max(2) child_seats?: number;
+  @IsOptional() @IsString() @MaxLength(100) vehicle_slug?: string;
   @IsOptional() @IsBoolean() airport_parking?: boolean;
 }
 

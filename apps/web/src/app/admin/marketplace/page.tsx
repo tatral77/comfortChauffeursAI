@@ -16,6 +16,7 @@ import {
 } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '18px' };
 const input: React.CSSProperties = { padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px' };
@@ -39,7 +40,8 @@ export default function MarketplacePage() {
   const loadOpps = useCallback(async () => {
     try { setOpps(await listOpportunities(status || undefined)); } catch (e) { err(e); }
   }, [status]);
-  useEffect(() => { loadOpps(); }, [loadOpps]);
+  const tick = useLiveTick();
+  useEffect(() => { loadOpps(); }, [loadOpps, tick]);
 
   const [cmp, setCmp] = useState<any | null>(null);
   async function show(id: string) {

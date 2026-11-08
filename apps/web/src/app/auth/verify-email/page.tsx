@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, MailWarning } from 'lucide-react';
 import { AuthCard } from '@/components/AuthCard';
-import { verifyEmail } from '@/lib/authRecovery';
+import { confirmEmailAndSignIn } from '@/lib/auth';
+import { portalFor } from '@/lib/portals';
 
 function Verify() {
   const token = useSearchParams()?.get('token') || '';
@@ -16,8 +17,12 @@ function Verify() {
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true; // a link works once; do not use it twice in development double-mounts
-    verifyEmail(token)
-      .then(() => setState('ok'))
+    confirmEmailAndSignIn(token)
+      .then((r) => {
+        // A booking's new account: the portal is now on and the customer is signed in, so go straight to it.
+        if (r.activated && r.user) { window.location.assign(portalFor(r.user.roles).href); return; }
+        setState('ok');
+      })
       .catch((e) => {
         setMessage(e.message);
         setState('failed');

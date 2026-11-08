@@ -71,7 +71,10 @@ export class EmailOutboxService implements OnModuleInit {
         auth: {
           user: process.env.SMTP_USER,
           pass: process.env.SMTP_PASSWORD
-        }
+        },
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 30000
       });
       this.logger.log(`Configured production SMTP transport (${host}:${port}, secure=${secure})`);
     } else {
@@ -247,8 +250,8 @@ export class EmailOutboxService implements OnModuleInit {
   private async recordFailure(item: any, err: any) {
     const nextAttempts = item.attempts + 1;
     const isExhausted = nextAttempts >= item.max_attempts;
-    // Exponential backoff: 10s, 30s, 90s, 270s...
-    const backoffSeconds = Math.pow(3, nextAttempts) * 10;
+    // Exponential backoff: 30s, 90s, 270s... capped at 30 minutes, so a mail-server outage of hours is waited out.
+    const backoffSeconds = Math.min(Math.pow(3, nextAttempts) * 10, 30 * 60);
     const nextAttemptAt = new Date(Date.now() + backoffSeconds * 1000);
     const newStatus = isExhausted ? 'exhausted' : 'failed';
 

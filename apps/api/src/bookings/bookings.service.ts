@@ -8,6 +8,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
+import { AuthService } from '../auth/auth.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
 
@@ -18,7 +19,8 @@ export class BookingsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly vehiclesService: VehiclesService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly auth: AuthService
   ) {}
 
   private generateReference(): string {
@@ -105,6 +107,21 @@ export class BookingsService {
 
     const reference = this.generateReference();
     const submittedAt = new Date().toISOString();
+
+    // A guest who chose a password gets a portal account. It cannot be used to sign in until they confirm their email.
+    let accountPending = false;
+    if (!customerUserId && dto.password) {
+      if (dto.confirmPassword !== undefined && dto.confirmPassword !== dto.password) {
+        throw new BadRequestException('The two passwords do not match.');
+      }
+      const made = await this.auth.createPendingCustomer({ email: dto.bookerEmail, fullName: dto.bookerName, phone: dto.bookerPhone, password: dto.password, bookingReference: reference });
+      if (made.created) {
+        customerUserId = made.userId;
+        accountPending = true;
+      }
+    }
+    // Passwords never go into emails, logs or stored payloads.
+    const { password: _pw, confirmPassword: _cpw, ...safeDto } = dto as any;
 
     // Check if a registered user exists with bookerEmail to ensure proper attribution
     if (!customerUserId && dto.bookerEmail) {
@@ -239,7 +256,7 @@ export class BookingsService {
         subject: `New Booking Request: ${reference} (${vehicle.displayName})`,
         rawContent: `Booking Request for ${vehicle.displayName}\nService: ${dto.serviceType}\nPickup: ${dto.pickupAddress} at ${dto.pickupDateTime}\nDropoff: ${dto.dropoffAddress} at ${dto.requestedDropoffDateTime}\nPassengers: ${dto.passengers}, Luggage: ${dto.largeSuitcases} large, ${dto.cabinBags} cabin\nBooker: ${dto.bookerName} (${dto.bookerEmail}, ${dto.bookerPhone})\nNotes: ${dto.journeyNotes || 'None'}`,
         fullData: {
-          ...dto,
+          ...safeDto,
           vehicleDisplayName: vehicle.displayName,
           reference,
           reviewFlags
@@ -283,7 +300,7 @@ export class BookingsService {
           subject: `Booking Request Received: ${reference} - Comfort Chauffeurs`,
           rawContent: `Dear ${dto.bookerName},\n\nThank you for choosing Comfort Chauffeurs. We have received your booking request (${reference}) for a ${vehicle.displayName}.\n\nJourney Details:\n• Reference: ${reference}\n• Vehicle: ${vehicle.displayName}\n• Service: ${dto.serviceType}\n• Pickup: ${dto.pickupAddress} (${dto.pickupDateTime})\n• Drop-off: ${dto.dropoffAddress} (${dto.requestedDropoffDateTime})\n• Passengers: ${dto.passengers}\n• Luggage: ${dto.largeSuitcases} large suitcases, ${dto.cabinBags} cabin bags\n\nOur operations team is reviewing your schedule and will confirm chauffeur assignment shortly.\n\nWarm regards,\nComfort Chauffeurs Concierge\ninfo@comfortchauffeur.com`,
           fullData: {
-            ...dto,
+            ...safeDto,
             vehicleDisplayName: vehicle.displayName,
             reference
           },
@@ -333,9 +350,11 @@ export class BookingsService {
     return {
       reference,
       status: 'requested',
-      message:
-        'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
-      submittedAt
+      message: accountPending
+        ? 'Your request has been received and is subject to availability and confirmation by Comfort Chauffeurs. We have emailed you a link: confirm your email address to open your customer portal.'
+        : 'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
+      submittedAt,
+      accountPending
     };
   }
 

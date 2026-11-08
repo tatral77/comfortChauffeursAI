@@ -34,7 +34,7 @@ export default function AdminNewBookingPage() {
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
-    staffCall('GET', 'vehicles').then((v) => { const list = Array.isArray(v) ? v : v?.vehicles || []; setVehicles(list); if (list[0]) set('vehicle', list[0].slug); }).catch(() => setVehicles([]));
+    staffCall('GET', 'api/v1/vehicles').then((v) => { const list = Array.isArray(v) ? v : v?.vehicles || []; setVehicles(list); if (list[0]) set('vehicle', list[0].slug); }).catch(() => setVehicles([]));
   }, []);
 
   const isHourly = f.service === 'hourly-hire';

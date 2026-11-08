@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { getComprehensiveBooking, issueItineraryQuote, decideComprehensiveVariation, submitPartialCancellation } from '@/lib/api';
 import { Field, Notice, Panel, Pill, Stat, fmtDate, fmtWhen, input, poundsFromPence, td, th } from '@/components/EventUi';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 interface Line { key: string; jobId?: string; description: string; quantity: number; price: string }
 
@@ -68,7 +69,8 @@ export default function AdminEventBookingPage() {
       setLoading(false);
     }
   }, [id, buildLines]);
-  useEffect(() => { if (id) load(); }, [id, load]);
+  const tick = useLiveTick();
+  useEffect(() => { if (id) load(); }, [id, load, tick]);
 
   const totals = useMemo(() => {
     const net = lines.reduce((a, l) => a + toPence(l.price) * (Number(l.quantity) || 0), 0);

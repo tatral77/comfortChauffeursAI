@@ -160,11 +160,10 @@ export default function CustomerTripsScreen() {
                 style={styles.card}
                 activeOpacity={0.8}
                 onPress={() =>
-                  router.push(
-                    (b.bookingType === 'comprehensive'
-                      ? `/(customer)/event/${b.publicReference}`
-                      : `/(customer)/trip/${b.publicReference}`) as any
-                  )
+                  router.navigate({
+                    pathname: b.bookingType === 'comprehensive' ? '/(customer)/event/[reference]' : '/(customer)/trip/[reference]',
+                    params: { reference: b.publicReference }
+                  } as any)
                 }
               >
                 {/* Header row: Reference & Status */}

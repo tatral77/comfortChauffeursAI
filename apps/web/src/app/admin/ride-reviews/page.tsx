@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { listRideReviews, getRideReviewHistory, moderateRideReview } from '@/lib/reviewsApi';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -19,7 +20,8 @@ export default function RideReviewsPage() {
   const load = useCallback(async () => {
     try { setData(await listRideReviews(filters)); } catch (e: any) { setMsg(e.message); }
   }, [filters]);
-  useEffect(() => { load(); }, [load]);
+  const tick = useLiveTick();
+  useEffect(() => { load(); }, [load, tick]);
 
   async function act(id: string, action: 'hide' | 'restore' | 'dismiss') {
     const reason = await dlg.prompt({ title: `${action.charAt(0).toUpperCase()}${action.slice(1)} this review`, message: 'The reason is kept in the moderation history. You cannot change the customer\'s words or stars.', inputLabel: 'Reason', required: true, confirmLabel: action.charAt(0).toUpperCase() + action.slice(1), danger: action === 'hide' });

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "npm ci && npm run build --workspace=packages/contracts && npm run build --workspace=apps/web"
+  },
+  "deploy": {
+    "startCommand": "npm run start --workspace=apps/web -- -p ${PORT:-3000} -H 0.0.0.0",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

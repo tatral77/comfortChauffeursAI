@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   getFinancialReportsSummary,
@@ -8,6 +8,7 @@ import {
   executePayoutBatch,
   getCustomerInvoices
 } from '@/lib/api';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 // The web app has no utility-CSS framework; admin pages style with inline objects.
 const GOLD = '#D7B65D';
@@ -23,8 +24,8 @@ const td: React.CSSProperties = { padding: '12px 14px', borderTop: '1px solid #2
 const gbp = (pence: number) => '£' + ((pence || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const STATUS_COLOURS: Record<string, { bg: string; fg: string }> = {
-  paid: { bg: '#052e1b', fg: '#34d399' },
-  partially_paid: { bg: '#3a2a07', fg: '#fbbf24' },
+  paid: { bg: '#052e1b', fg: '#166534' },
+  partially_paid: { bg: '#3a2a07', fg: '#92400E' },
 };
 
 export default function AdminFinancePage() {
@@ -43,10 +44,13 @@ export default function AdminFinancePage() {
   const [execBatchId, setExecBatchId] = useState('');
   const [executingPayout, setExecutingPayout] = useState(false);
 
-  useEffect(() => { loadData(); }, []);
+  const seen = useRef(false);
+  const tick = useLiveTick();
+  useEffect(() => { loadData(); }, [tick]);
 
   async function loadData() {
-    setLoading(true);
+    if (!seen.current) setLoading(true);
+    seen.current = true;
     setError(null);
     try {
       const [sumData, invData] = await Promise.all([getFinancialReportsSummary(), getCustomerInvoices()]);
@@ -120,10 +124,10 @@ export default function AdminFinancePage() {
   const totals = useMemo(() => shown.reduce((a, i) => ({ gross: a.gross + (i.total_gross_pence || 0), paid: a.paid + (i.paid_amount_pence || 0) }), { gross: 0, paid: 0 }), [shown]);
 
   const kpis = summary ? [
-    { t: 'Total cash received', v: summary.totalReceivedPence, c: '#34d399', d: 'Net collected payments' },
+    { t: 'Total cash received', v: summary.totalReceivedPence, c: '#166534', d: 'Net collected payments' },
     { t: 'Total invoiced', v: summary.totalInvoicedPence, c: GOLD, d: 'Issued customer invoices' },
-    { t: 'Outstanding receivables', v: summary.outstandingReceivablesPence, c: '#fbbf24', d: 'Uncollected customer balances' },
-    { t: 'Supplier liabilities', v: summary.supplierLiabilitiesPence, c: '#c4b5fd', d: 'Approved payables pending settlement' },
+    { t: 'Outstanding receivables', v: summary.outstandingReceivablesPence, c: '#92400E', d: 'Uncollected customer balances' },
+    { t: 'Supplier liabilities', v: summary.supplierLiabilitiesPence, c: '#5B21B6', d: 'Approved payables pending settlement' },
   ] : [];
 
   const links = [
@@ -163,7 +167,7 @@ export default function AdminFinancePage() {
         </div>
       )}
       {successMsg && (
-        <div role="status" style={{ background: '#052e1b', border: '1px solid #065f46', color: '#a7f3d0', borderRadius: 10, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '0.9rem' }}>
+        <div role="status" style={{ background: '#052e1b', border: '1px solid #065f46', color: '#166534', borderRadius: 10, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '0.9rem' }}>
           <span>{successMsg}</span>
           <button onClick={() => setSuccessMsg(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}>✕</button>
         </div>
@@ -203,7 +207,7 @@ export default function AdminFinancePage() {
         <div style={panel}>
           <h2 style={h2}>Settle a batch (payout)</h2>
           <p style={{ fontSize: '0.82rem', color: '#9CA3AF', margin: '6px 0 14px' }}>
-            Moves a batch from <b style={{ color: '#fbbf24' }}>draft</b> to <b style={{ color: '#34d399' }}>settled</b>, creates the payout records and locks its payables. Payouts need validated bank details; this is permanent and audited.
+            Moves a batch from <b style={{ color: '#92400E' }}>draft</b> to <b style={{ color: '#166534' }}>settled</b>, creates the payout records and locks its payables. Payouts need validated bank details; this is permanent and audited.
           </p>
           <form onSubmit={handleExecutePayout} style={{ display: 'grid', gap: 12 }}>
             <div>
@@ -256,8 +260,8 @@ export default function AdminFinancePage() {
                     <td style={{ ...td, fontFamily: 'monospace' }}>{inv.booking_reference || '—'}</td>
                     <td style={td}>{inv.billing_name}</td>
                     <td style={{ ...td, textAlign: 'right' }}>{gbp(inv.total_gross_pence)}</td>
-                    <td style={{ ...td, textAlign: 'right', color: '#34d399' }}>{gbp(inv.paid_amount_pence)}</td>
-                    <td style={{ ...td, textAlign: 'right', color: bal > 0 ? '#fbbf24' : '#6B7280' }}>{gbp(bal)}</td>
+                    <td style={{ ...td, textAlign: 'right', color: '#166534' }}>{gbp(inv.paid_amount_pence)}</td>
+                    <td style={{ ...td, textAlign: 'right', color: bal > 0 ? '#92400E' : '#6B7280' }}>{gbp(bal)}</td>
                     <td style={td}>
                       <span style={{ background: sc.bg, color: sc.fg, borderRadius: 99, padding: '2px 10px', fontSize: '0.72rem', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                         {String(inv.status || '').replace(/_/g, ' ')}
@@ -273,8 +277,8 @@ export default function AdminFinancePage() {
                 <tr style={{ background: '#0E1217', fontWeight: 600 }}>
                   <td style={td} colSpan={3}>Totals for the {shown.length} shown</td>
                   <td style={{ ...td, textAlign: 'right' }}>{gbp(totals.gross)}</td>
-                  <td style={{ ...td, textAlign: 'right', color: '#34d399' }}>{gbp(totals.paid)}</td>
-                  <td style={{ ...td, textAlign: 'right', color: '#fbbf24' }}>{gbp(totals.gross - totals.paid)}</td>
+                  <td style={{ ...td, textAlign: 'right', color: '#166534' }}>{gbp(totals.paid)}</td>
+                  <td style={{ ...td, textAlign: 'right', color: '#92400E' }}>{gbp(totals.gross - totals.paid)}</td>
                   <td style={td} colSpan={2} />
                 </tr>
               </tfoot>

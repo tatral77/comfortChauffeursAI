@@ -8,7 +8,8 @@ import {
   IsOptional,
   IsBoolean,
   IsIn,
-  MaxLength
+  MaxLength,
+  MinLength
 } from 'class-validator';
 import { ServiceType, SERVICE_TYPES } from '@comfort-chauffeurs/contracts';
 
@@ -149,6 +150,18 @@ export class CreateBookingDto {
   @IsOptional()
   @IsBoolean()
   airportParkingRequested?: boolean;
+
+  /** A guest's chosen password: creates their portal account, which stays disabled until the email is confirmed. */
+  @IsOptional()
+  @IsString()
+  @MinLength(10, { message: 'Password must be at least 10 characters' })
+  @MaxLength(128)
+  password?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  confirmPassword?: string;
 
   /** Child seats needed, 0 to 2, on any booking. */
   @IsOptional()

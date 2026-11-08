@@ -7,6 +7,7 @@ import {
 } from '@/lib/ledgerApi';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 const panel: React.CSSProperties = { background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px' };
 const btn: React.CSSProperties = { padding: '4px 10px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' };
@@ -31,7 +32,8 @@ export default function SupplierAccountsPage() {
   const [oForm, setOForm] = useState({ direction: 'supplier_owes', pounds: '', asOf: new Date().toISOString().slice(0, 10), reason: '' });
 
   const loadList = useCallback(async () => { try { setList(await listSupplierAccounts()); } catch (e: any) { setMsg(e.message); } }, []);
-  useEffect(() => { loadList(); }, [loadList]);
+  const tick = useLiveTick();
+  useEffect(() => { loadList(); }, [loadList, tick]);
 
   const open = useCallback(async (id: string) => {
     setSel(id);

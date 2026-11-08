@@ -18,6 +18,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [resent, setResent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,6 +37,8 @@ export default function LoginPage() {
       router.push(portalFor(res.user.roles).href);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
+      setPending(/confirm your email/i.test(err.message || ''));
+      setResent(false);
     } finally {
       setLoading(false);
     }
@@ -96,6 +100,25 @@ export default function LoginPage() {
           >
             <AlertCircle size={18} />
             <span>{error}</span>
+          </div>
+        )}
+        {pending && email && (
+          <div style={{ margin: '-12px 0 24px', fontSize: '0.88rem', color: '#E5E7EB' }}>
+            {resent ? (
+              <span role="status">A new link is on its way to {email}. Check your inbox.</span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={async () => {
+                  await fetch('/api/proxy/auth/email/resend-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() }) }).catch(() => undefined);
+                  setResent(true);
+                }}
+              >
+                Send me a new confirmation link
+              </button>
+            )}
           </div>
         )}
 

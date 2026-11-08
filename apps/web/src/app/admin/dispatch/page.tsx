@@ -18,6 +18,7 @@ import {
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 type GroupKey = 'unassigned' | 'offered_externally' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
 const GROUPS: Array<{ key: GroupKey; label: string }> = [
@@ -114,7 +115,8 @@ export default function AdminDispatchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { load(EMPTY_FILTERS); }, [load]);
+  const tick = useLiveTick();
+  useEffect(() => { load(EMPTY_FILTERS); }, [load, tick]);
 
   const openAlloc = async (job: any, mode: 'assign' | 'reassign') => {
     setAlloc({ job, mode, data: null, history: null });

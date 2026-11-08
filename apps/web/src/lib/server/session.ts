@@ -11,7 +11,7 @@ const REFRESH_MAX_AGE = 30 * 24 * 60 * 60;
 /** Where the Next.js server reaches NestJS (server-side only, never exposed to the browser). */
 export function apiInternalBase(): string {
   return (
-    process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000'
+    process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000'
   ).replace(/\/$/, '');
 }
 

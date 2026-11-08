@@ -5,6 +5,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { colors, typography } from '../../src/theme/tokens';
 import { useChatUnread } from '../../src/chat/ChatContext';
 import { chatTabOptions } from '../../src/chat/chatTab';
+import { hiddenTab } from '../../src/navigation/hiddenTab';
 
 export default function ExternalChauffeurTabsLayout() {
   const { isAuthenticated, availableWorkspaces, isLoading } = useAuth();
@@ -63,11 +64,11 @@ export default function ExternalChauffeurTabsLayout() {
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>£</Text>
         }}
       />
-      <Tabs.Screen name="vehicles" options={{ href: null }} />
-      <Tabs.Screen name="documents" options={{ href: null }} />
-      <Tabs.Screen name="bank" options={{ href: null }} />
-      <Tabs.Screen name="invoices" options={{ href: null }} />
-      <Tabs.Screen name="details" options={{ href: null }} />
+      <Tabs.Screen name="vehicles" options={hiddenTab} />
+      <Tabs.Screen name="documents" options={hiddenTab} />
+      <Tabs.Screen name="bank" options={hiddenTab} />
+      <Tabs.Screen name="invoices" options={hiddenTab} />
+      <Tabs.Screen name="details" options={hiddenTab} />
       <Tabs.Screen
         name="account"
         options={{

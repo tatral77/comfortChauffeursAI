@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import { getMyEarnings } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanySettlements() {
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function load() {
       try {
@@ -21,7 +23,7 @@ export default function PartnerCompanySettlements() {
       }
     }
     load();
-  }, []);
+  }, [tick]);
 
   if (loading) {
     return <LoadingState message="Loading company settlement ledger..." />;
