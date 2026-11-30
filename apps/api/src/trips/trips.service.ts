@@ -6,7 +6,7 @@ import { PaymentLinksService } from '../finance/payment-links.service';
 import { ChargeKind, VehicleRate, postTripCharges, vatOn } from '../places/fare-calculator';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
-const CHARGE_TYPES = ['extra_time', 'extra_miles', 'waiting', 'parking', 'toll', 'other'] as const;
+const CHARGE_TYPES = ['extra_time', 'extra_miles', 'waiting', 'parking', 'toll', 'service', 'other'] as const;
 
 function mileage(v: any, name: string): number {
   const n = Number(v);
@@ -167,7 +167,7 @@ export class TripsService {
     if (!bk) throw new NotFoundException('Booking not found.');
     const vat = await this.pricing.vatConfig();
     const jobs = (await this.db.query(
-      `SELECT bj.id, bj.vehicle_id, bj.service_type, bj.hourly_hours, bj.pickup_at, bj.requested_dropoff_at, bj.quoted_miles, bj.is_cancelled,
+      `SELECT bj.id, bj.vehicle_id, bj.service_type, bj.hourly_hours, bj.pickup_at, bj.requested_dropoff_at, bj.quoted_miles, bj.is_cancelled, bj.services,
               t.start_mileage, t.end_mileage, t.started_at, t.ended_at, t.parking_pence, t.toll_pence
          FROM booking_jobs bj JOIN job_trip_logs t ON t.job_id = bj.id
         WHERE bj.booking_id = $1 AND t.ended_at IS NOT NULL`,
@@ -204,11 +204,21 @@ export class TripsService {
           wanted.push({ type: 'waiting', description: `Waiting time: ${Math.round(w.seconds / 60)} minutes (free time and rate set for the vehicle), ${w.minutes} minutes charged`, quantity: w.minutes, net: w.pence, source: 'system', details: { waitedSeconds: w.seconds, billableMinutes: w.minutes } });
         }
       }
+      // Services the customer asked for that are charged after the journey (Windsor Suite, meet and greet...), at the price kept with the booking.
+      for (const sv of Array.isArray(j.services) ? j.services : []) {
+        if (sv.chargedWhen !== 'after_trip') continue;
+        const qty = Math.max(1, Number(sv.quantity) || 1);
+        wanted.push({
+          type: 'service',
+          description: `${sv.name}${sv.perPassenger ? `: ${qty} passenger${qty === 1 ? '' : 's'} at ${gbp(sv.unitPence)} each` : ''}`,
+          quantity: qty, net: sv.unitPence * qty, source: 'system', details: { code: sv.code, unitPence: sv.unitPence }
+        });
+      }
       if (calc.varianceFlag) await this.db.query(`UPDATE job_trip_logs SET variance_flag = $2 WHERE job_id = $1`, [j.id, calc.varianceFlag]);
       await this.db.query(`DELETE FROM booking_charges WHERE job_id = $1 AND status = 'pending' AND source IN ('system', 'chauffeur')`, [j.id]);
-      const have = new Set((await this.db.query(`SELECT charge_type FROM booking_charges WHERE job_id = $1 AND status IN ('approved', 'paid')`, [j.id])).rows.map((r: any) => r.charge_type));
+      const have = new Set((await this.db.query(`SELECT charge_type, details->>'code' AS code FROM booking_charges WHERE job_id = $1 AND status IN ('approved', 'paid')`, [j.id])).rows.map((r: any) => `${r.charge_type}${r.code ? ':' + r.code : ''}`));
       for (const c of wanted) {
-        if (have.has(c.type) || c.net <= 0) continue;
+        if (have.has(`${c.type}${c.details?.code ? ':' + c.details.code : ''}`) || c.net <= 0) continue;
         const v = vatOn(c.net, c.type as ChargeKind, vat);
         await this.db.query(
           `INSERT INTO booking_charges (booking_id, job_id, charge_type, description, quantity, net_pence, vat_pence, total_pence, status, source, details)

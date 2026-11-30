@@ -9,6 +9,7 @@ export const gbp = (pence: number) => `£${(pence / 100).toLocaleString('en-GB',
 export const WEB_BASE_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://comfortchauffeur.com').replace(/\/+$/, '');
 
 export interface FareLine { label: string; amountPence: number }
+export interface LaterService { code: string; name: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface FareResult {
   available: boolean;
   miles?: number;
@@ -20,6 +21,7 @@ export interface FareResult {
   totalPence?: number;
   vatRatePercent?: number;
   lines?: FareLine[];
+  laterServices?: LaterService[];
   laterCharges?: {
     waitingFreeMinutes: number;
     waitingIncrementMinutes: number;
@@ -31,7 +33,7 @@ export interface FareResult {
 }
 
 /** Plain-English notice about the charges that follow the journey, with the rates. */
-export function LaterChargesNotice({ later, hourly }: { later?: FareResult['laterCharges']; hourly?: boolean }) {
+export function LaterChargesNotice({ later, hourly, services, vatRatePercent }: { later?: FareResult['laterCharges']; hourly?: boolean; services?: LaterService[]; vatRatePercent?: number }) {
   return (
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>CHARGED AFTER YOUR JOURNEY, NOT INCLUDED ABOVE</Text>
@@ -46,6 +48,12 @@ export function LaterChargesNotice({ later, hourly }: { later?: FareResult['late
         </Text>
       ) : null}
       <Text style={styles.noticeLine}>• Parking and any tolls or road charges, at the cost incurred.</Text>
+      {(services || []).map((x) => (
+        <Text key={x.code} style={styles.noticeLine}>
+          • {x.name}{x.perPassenger ? `: ${x.quantity} passenger${x.quantity === 1 ? '' : 's'} at ${gbp(x.unitPence)} each` : ''} = {gbp(x.netPence)} plus VAT {gbp(x.vatPence)}{vatRatePercent ? ` (${vatRatePercent}%)` : ''}, {gbp(x.totalPence)} in all.
+        </Text>
+      ))}
+      {(!services || services.length === 0) && <Text style={styles.noticeLine}>• Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</Text>}
       <Text style={styles.noticeFoot}>
         You can pay the fare now or later. Anything added after the journey is itemised, shown with VAT where it applies, and sent to you to pay in the app or by a payment link.
       </Text>
@@ -149,7 +157,7 @@ export function FareCard({ request, showNotice, hourly, onFare }: {
       )}
       {fare.includedMiles ? <Text style={[styles.key, { marginBottom: 6 }]}>Includes <Text style={styles.strong}>{fare.includedMiles} miles</Text></Text> : null}
       <FareBreakdown fare={{ lines: fare.lines, netPence: fare.netPence || 0, vatPence: fare.vatPence || 0, totalPence: fare.totalPence, vatRatePercent: fare.vatRatePercent || 0 }} />
-      {showNotice && <LaterChargesNotice later={fare.laterCharges} hourly={hourly} />}
+      {showNotice && <LaterChargesNotice later={fare.laterCharges} hourly={hourly} services={fare.laterServices} vatRatePercent={fare.vatRatePercent} />}
     </View>
   );
 }

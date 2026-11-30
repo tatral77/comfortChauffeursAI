@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DatabaseService } from '../database/database.service';
 import {
   ChargeKind, ChargeRule, DEFAULT_VAT, Fare, Selection, VatConfig, VehicleRate,
-  distanceLines, extraLines, hourlyLines, withVat
+  distanceLines, extraLines, hourlyLines, laterServices, vatOn, withVat
 } from './fare-calculator';
 import { PlacesService, Waypoint } from './places.service';
 
@@ -26,12 +26,14 @@ const toRule = (r: any): ChargeRule => ({
   serviceTypes: r.service_types || [],
   mandatory: r.mandatory,
   windowStart: r.window_start ? String(r.window_start).slice(0, 5) : null,
-  windowEnd: r.window_end ? String(r.window_end).slice(0, 5) : null
+  windowEnd: r.window_end ? String(r.window_end).slice(0, 5) : null,
+  chargedWhen: r.charged_when === 'after_trip' ? 'after_trip' : 'booking',
+  airportCodes: r.airport_codes || []
 });
 
 const SERVICE_TYPES = ['point-to-point', 'airport-pickup', 'airport-dropoff', 'hourly-hire'];
 const RATE_FIELDS = ['per_mile_pence', 'hourly_rate_pence', 'waiting_rate_per_hour_pence'] as const;
-const KINDS: ChargeKind[] = ['fare', 'extras', 'extra_time', 'extra_miles', 'waiting', 'parking', 'toll', 'other'];
+const KINDS: ChargeKind[] = ['fare', 'extras', 'service', 'extra_time', 'extra_miles', 'waiting', 'parking', 'toll', 'other'];
 
 function whole(v: any, name: string, max = 10_000_000): number {
   const n = Number(v);
@@ -127,6 +129,20 @@ export class PricingService {
     return r.rows.map(toRule);
   }
 
+  /** The optional services the booking forms offer: active, not automatic, not the ones with their own control. */
+  async offeredServices() {
+    const r = await this.db.query(
+      `SELECT code, name, description, charge_type, amount_pence, service_types, charged_when, airport_codes FROM charge_rules
+        WHERE active AND NOT mandatory AND code NOT IN ('child_seat', 'airport_parking')
+          AND effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date AND (effective_to IS NULL OR effective_to >= (NOW() AT TIME ZONE 'Europe/London')::date)
+        ORDER BY sort_order, name`
+    );
+    return r.rows.map((x: any) => ({
+      code: x.code, name: x.name, description: x.description, perPassenger: x.charge_type === 'per_passenger', amountPence: x.amount_pence,
+      serviceTypes: x.service_types || [], chargedWhen: x.charged_when, airportCodes: x.airport_codes || []
+    }));
+  }
+
   laterCharges(rate: VehicleRate): LaterCharges {
     return {
       waitingFreeMinutes: rate.waitingFreeMinutes,
@@ -175,8 +191,14 @@ export class PricingService {
       lines = distanceLines(rate, legMiles, returnJourney);
     }
     const journeyNet = lines.reduce((s, l) => s + l.amountPence, 0);
-    const extras = extraLines(journeyNet, await this.activeCharges(), serviceType, londonHHMM(b.pickupDateTime), b.extras || {});
+    const rules = await this.activeCharges();
+    const extras = extraLines(journeyNet, rules, serviceType, londonHHMM(b.pickupDateTime), b.extras || {});
     const fare: Fare = withVat([...lines, ...extras], vat);
+    // Services chosen that are charged after the journey: not in the fare now, but shown so nobody is surprised.
+    const later = laterServices(rules, serviceType, b.extras || {}).map((x) => {
+      const vatPence = vatOn(x.netPence, 'service', vat);
+      return { ...x, vatPence, totalPence: x.netPence + vatPence };
+    });
     return {
       available: true,
       type: serviceType === 'hourly-hire' ? 'hourly' : 'transfer',
@@ -186,6 +208,7 @@ export class PricingService {
       includedMiles,
       billableHours,
       ...fare,
+      laterServices: later,
       laterCharges: rate ? this.laterCharges(rate) : null
     };
   }
@@ -259,7 +282,9 @@ export class PricingService {
     const name = String(b?.name || '').trim();
     if (!name || name.length > 120) throw new BadRequestException('Enter a name for the charge.');
     const type = b?.charge_type;
-    if (!['fixed', 'per_unit', 'percent'].includes(type)) throw new BadRequestException('Choose fixed, per unit or percent.');
+    if (!['fixed', 'per_unit', 'percent', 'per_passenger'].includes(type)) throw new BadRequestException('Choose fixed, per unit, per passenger or percent.');
+    const chargedWhen = b?.charged_when === 'after_trip' ? 'after_trip' : 'booking';
+    const airport_codes = (Array.isArray(b?.airport_codes) ? b.airport_codes : []).map((c: any) => String(c).trim().toUpperCase()).filter((c: string) => /^[A-Z]{3,4}$/.test(c));
     const service_types = (Array.isArray(b?.service_types) ? b.service_types : []).filter((s: string) => SERVICE_TYPES.includes(s));
     const time = (t: any) => (typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : null);
     const ws = time(b?.window_start), we = time(b?.window_end);
@@ -271,7 +296,7 @@ export class PricingService {
       code, name, description: b?.description ? String(b.description).slice(0, 500) : null, type,
       amount: type === 'percent' ? 0 : whole(b?.amount_pence, 'Amount'),
       percent: type === 'percent' ? percent : 0,
-      service_types, mandatory: !!b?.mandatory, ws, we, active: b?.active !== false,
+      service_types, charged_when: chargedWhen, airport_codes, mandatory: !!b?.mandatory, ws, we, active: b?.active !== false,
       from: date(b?.effective_from), to: date(b?.effective_to), sort: Number.isInteger(b?.sort_order) ? b.sort_order : 100
     };
   }
@@ -280,9 +305,9 @@ export class PricingService {
     const c = this.chargeValues(b);
     try {
       const r = await this.db.query(
-        `INSERT INTO charge_rules (code, name, description, charge_type, amount_pence, percent, service_types, mandatory, window_start, window_end, active, effective_from, effective_to, sort_order, updated_by_user_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::date, CURRENT_DATE),$13,$14,$15) RETURNING id`,
-        [c.code, c.name, c.description, c.type, c.amount, c.percent, c.service_types, c.mandatory, c.ws, c.we, c.active, c.from, c.to, c.sort, user?.id || null]
+        `INSERT INTO charge_rules (code, name, description, charge_type, amount_pence, percent, service_types, mandatory, window_start, window_end, active, effective_from, effective_to, sort_order, updated_by_user_id, charged_when, airport_codes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::date, CURRENT_DATE),$13,$14,$15,$16,$17) RETURNING id`,
+        [c.code, c.name, c.description, c.type, c.amount, c.percent, c.service_types, c.mandatory, c.ws, c.we, c.active, c.from, c.to, c.sort, user?.id || null, c.charged_when, c.airport_codes]
       );
       await this.audit(user, 'charge_rules', r.rows[0].id, 'create', null, b);
       return { success: true, id: r.rows[0].id };
@@ -300,8 +325,8 @@ export class PricingService {
     await this.db.query(
       `UPDATE charge_rules SET name=$2, description=$3, charge_type=$4, amount_pence=$5, percent=$6, service_types=$7, mandatory=$8,
               window_start=$9, window_end=$10, active=$11, effective_from=COALESCE($12::date, effective_from), effective_to=$13, sort_order=$14,
-              updated_by_user_id=$15, updated_at=NOW() WHERE id=$1`,
-      [id, c.name, c.description, c.type, c.amount, c.percent, c.service_types, c.mandatory, c.ws, c.we, c.active, c.from, c.to, c.sort, user?.id || null]
+              updated_by_user_id=$15, charged_when=$16, airport_codes=$17, updated_at=NOW() WHERE id=$1`,
+      [id, c.name, c.description, c.type, c.amount, c.percent, c.service_types, c.mandatory, c.ws, c.we, c.active, c.from, c.to, c.sort, user?.id || null, c.charged_when, c.airport_codes]
     );
     await this.audit(user, 'charge_rules', id, 'update', before, b);
     return { success: true };

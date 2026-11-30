@@ -216,6 +216,8 @@ export default function TripDetailsScreen() {
       pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
       pickupTime: '10:00',
       hourlyHours: job.hourlyHours || 3,
+      airportPoint: null,
+      services: [],
       returnJourney: false,
       returnAddress: '',
       returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],

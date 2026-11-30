@@ -33,6 +33,10 @@ export interface ChauffeurJob {
     terminal?: string;
     meet_and_greet_sign?: string;
     landing_buffer_minutes?: number;
+    flightNumber?: string;
+    airportName?: string;
+    airportPointName?: string;
+    airportPointInstructions?: string;
   };
   notes?: string;
   vehicle_id?: string;

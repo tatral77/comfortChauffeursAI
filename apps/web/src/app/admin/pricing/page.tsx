@@ -107,14 +107,16 @@ export default function PricingPage() {
     } finally { setBusy(false); }
   };
 
-  const blankCharge = (): Rate => ({ code: '', name: '', description: '', charge_type: 'fixed', amount: '', percent: '', service_types: [], mandatory: false, window_start: '', window_end: '', active: true, effective_from: today(), effective_to: '', sort_order: 100, isNew: true });
-  const editCharge = (c: Rate) => setCharge({ ...c, amount: pounds(c.amount_pence), percent: String(c.percent ?? ''), window_start: (c.window_start || '').slice(0, 5), window_end: (c.window_end || '').slice(0, 5), effective_from: String(c.effective_from).slice(0, 10), effective_to: c.effective_to ? String(c.effective_to).slice(0, 10) : '' });
+  const blankCharge = (): Rate => ({ code: '', name: '', description: '', charge_type: 'fixed', charged_when: 'booking', airports: '', amount: '', percent: '', service_types: [], mandatory: false, window_start: '', window_end: '', active: true, effective_from: today(), effective_to: '', sort_order: 100, isNew: true });
+  const editCharge = (c: Rate) => setCharge({ ...c, charged_when: c.charged_when || 'booking', airports: (c.airport_codes || []).join(', '), amount: pounds(c.amount_pence), percent: String(c.percent ?? ''), window_start: (c.window_start || '').slice(0, 5), window_end: (c.window_end || '').slice(0, 5), effective_from: String(c.effective_from).slice(0, 10), effective_to: c.effective_to ? String(c.effective_to).slice(0, 10) : '' });
 
   const saveCharge = async () => {
     if (!charge) return;
     setBusy(true);
     const body = {
       code: charge.code, name: charge.name, description: charge.description || undefined, charge_type: charge.charge_type,
+      charged_when: charge.charged_when === 'after_trip' ? 'after_trip' : 'booking',
+      airport_codes: String(charge.airports || '').split(/[\s,]+/).filter(Boolean),
       amount_pence: toPence(String(charge.amount || '0')), percent: Number(charge.percent) || 0, service_types: charge.service_types,
       mandatory: !!charge.mandatory, window_start: charge.window_start || undefined, window_end: charge.window_end || undefined,
       active: !!charge.active, effective_from: charge.effective_from || undefined, effective_to: charge.effective_to || undefined, sort_order: Number(charge.sort_order) || 100
@@ -208,7 +210,7 @@ export default function PricingPage() {
         <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: '0 0 14px' }}>VAT is added to the booking fare and to the charges added after the trip, and is shown as its own line. Untick a kind of charge that carries no VAT (for example parking and tolls passed on at cost); ask your accountant if unsure.</p>
         <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ width: 140 }}><label style={lab}>VAT rate %</label><input style={inp} type="number" min="0" max="100" step="0.5" disabled={!isAdmin} value={vat.ratePercent} onChange={(e) => setVat({ ...vat, ratePercent: e.target.value })} /></div>
-          {([['fare', 'Booking fare'], ['extras', 'Optional extras'], ['extra_time', 'Extra time'], ['extra_miles', 'Extra miles'], ['waiting', 'Waiting'], ['parking', 'Parking'], ['toll', 'Tolls'], ['other', 'Other charges']] as [string, string][]).map(([k, l]) => (
+          {([['fare', 'Booking fare'], ['extras', 'Optional extras'], ['service', 'Services (Windsor Suite, meet and greet)'], ['extra_time', 'Extra time'], ['extra_miles', 'Extra miles'], ['waiting', 'Waiting'], ['parking', 'Parking'], ['toll', 'Tolls'], ['other', 'Other charges']] as [string, string][]).map(([k, l]) => (
             <label key={k} style={{ color: '#E5E7EB', display: 'flex', gap: 8, alignItems: 'center', paddingBottom: 8 }}>
               <input type="checkbox" disabled={!isAdmin} checked={vat.taxable[k] !== false} onChange={(e) => setVat({ ...vat, taxable: { ...vat.taxable, [k]: e.target.checked } })} /> {l}
             </label>
@@ -232,7 +234,7 @@ export default function PricingPage() {
               {charges.map((c) => (
                 <tr key={c.id}>
                   <td style={td}><span style={{ color: '#FFF', fontWeight: 600 }}>{c.name}</span><div style={{ color: '#888', fontSize: '0.75rem' }}>{c.code}</div></td>
-                  <td style={td}>{c.charge_type === 'percent' ? `${Number(c.percent)}% of fare` : `£${pounds(c.amount_pence)}${c.charge_type === 'per_unit' ? ' each' : ''}`}</td>
+                  <td style={td}>{c.charge_type === 'percent' ? `${Number(c.percent)}% of fare` : `£${pounds(c.amount_pence)}${c.charge_type === 'per_unit' ? ' each' : c.charge_type === 'per_passenger' ? ' per passenger' : ''}`}<div style={{ color: '#888', fontSize: '0.75rem' }}>{c.charged_when === 'after_trip' ? 'Charged after the journey' : 'Added to the fare'}{(c.airport_codes || []).length ? ` · ${(c.airport_codes || []).join(', ')} only` : ''}</div></td>
                   <td style={td}>{(c.service_types?.length ? c.service_types.map((s: string) => SERVICES.find((x) => x[0] === s)?.[1] || s).join(', ') : 'All bookings')}{c.window_start ? ` · ${String(c.window_start).slice(0, 5)}–${String(c.window_end).slice(0, 5)}` : ''}</td>
                   <td style={td}>{c.mandatory ? 'Required' : 'Optional'}</td>
                   <td style={{ ...td, color: c.active ? '#4ADE80' : '#888' }}>{c.active ? 'On' : 'Off'}</td>
@@ -254,7 +256,7 @@ export default function PricingPage() {
           const sub: React.CSSProperties = { color: 'var(--color-text-muted)', fontSize: '0.82rem', margin: '0 0 12px' };
           const timed = !!(charge.window_start || charge.window_end) || charge.timed;
           const names = SERVICES.filter(([v]) => charge.service_types.includes(v)).map((x) => x[1]);
-          const amountText = charge.charge_type === 'percent' ? `${Number(charge.percent) || 0}% of the fare` : `£${(toPence(String(charge.amount || '0')) / 100).toFixed(2)}${charge.charge_type === 'per_unit' ? ' each' : ''}`;
+          const amountText = charge.charge_type === 'percent' ? `${Number(charge.percent) || 0}% of the fare` : `£${(toPence(String(charge.amount || '0')) / 100).toFixed(2)}${charge.charge_type === 'per_unit' ? ' each' : charge.charge_type === 'per_passenger' ? ' per passenger' : ''}${charge.charged_when === 'after_trip' ? ', charged after the journey' : ''}`;
           const summary = `${charge.name || 'This charge'}: ${amountText}, ${charge.mandatory ? 'added automatically to' : 'offered on'} ${names.length ? names.join(', ').toLowerCase() : 'every booking'}${timed && charge.window_start ? `, for pickups between ${charge.window_start} and ${charge.window_end}` : ''}${charge.active ? '' : ' (currently switched off)'}.`;
           return (
             <div role="dialog" aria-modal="true" aria-label={charge.isNew ? 'New charge' : 'Edit charge'}
@@ -286,7 +288,7 @@ export default function PricingPage() {
                 <div style={section}>
                   <p style={head}>How much is it?</p>
                   <div style={{ ...segWrap, marginBottom: 12 }} role="radiogroup" aria-label="How it is charged">
-                    {[['fixed', 'Fixed amount'], ['per_unit', 'Each (seat, stop…)'], ['percent', '% of the fare']].map(([v, l]) => (
+                    {[['fixed', 'Fixed amount'], ['per_unit', 'Each (seat, stop…)'], ['per_passenger', 'Per passenger'], ['percent', '% of the fare']].map(([v, l]) => (
                       <button key={v} type="button" role="radio" aria-checked={charge.charge_type === v} style={seg(charge.charge_type === v)} onClick={() => set({ charge_type: v })}>{l}</button>
                     ))}
                   </div>
@@ -326,8 +328,17 @@ export default function PricingPage() {
                     <button type="button" role="radio" aria-checked={!!charge.mandatory} style={seg(!!charge.mandatory)} onClick={() => set({ mandatory: true })}>Required: added automatically</button>
                     <button type="button" role="radio" aria-checked={!charge.mandatory} style={seg(!charge.mandatory)} onClick={() => set({ mandatory: false })}>Optional: customer chooses</button>
                   </div>
-                  {!charge.mandatory && !['child_seat', 'airport_parking', 'meet_and_greet'].includes(charge.code) && (
-                    <p style={{ color: '#F59E0B', fontSize: '0.82rem', margin: '6px 0 0' }}>The booking form only offers child seats, airport parking and meet and greet as options. Staff can add other optional charges to a quotation.</p>
+                  {!charge.mandatory && (
+                    <div style={{ marginTop: 14 }}>
+                      <p style={head}>When is it charged?</p>
+                      <div style={{ ...segWrap, marginBottom: 8 }} role="radiogroup" aria-label="When it is charged">
+                        <button type="button" role="radio" aria-checked={charge.charged_when !== 'after_trip'} style={seg(charge.charged_when !== 'after_trip')} onClick={() => set({ charged_when: 'booking' })}>Added to the fare when booking</button>
+                        <button type="button" role="radio" aria-checked={charge.charged_when === 'after_trip'} style={seg(charge.charged_when === 'after_trip')} onClick={() => set({ charged_when: 'after_trip' })}>Charged after the journey</button>
+                      </div>
+                      <p style={{ color: '#7C8798', fontSize: '0.8rem', margin: '0 0 10px' }}>The booking form lists this service for the booking types above. If it is charged after the journey, the customer is told so when booking and the office approves the charge once the trip is done. VAT is shown separately either way.</p>
+                      <label style={lab}>Only at these airports (codes, for example LHR; leave empty for all)</label>
+                      <input style={{ ...inp, maxWidth: 320 }} placeholder="e.g. LHR" value={charge.airports || ''} onChange={(e) => set({ airports: e.target.value.toUpperCase() })} />
+                    </div>
                   )}
                   <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 16 }}>
                     <div><label style={lab}>Starts on</label><input style={inp} type="date" value={charge.effective_from || ''} onChange={(e) => set({ effective_from: e.target.value })} /></div>

@@ -8,7 +8,7 @@ const gbp = (p?: number | null) => `£${((p || 0) / 100).toFixed(2)}`;
 const hm = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '-');
 const toPence = (s: string) => Math.round((parseFloat(s) || 0) * 100);
 
-const TYPE_LABEL: Record<string, string> = { extra_time: 'Extra time', extra_miles: 'Extra miles', waiting: 'Waiting', parking: 'Parking', toll: 'Tolls', other: 'Other' };
+const TYPE_LABEL: Record<string, string> = { extra_time: 'Extra time', extra_miles: 'Extra miles', waiting: 'Waiting', parking: 'Parking', toll: 'Tolls', service: 'Service', other: 'Other' };
 const STATUS_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   pending: { bg: '#FEF3C7', fg: '#92400E', label: 'Needs approval' },
   approved: { bg: '#DBEAFE', fg: '#1E40AF', label: 'To pay' },

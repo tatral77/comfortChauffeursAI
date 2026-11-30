@@ -10,7 +10,8 @@ import {
   Shield,
   FileCode,
   Settings,
-  Users
+  Users,
+  Plane
 } from 'lucide-react';
 import { getStoredUser, clearAuthSession } from '@/lib/auth';
 import { PortalShell } from '@/components/PortalShell';
@@ -65,6 +66,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/bookings', label: 'Bookings', icon: Calendar, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/comprehensive', label: 'Event Bookings', icon: Calendar, roles: ['admin', 'operations', 'customer_support', 'finance'] },
     { href: '/admin/pricing', label: 'Pricing', icon: FileText, roles: ['admin', 'operations', 'finance'] },
+    { href: '/admin/airports', label: 'Airports', icon: Plane, roles: ['admin', 'operations'] },
     { href: '/admin/quotes', label: 'Quotes', icon: FileText, roles: ['admin', 'operations', 'finance'] },
     { href: '/admin/ride-reviews', label: 'Ride Reviews', icon: Shield, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/payments', label: 'Payments & Refunds', icon: FileText, roles: ['admin', 'finance', 'operations'] },

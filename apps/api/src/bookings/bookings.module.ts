@@ -6,9 +6,10 @@ import { VehiclesModule } from '../vehicles/vehicles.module';
 import { IdempotencyModule } from '../common/idempotency/idempotency.module';
 import { PlacesModule } from '../places/places.module';
 import { FinanceModule } from '../finance/finance.module';
+import { AirportsModule } from '../airports/airports.module';
 
 @Module({
-  imports: [VehiclesModule, IdempotencyModule, PlacesModule, FinanceModule],
+  imports: [VehiclesModule, IdempotencyModule, PlacesModule, FinanceModule, AirportsModule],
   controllers: [BookingsController, CustomerBookingsController],
   providers: [BookingsService],
   exports: [BookingsService]

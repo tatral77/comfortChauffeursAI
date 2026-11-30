@@ -22,7 +22,6 @@ import {
   Vehicle,
   ServiceType,
   SERVICE_TYPES,
-  SUPPORTED_AIRPORTS,
   CreateBookingRequestDto,
   BookingResponseDto,
   HOURLY_HIRE_MINIMUM_HOURS
@@ -30,6 +29,7 @@ import {
 import { FormField } from './FormField';
 import AddressInput from './AddressInput';
 import FareEstimate, { LaterChargesNotice, money } from './FareEstimate';
+import AirportSelect, { AirportPick } from './AirportSelect';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
@@ -60,6 +60,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   // The return leg ends at the pickup unless the customer changes it; once they do, it stops following the pickup.
   const [returnPlaceId, setReturnPlaceId] = useState<string | undefined>();
   const [returnTouched, setReturnTouched] = useState(false);
+  // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
+  const [serviceOptions, setServiceOptions] = useState<Array<{ code: string; name: string; description?: string; perPassenger: boolean; amountPence: number; serviceTypes: string[]; chargedWhen: string; airportCodes: string[] }>>([]);
+  useEffect(() => {
+    fetch('/api/proxy/api/v1/places/services').then((r) => (r.ok ? r.json() : [])).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, []);
+  // The airport point chosen for an airport pickup (arrivals) or drop-off (departures). It becomes that end of the journey.
+  const [airportPoint, setAirportPoint] = useState<AirportPick | null>(null);
   const [guestPassword, setGuestPassword] = useState('');
   const [guestPassword2, setGuestPassword2] = useState('');
   useEffect(() => { setSignedIn(!!getStoredUser()); }, []);
@@ -97,6 +104,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     meetAndGreetRequested: false,
     airportParkingRequested: false,
     childSeats: 0,
+    services: [],
     returnJourney: false,
     returnAddress: '',
     returnDateTime: '',
@@ -180,6 +188,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             }
             return next;
           });
+          if (d.airportPoint && typeof d.airportPoint.pointId === 'string') setAirportPoint(d.airportPoint);
           if (Number.isInteger(d.step) && d.step >= 1 && d.step <= 3) setStep(d.step);
         }
       }
@@ -207,16 +216,60 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     if (!draftReady.current) return;
     try {
       if (submissionResult) sessionStorage.removeItem(DRAFT_KEY);
-      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ formData: { ...formData, termsAccepted: false }, step }));
+      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ formData: { ...formData, termsAccepted: false }, step, airportPoint }));
     } catch {
       /* storage unavailable */
     }
-  }, [formData, step, submissionResult]);
+  }, [formData, step, submissionResult, airportPoint]);
 
   // The number of passenger seats is set per vehicle in the fleet admin; a booking cannot exceed it.
   const selectedVehicle = vehicles.find((v) => v.slug === formData.vehicleSlug);
   const selectedVehicleSeats: number | null = selectedVehicle?.verifiedPassengerCapacity || null;
   const seatLimit = selectedVehicleSeats || 16;
+
+  // Services that fit this kind of booking and airport. A choice that no longer fits (the airport changed) is dropped.
+  const availableServices = serviceOptions.filter((o) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(formData.serviceType)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
+  const availableKey = availableServices.map((o) => o.code).join(',');
+  useEffect(() => {
+    setFormData((prev) => {
+      const keep = (prev.services || []).filter((c) => availableKey.split(',').includes(c));
+      return keep.length === (prev.services || []).length ? prev : { ...prev, services: keep };
+    });
+  }, [availableKey]);
+  const toggleService = (code: string, on: boolean) =>
+    setFormData((prev) => ({ ...prev, services: on ? Array.from(new Set([...(prev.services || []), code])) : (prev.services || []).filter((c) => c !== code) }));
+  const fareExtras = { childSeats: formData.childSeats || 0, services: formData.services || [], passengers: Number(formData.passengers) || 1, airportCode: airportPoint?.airportCode };
+  const isAirportPickup = formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP;
+  const isAirportDropoff = formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
+
+  const pickAirport = (pick: AirportPick | null) => {
+    setAirportPoint(pick);
+    if (isAirportPickup) {
+      setFormData((prev) => ({ ...prev, pickupAddress: pick ? pick.address : '', arrivalAirport: pick ? pick.airportCode : prev.arrivalAirport, terminal: pick ? pick.terminalName : '', ...(prev.returnJourney && !returnTouched ? { returnAddress: pick ? pick.address : '' } : {}) }));
+      setPickupPlaceId(pick?.placeId || undefined);
+    } else if (isAirportDropoff) {
+      setFormData((prev) => ({ ...prev, dropoffAddress: pick ? pick.address : '', departureAirport: pick ? pick.airportCode : prev.departureAirport, terminal: pick ? pick.terminalName : '' }));
+      setDropoffPlaceId(pick?.placeId || undefined);
+    }
+  };
+
+  // Changing the kind of journey drops an airport point that no longer fits, and the address it filled in.
+  const lastService = useRef(formData.serviceType);
+  useEffect(() => {
+    if (lastService.current === formData.serviceType) return;
+    lastService.current = formData.serviceType;
+    if (!airportPoint) return;
+    setAirportPoint(null);
+    setFormData((prev) => ({
+      ...prev,
+      pickupAddress: prev.pickupAddress === airportPoint.address ? '' : prev.pickupAddress,
+      dropoffAddress: prev.dropoffAddress === airportPoint.address ? '' : prev.dropoffAddress,
+      terminal: ''
+    }));
+    if (pickupPlaceId === airportPoint.placeId) setPickupPlaceId(undefined);
+    if (dropoffPlaceId === airportPoint.placeId) setDropoffPlaceId(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.serviceType]);
 
   const handleChange = (
     field: keyof CreateBookingRequestDto,
@@ -255,11 +308,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         else if (new Date(formData.returnDateTime) <= pickup) errs.push('The return journey must be after your pickup.');
       }
 
-      if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !formData.arrivalAirport) {
-        errs.push('Arrival airport is required.');
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !airportPoint) {
+        errs.push('Choose the arrival airport and terminal.');
       }
-      if (formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && !formData.departureAirport) {
-        errs.push('Departure airport is required.');
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && !airportPoint) {
+        errs.push('Choose the departure airport and terminal.');
       }
     }
 
@@ -323,6 +376,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         returnJourney: formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? false : !!formData.returnJourney,
         returnAddress: formData.returnJourney ? formData.returnAddress || formData.pickupAddress : undefined,
         returnDateTime: formData.returnJourney ? formData.returnDateTime : undefined,
+        airportPointId: (isAirportPickup || isAirportDropoff) && airportPoint ? airportPoint.pointId : undefined,
+        services: availableServices.length ? (formData.services || []).filter((c) => availableServices.some((o) => o.code === c)) : [],
         pickupPlaceId,
         dropoffPlaceId,
         returnPlaceId: formData.returnJourney ? returnPlaceId : undefined
@@ -604,36 +659,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 }}
               >
                 <h4 style={{ color: 'var(--color-gold)', fontSize: '1.1rem', marginBottom: '16px' }}>
-                  Airport Landing Details
+                  Flight details
                 </h4>
-                <div className="grid-2">
-                  <FormField id="arrivalAirport" label="Arrival Airport" required>
-                    <select
-                      id="arrivalAirport"
-                      className="form-select"
-                      value={formData.arrivalAirport}
-                      onChange={(e) => handleChange('arrivalAirport', e.target.value)}
-                    >
-                      {SUPPORTED_AIRPORTS.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField id="terminal" label="Terminal (if known)">
-                    <input
-                      id="terminal"
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Terminal 5"
-                      value={formData.terminal || ''}
-                      onChange={(e) => handleChange('terminal', e.target.value)}
-                    />
-                  </FormField>
-                </div>
-
                 <div className="grid-2">
                   <FormField id="flightNumber" label="Flight Number">
                     <input
@@ -675,21 +702,6 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   Departure Flight Information
                 </h4>
                 <div className="grid-2">
-                  <FormField id="departureAirport" label="Departure Airport" required>
-                    <select
-                      id="departureAirport"
-                      className="form-select"
-                      value={formData.departureAirport}
-                      onChange={(e) => handleChange('departureAirport', e.target.value)}
-                    >
-                      {SUPPORTED_AIRPORTS.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
                   <FormField id="flightNumber" label="Outbound Flight Number">
                     <input
                       id="flightNumber"
@@ -735,6 +747,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
             {/* Addresses */}
             <div className="grid-2">
+              {isAirportPickup ? (
+                <FormField id="arrivalAirportSelect" label="Arrival airport and terminal" hint="Search by airport name, code (LHR) or terminal. This is where your chauffeur meets you." required>
+                  <AirportSelect id="arrivalAirportSelect" kind="arrival_pickup" className="form-input" value={airportPoint} onChange={pickAirport} />
+                </FormField>
+              ) : (
               <FormField
                 id="pickupAddress"
                 label="Pickup Address / Postcode"
@@ -753,7 +770,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   }}
                 />
               </FormField>
+              )}
 
+              {isAirportDropoff ? (
+                <FormField id="departureAirportSelect" label="Departure airport and terminal" hint="Search by airport name, code (LHR) or terminal. This is where your chauffeur drops you." required>
+                  <AirportSelect id="departureAirportSelect" kind="departure_dropoff" className="form-input" value={airportPoint} onChange={pickAirport} />
+                </FormField>
+              ) : (
               <FormField
                 id="dropoffAddress"
                 label="Drop-off Address / Postcode"
@@ -768,6 +791,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   onChange={(text, placeId) => { handleChange('dropoffAddress', text); setDropoffPlaceId(placeId); }}
                 />
               </FormField>
+              )}
             </div>
 
             {/* Return journey: the passenger travels back too, charged at the full rate both ways */}
@@ -816,18 +840,6 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 )}
               </div>
             )}
-
-            <FareEstimate
-              vehicleSlug={formData.vehicleSlug}
-              serviceType={formData.serviceType}
-              hours={Number(formData.hourlyHours) || undefined}
-              pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
-              dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
-              returnJourney={!!formData.returnJourney}
-              returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
-              pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
-              extras={{ childSeats: formData.childSeats || 0, airportParking: !!formData.airportParkingRequested, meetAndGreet: !!formData.meetAndGreetRequested }}
-            />
 
             {/* Dates */}
             <div className={derivesEnd ? undefined : 'grid-2'}>
@@ -972,7 +984,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '24px' }}>
               <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '0 0 6px' }}>Optional services</h4>
               <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
-                Choose only what you need. Prices for extras are shown in your estimate on the review step.
+                Choose only what you need. Child seats are added to your fare.
               </p>
               <FormField id="childSeats" label="Child seats">
                 <select
@@ -986,38 +998,43 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   <option value={2}>2 child seats</option>
                 </select>
               </FormField>
-              {(formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP || formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF) && (
+              {availableServices.length > 0 && (
                 <div style={{ display: 'grid', gap: '12px', marginTop: '4px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={formData.airportParkingRequested || false}
-                      onChange={(e) => handleChange('airportParkingRequested', e.target.checked)}
-                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
-                    />
-                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>Airport parking</span>
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={formData.meetAndGreetRequested || false}
-                      onChange={(e) => handleChange('meetAndGreetRequested', e.target.checked)}
-                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
-                    />
-                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>Chauffeur inside the terminal (meet &amp; greet)</span>
-                  </label>
-                  {formData.meetAndGreetRequested && (
-                    <FormField id="signboardName" label="Name on the chauffeur's signboard">
-                      <input
-                        id="signboardName"
-                        type="text"
-                        className="form-input"
-                        placeholder="e.g. Mr. Smith / ACME Corp"
-                        value={formData.signboardName || ''}
-                        onChange={(e) => handleChange('signboardName', e.target.value)}
-                      />
-                    </FormField>
-                  )}
+                  <p style={{ color: '#CBD5E1', fontSize: '0.85rem', margin: 0 }}>
+                    <strong style={{ color: '#FFF' }}>Services at the airport.</strong> These are charged <strong>after your journey</strong>, per passenger, with VAT shown separately. They are not in the fare below.
+                  </p>
+                  {availableServices.map((o) => {
+                    const on = (formData.services || []).includes(o.code);
+                    const price = (p: number) => `£${(p / 100).toFixed(2)}`;
+                    return (
+                      <div key={o.code}>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={(e) => toggleService(o.code, e.target.checked)}
+                            style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)', marginTop: 2 }}
+                          />
+                          <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                            {o.name} <span style={{ color: 'var(--color-gold)' }}>{price(o.amountPence)}{o.perPassenger ? ' per passenger' : ''} + VAT</span>
+                            {o.description && <span style={{ display: 'block', color: '#94A3B8', fontSize: '0.8rem' }}>{o.description}</span>}
+                          </span>
+                        </label>
+                        {on && o.code === 'meet_and_greet' && (
+                          <FormField id="signboardName" label="Name on the chauffeur's signboard">
+                            <input
+                              id="signboardName"
+                              type="text"
+                              className="form-input"
+                              placeholder="e.g. Mr. Smith / ACME Corp"
+                              value={formData.signboardName || ''}
+                              onChange={(e) => handleChange('signboardName', e.target.value)}
+                            />
+                          </FormField>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1036,6 +1053,21 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 onChange={(e) => handleChange('specialBaggageNotes', e.target.value)}
               />
             </FormField>
+
+            {/* The fare appears once the vehicle and the services are chosen, and follows them */}
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '8px 0 6px' }}>Your fare</h4>
+            <FareEstimate
+              vehicleSlug={formData.vehicleSlug}
+              serviceType={formData.serviceType}
+              hours={Number(formData.hourlyHours) || undefined}
+              pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+              dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+              returnJourney={!!formData.returnJourney}
+              returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+              pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+              extras={fareExtras}
+              showNotice
+            />
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
               <button type="button" onClick={handleBack} className="btn btn-outline">
@@ -1230,7 +1262,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
                 showNotice
                 pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
-                extras={{ childSeats: formData.childSeats || 0, airportParking: !!formData.airportParkingRequested, meetAndGreet: !!formData.meetAndGreetRequested }}
+                extras={fareExtras}
               />
             </div>
 

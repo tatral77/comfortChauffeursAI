@@ -23,16 +23,20 @@ export interface VehicleRate {
 export interface ChargeRule {
   code: string;
   name: string;
-  chargeType: 'fixed' | 'per_unit' | 'percent';
+  chargeType: 'fixed' | 'per_unit' | 'percent' | 'per_passenger';
   amountPence: number;
   percent: number;
   serviceTypes: string[];
   mandatory: boolean;
   windowStart: string | null; // 'HH:MM'
   windowEnd: string | null;
+  /** 'booking' (default): added to the fare now. 'after_trip': told to the customer now and charged after the journey. */
+  chargedWhen?: 'booking' | 'after_trip';
+  /** Airport codes the charge is limited to, for example ['LHR']. Empty or missing: every airport. */
+  airportCodes?: string[];
 }
 
-export type ChargeKind = 'fare' | 'extras' | 'extra_time' | 'extra_miles' | 'waiting' | 'parking' | 'toll' | 'other';
+export type ChargeKind = 'service' | 'fare' | 'extras' | 'extra_time' | 'extra_miles' | 'waiting' | 'parking' | 'toll' | 'other';
 
 export interface VatConfig {
   ratePercent: number;
@@ -41,14 +45,24 @@ export interface VatConfig {
 
 export const DEFAULT_VAT: VatConfig = {
   ratePercent: 20,
-  taxable: { fare: true, extras: true, extra_time: true, extra_miles: true, waiting: true, parking: false, toll: false, other: true }
+  taxable: { fare: true, extras: true, service: true, extra_time: true, extra_miles: true, waiting: true, parking: false, toll: false, other: true }
 };
 
 export interface FareLine { label: string; amountPence: number; kind: ChargeKind; mandatory?: boolean }
 export interface Fare { netPence: number; vatPence: number; totalPence: number; vatRatePercent: number; lines: FareLine[] }
 
 /** What the customer chose: quantities or switches by charge code. */
-export interface Selection { childSeats?: number; airportParking?: boolean; meetAndGreet?: boolean }
+export interface Selection {
+  childSeats?: number;
+  airportParking?: boolean;
+  meetAndGreet?: boolean;
+  /** Codes of the optional services the customer chose, for example ['windsor_suite']. */
+  services?: string[];
+  /** Passengers on the booking, for services priced per passenger. */
+  passengers?: number;
+  /** The airport of an airport transfer, for services limited to certain airports. */
+  airportCode?: string;
+}
 
 const gbp = (pence: number) => `£${(pence / 100).toFixed(2)}`;
 const round = (n: number) => Math.round(n + 1e-7);
@@ -102,15 +116,44 @@ export function inWindow(hhmm: string, start: string | null, end: string | null)
 const QUANTITY_BY_CODE = (code: string, s: Selection): number => {
   if (code === 'child_seat') return Math.max(0, Math.min(2, Math.trunc(s.childSeats || 0)));
   if (code === 'airport_parking') return s.airportParking ? 1 : 0;
-  if (code === 'meet_and_greet') return s.meetAndGreet ? 1 : 0;
+  if (code === 'meet_and_greet' && s.meetAndGreet) return 1;
+  if (s.services?.includes(code)) return 1;
   return 0; // any other optional charge is added by staff
 };
+
+/** True unless the charge is limited to airports and the booking is for another one. */
+function airportAllowed(r: ChargeRule, s: Selection): boolean {
+  const codes = r.airportCodes || [];
+  return codes.length === 0 || (!!s.airportCode && codes.includes(s.airportCode.toUpperCase()));
+}
+
+export interface LaterService { code: string; name: string; unitPence: number; quantity: number; netPence: number; perPassenger: boolean }
+
+/**
+ * The optional services the customer chose that are charged after the journey (not in the fare now), with what each will cost.
+ * Priced per passenger or as a single amount, before VAT.
+ */
+export function laterServices(rules: ChargeRule[], serviceType: string, selection: Selection = {}): LaterService[] {
+  const out: LaterService[] = [];
+  for (const r of rules) {
+    if (r.chargedWhen !== 'after_trip' || r.mandatory) continue;
+    if (r.serviceTypes.length && !r.serviceTypes.includes(serviceType)) continue;
+    if (!airportAllowed(r, selection)) continue;
+    if (QUANTITY_BY_CODE(r.code, selection) <= 0) continue;
+    const perPassenger = r.chargeType === 'per_passenger';
+    const quantity = perPassenger ? Math.max(1, Math.trunc(selection.passengers || 1)) : 1;
+    out.push({ code: r.code, name: r.name, unitPence: r.amountPence, quantity, netPence: r.amountPence * quantity, perPassenger });
+  }
+  return out;
+}
 
 /** The optional extras the customer chose, and any charge that applies to every booking of this kind (all before VAT). */
 export function extraLines(journeyNetPence: number, rules: ChargeRule[], serviceType: string, pickupLondonHHMM: string | null, selection: Selection = {}): FareLine[] {
   const lines: FareLine[] = [];
   for (const r of rules) {
+    if (r.chargedWhen === 'after_trip') continue; // told to the customer now, charged after the journey (see laterServices)
     if (r.serviceTypes.length && !r.serviceTypes.includes(serviceType)) continue;
+    if (!airportAllowed(r, selection)) continue;
     if (r.windowStart && r.windowEnd) {
       if (!pickupLondonHHMM || !inWindow(pickupLondonHHMM, r.windowStart, r.windowEnd)) continue;
     }
@@ -121,6 +164,10 @@ export function extraLines(journeyNetPence: number, rules: ChargeRule[], service
     if (r.chargeType === 'percent') {
       amount = round((journeyNetPence * r.percent) / 100);
       label = `${r.name} (${r.percent}%)`;
+    } else if (r.chargeType === 'per_passenger') {
+      const n = Math.max(1, Math.trunc(selection.passengers || 1));
+      amount = r.amountPence * n;
+      label = `${r.name} x ${n} passenger${n === 1 ? '' : 's'}`;
     } else if (r.chargeType === 'per_unit') {
       const n = r.mandatory ? Math.max(1, QUANTITY_BY_CODE(r.code, selection)) : qty;
       amount = r.amountPence * n;

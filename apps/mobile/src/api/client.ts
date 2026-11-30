@@ -288,6 +288,16 @@ class ApiClient {
     });
   }
 
+  /** The optional services a booking can add (Windsor Suite, meet and greet, ...), with prices before VAT. */
+  async getServiceOptions(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/places/services');
+  }
+
+  /** Every UK airport with its terminals and arrivals / departures points. */
+  async getAirports(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/airports');
+  }
+
   /** The fare for a journey (by miles, both ways, or by hours), with VAT on its own line. */
   async quoteFare(body: any): Promise<any> {
     return this.request<any>('/api/v1/places/quote', { method: 'POST', body: JSON.stringify(body) });

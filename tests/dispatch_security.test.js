@@ -70,7 +70,7 @@ function walk(dir, out = []) {
     const allowedFiles = ['contact.controller.ts', 'health.controller.ts', 'vehicles.controller.ts'];
     const unexpected = open.filter((o) => !allowedFiles.some((f) => o.startsWith(f)));
     // Public by design: payment hosted pages and webhooks, auth, site content, public documents. Anything else is a finding.
-    const knownPublicFiles = ['places.controller.ts', 'auth.controller.ts', 'payments.controller.ts', 'site-content.controller.ts', 'cms.controller.ts', 'storage.controller.ts', 'bookings.controller.ts', 'quotes.controller.ts', 'requests.controller.ts', 'comprehensive.controller.ts', 'admin.controller.ts', 'finance.controller.ts', 'resources.controller.ts'];
+    const knownPublicFiles = ['places.controller.ts', 'airports.controller.ts', 'auth.controller.ts', 'payments.controller.ts', 'site-content.controller.ts', 'cms.controller.ts', 'storage.controller.ts', 'bookings.controller.ts', 'quotes.controller.ts', 'requests.controller.ts', 'comprehensive.controller.ts', 'admin.controller.ts', 'finance.controller.ts', 'resources.controller.ts'];
     const surprising = unexpected.filter((o) => !knownPublicFiles.some((f) => o.startsWith(f)));
     assert.deepStrictEqual(surprising, [], `routes without sign-in: ${surprising.join(' | ')}`);
   });

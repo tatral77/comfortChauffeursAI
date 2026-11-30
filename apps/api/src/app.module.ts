@@ -8,6 +8,7 @@ import { EmailOutboxModule } from './outbox/email-outbox.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { PlacesModule } from './places/places.module';
 import { TripsModule } from './trips/trips.module';
+import { AirportsModule } from './airports/airports.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { ContactModule } from './contact/contact.module';
 import { HealthController } from './health/health.controller';
@@ -53,6 +54,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     VehiclesModule,
     PlacesModule,
     TripsModule,
+    AirportsModule,
     BookingsModule,
     ContactModule,
     AuthModule,

@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { AuthService } from '../auth/auth.service';
 import { PricingService } from '../places/pricing.service';
+import { AirportsService } from '../airports/airports.service';
 import { PaymentLinksService } from '../finance/payment-links.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
@@ -24,7 +25,8 @@ export class BookingsService {
     private readonly notifications: NotificationsService,
     private readonly auth: AuthService,
     private readonly pricing: PricingService,
-    private readonly paymentLinks: PaymentLinksService
+    private readonly paymentLinks: PaymentLinksService,
+    private readonly airports: AirportsService
   ) {}
 
   private generateReference(): string {
@@ -40,6 +42,28 @@ export class BookingsService {
     // 1. Verify terms acceptance
     if (!dto.termsAccepted) {
       throw new BadRequestException('You must accept the terms and privacy notice to proceed.');
+    }
+
+    // An airport transfer names an airport point: it becomes the pickup (arrivals) or the drop-off (departures), so the distance,
+    // the fare and the chauffeur's directions use the exact place. The customer gives the other end of the journey.
+    let airportPoint: Awaited<ReturnType<AirportsService['point']>> | null = null;
+    if (dto.airportPointId) {
+      if (dto.serviceType !== SERVICE_TYPES.AIRPORT_PICKUP && dto.serviceType !== SERVICE_TYPES.AIRPORT_DROPOFF) {
+        throw new BadRequestException('An airport point can only be used for an airport pickup or drop-off.');
+      }
+      airportPoint = await this.airports.point(dto.airportPointId);
+      if (dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP) {
+        if (airportPoint.kind !== 'arrival_pickup') throw new BadRequestException('Choose an arrivals point for an airport pickup.');
+        dto.pickupAddress = airportPoint.address;
+        dto.pickupPlaceId = airportPoint.placeId || undefined;
+        dto.arrivalAirport = airportPoint.airportCode;
+      } else {
+        if (airportPoint.kind !== 'departure_dropoff') throw new BadRequestException('Choose a departures point for an airport drop-off.');
+        dto.dropoffAddress = airportPoint.address;
+        dto.dropoffPlaceId = airportPoint.placeId || undefined;
+        dto.departureAirport = airportPoint.airportCode;
+      }
+      dto.terminal = airportPoint.terminalName || dto.terminal;
     }
 
     // 2. Validate Vehicle
@@ -109,6 +133,25 @@ export class BookingsService {
     const airportParking = isAirportService && dto.airportParkingRequested === true;
     const childSeats = Math.max(0, Math.min(2, Math.trunc(dto.childSeats || 0)));
 
+    // Optional services (Windsor Suite, meet and greet, ...): each must be on offer for this kind of booking and airport. The price
+    // is kept with the choice, so a later price change does not alter this booking. Services charged after the journey are not in
+    // the fare now; they are drafted for the office to approve once the trip is done.
+    const requestedServices = Array.from(new Set<string>(dto.services || []));
+    if (isAirportService && dto.meetAndGreetRequested === true && !requestedServices.includes('meet_and_greet')) requestedServices.push('meet_and_greet');
+    const airportCode = (airportPoint?.airportCode || dto.arrivalAirport || dto.departureAirport || '').toUpperCase();
+    const chosenServices: Array<{ code: string; name: string; perPassenger: boolean; unitPence: number; quantity: number; chargedWhen: string }> = [];
+    if (requestedServices.length) {
+      const rules = await this.pricing.activeCharges();
+      for (const code of requestedServices) {
+        const r = rules.find((x) => x.code === code && !x.mandatory && code !== 'child_seat' && code !== 'airport_parking');
+        if (!r) throw new BadRequestException(`The service '${code}' is not available.`);
+        if (r.serviceTypes.length && !r.serviceTypes.includes(dto.serviceType)) throw new BadRequestException(`${r.name} is not available for this kind of booking.`);
+        if ((r.airportCodes || []).length && !(r.airportCodes || []).includes(airportCode)) throw new BadRequestException(`${r.name} is only available at ${(r.airportCodes || []).join(', ')}.`);
+        const perPassenger = r.chargeType === 'per_passenger';
+        chosenServices.push({ code: r.code, name: r.name, perPassenger, unitPence: r.amountPence, quantity: perPassenger ? Math.max(1, dto.passengers) : 1, chargedWhen: r.chargedWhen || 'booking' });
+      }
+    }
+
     // A return journey: the passenger travels back too. The return leg ends at the pickup unless the customer chose another place.
     const returnJourney = dto.serviceType !== SERVICE_TYPES.HOURLY_HIRE && dto.returnJourney === true;
     let returnDate: Date | null = null;
@@ -132,7 +175,7 @@ export class BookingsService {
         dropoff: { placeId: dto.dropoffPlaceId, address: dto.dropoffAddress },
         returnJourney,
         returnTo: returnJourney ? { placeId: dto.returnAddress ? dto.returnPlaceId : dto.pickupPlaceId, address: returnAddress || dto.pickupAddress } : undefined,
-        extras: { childSeats, airportParking, meetAndGreet: isAirportService && dto.meetAndGreetRequested === true }
+        extras: { childSeats, airportParking, services: requestedServices, passengers: dto.passengers, airportCode }
       });
       if (q?.available) quote = q;
     } catch (e: any) {
@@ -242,12 +285,15 @@ export class BookingsService {
               arrivalAirport: dto.arrivalAirport,
               departureAirport: dto.departureAirport,
               terminal: dto.terminal,
+              airportName: airportPoint?.airportName,
+              airportPointName: airportPoint?.name,
+              airportPointInstructions: airportPoint?.instructions || undefined,
               flightNumber: dto.flightNumber,
               airline: dto.airline,
               flightDate: dto.flightDate,
               scheduledFlightArrivalDateTime: dto.scheduledFlightArrivalDateTime,
               requestedChauffeurPickupDateTime: dto.requestedChauffeurPickupDateTime,
-              meetAndGreetRequested: dto.meetAndGreetRequested === true,
+              meetAndGreetRequested: requestedServices.includes('meet_and_greet'),
               signboardName: dto.signboardName,
               scheduledFlightDepartureDateTime: dto.scheduledFlightDepartureDateTime,
               desiredAirportArrivalDateTime: dto.desiredAirportArrivalDateTime
@@ -278,8 +324,9 @@ export class BookingsService {
           return_journey,
           return_address,
           return_at,
-          quoted_miles
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+          quoted_miles,
+          services
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
         [
           bookingId,
           vehicle.id,
@@ -302,7 +349,8 @@ export class BookingsService {
           returnJourney,
           returnAddress,
           returnDate ? returnDate.toISOString() : null,
-          quote && quote.type === 'transfer' ? quote.miles : null
+          quote && quote.type === 'transfer' ? quote.miles : null,
+          JSON.stringify(chosenServices)
         ]
       );
 
@@ -450,7 +498,7 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
+              j.airport_details, j.services, j.return_journey, j.return_address, j.return_at, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
               v.public_image_path,
               EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
@@ -535,7 +583,7 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
+              j.airport_details, j.services, j.return_journey, j.return_address, j.return_at, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
               v.public_image_path,
               EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
@@ -610,6 +658,10 @@ export class BookingsService {
         hourlyHours: b.hourly_hours,
         notes: b.job_notes,
         airportDetails: b.airport_details,
+        services: b.services || [],
+        returnJourney: !!b.return_journey,
+        returnAddress: b.return_address || null,
+        returnAt: b.return_at || null,
         childSeats: b.child_seats ?? 0,
         airportParking: !!b.airport_parking,
         vehicleName: b.vehicle_name,

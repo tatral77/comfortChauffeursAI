@@ -12,6 +12,7 @@ export interface LaterCharges {
   perMilePence: number;
   includedMilesPerHour: number;
 }
+export interface LaterService { code: string; name: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface Quote {
   available: boolean;
   type?: 'transfer' | 'hourly';
@@ -24,15 +25,16 @@ export interface Quote {
   totalPence?: number;
   vatRatePercent?: number;
   lines?: QuoteLine[];
+  laterServices?: LaterService[];
   laterCharges?: LaterCharges | null;
 }
 
-export interface Extras { childSeats?: number; airportParking?: boolean; meetAndGreet?: boolean }
+export interface Extras { childSeats?: number; airportParking?: boolean; meetAndGreet?: boolean; services?: string[]; passengers?: number; airportCode?: string }
 
 export const money = (p: number) => `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The plain-English notice about charges that follow the trip, with the rates, so nobody is surprised later. */
-export function LaterChargesNotice({ later, hourly, style }: { later?: LaterCharges | null; hourly?: boolean; style?: React.CSSProperties }) {
+export function LaterChargesNotice({ later, hourly, services, vatRatePercent, style }: { later?: LaterCharges | null; hourly?: boolean; services?: LaterService[]; vatRatePercent?: number; style?: React.CSSProperties }) {
   return (
     <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 10, paddingTop: 10, fontSize: '0.82rem', color: '#CBD5E1', lineHeight: 1.6, ...style }}>
       <strong style={{ color: '#FFF' }}>Charged after your journey, not included above</strong>
@@ -40,6 +42,12 @@ export function LaterChargesNotice({ later, hourly, style }: { later?: LaterChar
         {!hourly && <li>Waiting time{later ? `: the first ${later.waitingFreeMinutes} minutes are free, then ${money(later.waitingPerIncrementPence)} (plus VAT) for every ${later.waitingIncrementMinutes} minutes` : ''}.</li>}
         {hourly && later && <li>Time beyond your booked hours, at {money(later.hourlyRatePence)} an hour (plus VAT), and any miles beyond {later.includedMilesPerHour} per hour at {money(later.perMilePence)} a mile (plus VAT).</li>}
         <li>Parking and any tolls or road charges, at the cost incurred.</li>
+        {(services || []).map((x) => (
+          <li key={x.code}>
+            <strong style={{ color: '#FFF' }}>{x.name}</strong>{x.perPassenger ? `: ${x.quantity} passenger${x.quantity === 1 ? '' : 's'} at ${money(x.unitPence)} each` : ''} = {money(x.netPence)} plus VAT {money(x.vatPence)}{vatRatePercent ? ` (${vatRatePercent}%)` : ''}, {money(x.totalPence)} in all.
+          </li>
+        ))}
+        {(!services || services.length === 0) && <li>Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</li>}
       </ul>
       <p style={{ margin: '6px 0 0', color: '#94A3B8' }}>
         You can pay the fare now or later. Anything added after the journey is itemised, shown with VAT where it applies, and sent to you to pay in your account or by a payment link.
@@ -120,7 +128,7 @@ export default function FareEstimate({ vehicleSlug, serviceType, hours, pickup, 
     }, 600);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vehicleSlug, serviceType, hours, pickup.text, pickup.placeId, dropoff.text, dropoff.placeId, back, returnTo?.text, returnTo?.placeId, extras?.childSeats, extras?.airportParking, extras?.meetAndGreet, pickupDateTime]);
+  }, [vehicleSlug, serviceType, hours, pickup.text, pickup.placeId, dropoff.text, dropoff.placeId, back, returnTo?.text, returnTo?.placeId, extras?.childSeats, extras?.airportParking, extras?.meetAndGreet, (extras?.services || []).join(','), extras?.passengers, extras?.airportCode, pickupDateTime]);
 
   if (busy && !q) return <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', margin: '4px 0 0' }}>Working out distance and fare…</p>;
   if (error) return <p style={{ color: '#F87171', fontSize: '0.88rem', margin: '4px 0 0' }}>{error}</p>;
@@ -167,7 +175,7 @@ export default function FareEstimate({ vehicleSlug, serviceType, hours, pickup, 
               )}
             </ul>
           )}
-          {showNotice && <LaterChargesNotice later={q.laterCharges} hourly={q.type === 'hourly'} />}
+          {showNotice && <LaterChargesNotice later={q.laterCharges} hourly={q.type === 'hourly'} services={q.laterServices} vatRatePercent={q.vatRatePercent} />}
           <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#94A3B8' }}>Distance is the driving route between your addresses. Our team confirms your booking.</p>
         </>
       )}

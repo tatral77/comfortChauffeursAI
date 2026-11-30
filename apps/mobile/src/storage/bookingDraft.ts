@@ -13,6 +13,17 @@ async function isSecureStoreAvailable(): Promise<boolean> {
   }
 }
 
+/** The airport point chosen for an airport pickup (arrivals) or drop-off (departures). */
+export interface DraftAirportPoint {
+  pointId: string;
+  airportCode: string;
+  airportName: string;
+  terminalName: string;
+  pointName: string;
+  address: string;
+  placeId?: string | null;
+}
+
 export interface BookingDraftState {
   serviceType: 'point-to-point' | 'airport-pickup' | 'airport-dropoff' | 'hourly-hire';
   vehicleSlug: string;
@@ -21,6 +32,9 @@ export interface BookingDraftState {
   pickupDate: string; // YYYY-MM-DD
   pickupTime: string; // HH:mm
   hourlyHours: number;
+  airportPoint: DraftAirportPoint | null;
+  /** Codes of the optional services chosen (for example windsor_suite). */
+  services: string[];
   /** The passenger travels back too: full per-mile rate both ways. */
   returnJourney: boolean;
   returnAddress: string;
@@ -65,6 +79,8 @@ export const initialBookingDraft: BookingDraftState = {
   pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
   pickupTime: '10:00',
   hourlyHours: 3,
+  airportPoint: null,
+  services: [],
   returnJourney: false,
   returnAddress: '',
   returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],

@@ -28,8 +28,9 @@ import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
 import { FareCard } from '../../src/components/FareCard';
+import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
 
-const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6';
+const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6'; // older drafts used this as the starting address
 
 const LONDON_AIRPORTS = [
   'Heathrow (LHR)',
@@ -48,6 +49,11 @@ export default function CustomerBookScreen() {
   const initializedRef = useRef(false);
 
   const [step, setStep] = useState<number>(1);
+  // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
+  const [serviceOptions, setServiceOptions] = useState<any[]>([]);
+  useEffect(() => {
+    api.getServiceOptions().then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, []);
   const [draft, setDraft] = useState<BookingDraftState>(initialBookingDraft);
   const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -173,6 +179,14 @@ export default function CustomerBookScreen() {
     }
 
     if (currentStep === 2) {
+      if (draft.serviceType === 'airport-pickup' && !draft.airportPoint) {
+        setErrorMessage('Please choose the arrival airport and terminal.');
+        return false;
+      }
+      if (draft.serviceType === 'airport-dropoff' && !draft.airportPoint) {
+        setErrorMessage('Please choose the departure airport and terminal.');
+        return false;
+      }
       if (!draft.pickupAddress.trim()) {
         setErrorMessage('Pickup address is required.');
         return false;
@@ -279,6 +293,26 @@ export default function CustomerBookScreen() {
     return true;
   };
 
+  // Services that fit this kind of booking and airport.
+  const availableServices = serviceOptions.filter(
+    (o) => (!o.serviceTypes?.length || o.serviceTypes.includes(draft.serviceType)) && (!o.airportCodes?.length || (!!draft.airportPoint && o.airportCodes.includes(draft.airportPoint.airportCode)))
+  );
+  const chosenServices = (draft.services || []).filter((c) => availableServices.some((o) => o.code === c));
+  const toggleService = (code: string, on: boolean) =>
+    updateDraft({ services: on ? Array.from(new Set([...(draft.services || []), code])) : (draft.services || []).filter((c) => c !== code) });
+
+  // An address that only the airport point filled in is dropped when the service changes.
+  const keepAddress = (a: string) => (a === HEATHROW_DEFAULT || a === draft.airportPoint?.address ? '' : a);
+
+  // Choosing the airport point sets that end of the journey (arrivals: the pickup; departures: the drop-off).
+  const pickAirport = (pick: AirportPick) => {
+    if (draft.serviceType === 'airport-pickup') {
+      updateDraft({ airportPoint: pick, pickupAddress: pick.address, arrivalAirport: pick.airportCode, terminal: pick.terminalName });
+    } else {
+      updateDraft({ airportPoint: pick, dropoffAddress: pick.address, departureAirport: pick.airportCode, terminal: pick.terminalName });
+    }
+  };
+
   const handleNext = () => {
     if (validateStep(step)) {
       setStep((prev) => Math.min(prev + 1, 5));
@@ -302,8 +336,9 @@ export default function CustomerBookScreen() {
       pickupDateTime: when && !Number.isNaN(when.getTime()) ? when.toISOString() : undefined,
       extras: {
         childSeats: draft.childSeats || 0,
-        airportParking: !!draft.airportParkingRequested,
-        meetAndGreet: !!draft.meetAndGreetRequested
+        services: chosenServices,
+        passengers: draft.passengers || 1,
+        airportCode: draft.airportPoint?.airportCode
       }
     };
     if (draft.serviceType === 'hourly-hire') return { ...base, hours: draft.hourlyHours || 3 };
@@ -360,6 +395,7 @@ export default function CustomerBookScreen() {
       serviceType: draft.serviceType,
       pickupAddress: draft.pickupAddress.trim(),
       dropoffAddress: draft.dropoffAddress.trim(),
+      airportPointId: (draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff') && draft.airportPoint ? draft.airportPoint.pointId : undefined,
       pickupDateTime: pickupDateTimeISO,
       requestedDropoffDateTime: requestedDropoffDateTimeISO,
       passengers: draft.passengers,
@@ -393,10 +429,7 @@ export default function CustomerBookScreen() {
         draft.serviceType === 'airport-pickup'
           ? draft.requestedChauffeurPickupDateTime || pickupDateTimeISO
           : undefined,
-      meetAndGreetRequested:
-        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.meetAndGreetRequested : undefined,
-      airportParkingRequested:
-        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.airportParkingRequested : undefined,
+      services: chosenServices,
       childSeats: draft.childSeats || 0,
       signboardName:
         draft.serviceType === 'airport-pickup'
@@ -507,8 +540,10 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'point-to-point',
-                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
-                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
                 })
               }
             >
@@ -529,8 +564,10 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-pickup',
-                  pickupAddress: HEATHROW_DEFAULT,
-                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: '',
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
                 })
               }
             >
@@ -551,9 +588,11 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-dropoff',
+                  airportPoint: null,
+                  terminal: '',
                   // Going to the airport: the pickup is wherever you are, so it starts blank.
-                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
-                  dropoffAddress: HEATHROW_DEFAULT
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: ''
                 })
               }
             >
@@ -574,8 +613,10 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'hourly-hire',
-                  pickupAddress: draft.pickupAddress === HEATHROW_DEFAULT ? '' : draft.pickupAddress,
-                  dropoffAddress: draft.dropoffAddress === HEATHROW_DEFAULT ? '' : draft.dropoffAddress
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
                 })
               }
             >
@@ -609,26 +650,38 @@ export default function CustomerBookScreen() {
               Please provide precise UK pickup & destination details.
             </Text>
 
-            <Text style={styles.inputLabel}>PICKUP ADDRESS</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. The Dorchester, 53 Park Lane, London W1K 1QA"
-              placeholderTextColor={colors.textSecondary}
-              value={draft.pickupAddress}
-              onChangeText={(text) => updateDraft({ pickupAddress: text })}
-            />
-            <TouchableOpacity style={styles.locBtn} onPress={useMyLocation} disabled={locating} accessibilityRole="button" accessibilityLabel="Use my current location as the pickup address">
-              {locating ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.locBtnText}>📍 USE MY CURRENT LOCATION</Text>}
-            </TouchableOpacity>
+            {draft.serviceType === 'airport-pickup' ? (
+              <AirportPicker kind="arrival_pickup" label="ARRIVAL AIRPORT AND TERMINAL (WHERE WE MEET YOU)" value={draft.airportPoint} onChange={pickAirport} />
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>PICKUP ADDRESS</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. The Dorchester, 53 Park Lane, London W1K 1QA"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.pickupAddress}
+                  onChangeText={(text) => updateDraft({ pickupAddress: text })}
+                />
+                <TouchableOpacity style={styles.locBtn} onPress={useMyLocation} disabled={locating} accessibilityRole="button" accessibilityLabel="Use my current location as the pickup address">
+                  {locating ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.locBtnText}>📍 USE MY CURRENT LOCATION</Text>}
+                </TouchableOpacity>
+              </>
+            )}
 
-            <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Heathrow Terminal 5 or 100 Pall Mall, SW1Y 5NQ"
-              placeholderTextColor={colors.textSecondary}
-              value={draft.dropoffAddress}
-              onChangeText={(text) => updateDraft({ dropoffAddress: text })}
-            />
+            {draft.serviceType === 'airport-dropoff' ? (
+              <AirportPicker kind="departure_dropoff" label="DEPARTURE AIRPORT AND TERMINAL (WHERE WE DROP YOU)" value={draft.airportPoint} onChange={pickAirport} />
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 100 Pall Mall, SW1Y 5NQ"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.dropoffAddress}
+                  onChangeText={(text) => updateDraft({ dropoffAddress: text })}
+                />
+              </>
+            )}
 
             {draft.serviceType !== 'hourly-hire' && (
               <View style={styles.subCard}>
@@ -717,15 +770,6 @@ export default function CustomerBookScreen() {
                   Our dispatch system monitors live radar to adjust your chauffeur's arrival.
                 </Text>
 
-                <Text style={styles.inputLabel}>AIRPORT</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Heathrow (LHR)"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.arrivalAirport}
-                  onChangeText={(text) => updateDraft({ arrivalAirport: text })}
-                />
-
                 <View style={styles.formRow}>
                   <View style={styles.halfCol}>
                     <Text style={styles.inputLabel}>AIRLINE</Text>
@@ -749,15 +793,6 @@ export default function CustomerBookScreen() {
                   </View>
                 </View>
 
-                <Text style={styles.inputLabel}>TERMINAL</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Terminal 5"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.terminal}
-                  onChangeText={(text) => updateDraft({ terminal: text })}
-                />
-
                 <Text style={styles.inputLabel}>SIGNBOARD NAME (MEET & GREET)</Text>
                 <TextInput
                   style={styles.input}
@@ -776,15 +811,6 @@ export default function CustomerBookScreen() {
                 <Text style={styles.subCardDesc}>
                   We recommend arriving at the airport 2-3 hours prior to long-haul departures.
                 </Text>
-
-                <Text style={styles.inputLabel}>DEPARTURE AIRPORT & TERMINAL</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Heathrow Terminal 5"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.departureAirport}
-                  onChangeText={(text) => updateDraft({ departureAirport: text })}
-                />
 
                 <Text style={styles.inputLabel}>DESIRED AIRPORT ARRIVAL TIME</Text>
                 <PickerField mode="time" value={draft.desiredAirportArrivalDateTime} placeholder="Choose a time" onChange={(v) => updateDraft({ desiredAirportArrivalDateTime: v })} accessibilityLabel="Choose when you want to arrive at the airport" />
@@ -918,7 +944,7 @@ export default function CustomerBookScreen() {
               <View style={styles.loadRow}>
                 <View style={styles.loadLabelGroup}>
                   <Text style={styles.loadLabel}>Child Seats</Text>
-                  <Text style={styles.loadSub}>Up to 2. Priced on your quotation</Text>
+                  <Text style={styles.loadSub}>Up to 2. Added to your fare</Text>
                 </View>
                 <View style={styles.counterRowSmall}>
                   <TouchableOpacity style={styles.counterBtnSmall} onPress={() => updateDraft({ childSeats: Math.max(0, (draft.childSeats || 0) - 1) })}>
@@ -931,22 +957,18 @@ export default function CustomerBookScreen() {
                 </View>
               </View>
 
-              {(draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff') && (
+              {availableServices.length > 0 && (
                 <>
-                  <View style={styles.switchRow}>
-                    <View style={styles.switchTextCol}>
-                      <Text style={styles.switchLabel}>Airport parking</Text>
-                      <Text style={styles.switchSub}>Priced on your quotation</Text>
+                  <Text style={styles.loadSub}>Services at the airport are charged after your journey, per passenger, with VAT shown separately. They are not in the fare below.</Text>
+                  {availableServices.map((o: any) => (
+                    <View key={o.code} style={styles.switchRow}>
+                      <View style={styles.switchTextCol}>
+                        <Text style={styles.switchLabel}>{o.name}</Text>
+                        <Text style={styles.switchSub}>£{(o.amountPence / 100).toFixed(2)}{o.perPassenger ? ' per passenger' : ''} + VAT{o.description ? `. ${o.description}` : ''}</Text>
+                      </View>
+                      <Switch value={chosenServices.includes(o.code)} onValueChange={(val) => toggleService(o.code, val)} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
                     </View>
-                    <Switch value={!!draft.airportParkingRequested} onValueChange={(val) => updateDraft({ airportParkingRequested: val })} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
-                  </View>
-                  <View style={styles.switchRow}>
-                    <View style={styles.switchTextCol}>
-                      <Text style={styles.switchLabel}>Chauffeur inside the terminal (meet &amp; greet)</Text>
-                      <Text style={styles.switchSub}>Priced on your quotation</Text>
-                    </View>
-                    <Switch value={!!draft.meetAndGreetRequested} onValueChange={(val) => updateDraft({ meetAndGreetRequested: val })} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
-                  </View>
+                  ))}
                 </>
               )}
 
@@ -965,6 +987,7 @@ export default function CustomerBookScreen() {
                 <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
               </View>
             )}
+            <FareCard request={fareRequest} showNotice hourly={draft.serviceType === 'hourly-hire'} />
             <PrimaryButton title="CONTINUE TO CONTACT DETAILS" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}

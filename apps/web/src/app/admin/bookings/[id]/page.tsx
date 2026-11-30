@@ -294,8 +294,10 @@ export default function AdminBookingDetailPage() {
                   <div>Child seats: {job?.childSeats ? job.childSeats : 'none'}</div>
                   {isAirportService(job?.serviceType) && (
                     <>
-                      <div>Airport parking: {job?.airportParking ? 'requested' : 'not requested'}</div>
-                      <div>Terminal meet &amp; greet: {job?.airportDetails?.meetAndGreetRequested ? 'requested' : 'not requested'}</div>
+                      {(job?.services || []).length === 0 && <div>Airport services: none requested</div>}
+                      {(job?.services || []).map((sv: any) => (
+                        <div key={sv.code}>{sv.name}: requested{sv.perPassenger ? ` for ${sv.quantity} passenger${sv.quantity === 1 ? '' : 's'} at £${(sv.unitPence / 100).toFixed(2)} each + VAT` : ''}{sv.chargedWhen === 'after_trip' ? ' (charged after the journey)' : ''}</div>
+                      ))}
                     </>
                   )}
                 </div>

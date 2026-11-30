@@ -40,6 +40,10 @@ export interface CreateBookingRequestDto {
   /** Where the return leg ends; defaults to the pickup address. */
   returnAddress?: string;
   returnDateTime?: string;
+  /** Airport pickup: the arrivals point; airport drop-off: the departures point. Replaces the pickup or drop-off address. */
+  airportPointId?: string;
+  /** Optional services chosen, by code (for example windsor_suite, meet_and_greet). */
+  services?: string[];
   pickupPlaceId?: string;
   dropoffPlaceId?: string;
   returnPlaceId?: string;

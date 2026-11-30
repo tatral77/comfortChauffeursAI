@@ -186,7 +186,7 @@ export class AdminService {
     const bRes = await this.db.query(
       `SELECT b.*, j.id as job_id, j.vehicle_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.local_timezone, j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
-              j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes, j.airport_details,
+              j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes, j.airport_details, j.services, j.return_journey, j.return_address, j.return_at,
               j.child_seats, j.airport_parking, j.review_flags, v.verified_passenger_capacity AS vehicle_seats, v.display_name as vehicle_name, v.category as vehicle_category
        FROM bookings b
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
@@ -258,6 +258,10 @@ export class AdminService {
         hourlyHours: b.hourly_hours,
         notes: b.job_notes,
         airportDetails: b.airport_details,
+        services: b.services || [],
+        returnJourney: !!b.return_journey,
+        returnAddress: b.return_address || null,
+        returnAt: b.return_at || null,
         childSeats: b.child_seats ?? 0,
         airportParking: !!b.airport_parking,
         reviewFlags: b.review_flags

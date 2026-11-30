@@ -6,11 +6,15 @@ import {
   Min,
   Max,
   IsOptional,
+  IsArray,
+  ArrayMaxSize,
   IsBoolean,
   IsIn,
+  Matches,
   MaxLength,
   MinLength
 } from 'class-validator';
+import { ID_PATTERN } from '../../vehicles/id.pipe';
 import { ServiceType, SERVICE_TYPES } from '@comfort-chauffeurs/contracts';
 
 export class CreateBookingDto {
@@ -183,6 +187,19 @@ export class CreateBookingDto {
   @IsOptional()
   @IsString()
   returnDateTime?: string;
+
+  /** Optional services chosen (codes from the list the form shows), for example windsor_suite and meet_and_greet. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @Matches(/^[a-z][a-z0-9_]{1,38}$/, { each: true, message: 'Each service must be a service code' })
+  services?: string[];
+
+  /** Airport pickup: the arrivals point where the passenger is met. Airport drop-off: the departures point where they are dropped.
+   *  It replaces the pickup (or drop-off) address, so the fare and the chauffeur's directions use the exact place. */
+  @IsOptional()
+  @Matches(ID_PATTERN, { message: 'airportPointId must be an id' })
+  airportPointId?: string;
 
   /** Google place ids chosen from address suggestions, so the fare is worked out on the exact places. */
   @IsOptional() @IsString() @MaxLength(300) pickupPlaceId?: string;

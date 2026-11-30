@@ -8,6 +8,7 @@ import { londonLocalToIso, staffCall } from '@/lib/staffApi';
 import { BookingPaymentPanel } from '@/components/admin/BookingPaymentPanel';
 import AddressInput from '@/components/AddressInput';
 import FareEstimate from '@/components/FareEstimate';
+import AirportSelect, { AirportPick } from '@/components/AirportSelect';
 
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' };
 const input: React.CSSProperties = { width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#FFF' };
@@ -22,7 +23,6 @@ const SERVICES = [
 const SOURCES = [
   { value: 'phone', label: 'Phone call' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'walk_in', label: 'Walk-in' }, { value: 'other', label: 'Other' }
 ];
-const AIRPORTS = ['London Heathrow (LHR)', 'London Gatwick (LGW)', 'London Stansted (STN)', 'London Luton (LTN)', 'London City Airport (LCY)', 'Other Airport (Specify in details)'];
 
 /** Staff take a booking for a customer who phoned, emailed or walked in. The customer gets the usual acknowledgement. */
 export default function AdminNewBookingPage() {
@@ -33,11 +33,31 @@ export default function AdminNewBookingPage() {
   const [pickupPlace, setPickupPlace] = useState<string | undefined>();
   const [dropPlace, setDropPlace] = useState<string | undefined>();
   const [estimate, setEstimate] = useState<number | null>(null);
+  const [serviceOptions, setServiceOptions] = useState<Array<{ code: string; name: string; description?: string; perPassenger: boolean; amountPence: number; serviceTypes: string[]; airportCodes: string[] }>>([]);
+  useEffect(() => {
+    staffCall('GET', 'api/v1/places/services').then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, []);
+  // The airport point for an airport pickup (arrivals) or drop-off (departures); it becomes that end of the journey.
+  const [airportPoint, setAirportPoint] = useState<AirportPick | null>(null);
   const [f, setF] = useState({
-    source: 'phone', service: 'point-to-point', vehicle: '', pickup: '', dropoff: '', when: '', hours: '6', pax: '1', large: '0', cabin: '0',
-    name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', airport: AIRPORTS[0], terminal: '', flight: '', airline: '', notes: '', childSeats: '0', parking: false, meetGreet: false, signboard: ''
+    source: 'phone', service: 'point-to-point', vehicle: '', pickup: '', dropoff: '', when: '', hours: '3', pax: '1', large: '0', cabin: '0',
+    name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', flight: '', airline: '', notes: '', childSeats: '0', services: [] as string[], signboard: ''
   });
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
+  // Changing the service drops an airport point that no longer fits, and the address it filled in.
+  const changeService = (service: string) => {
+    if (airportPoint) {
+      setF((p) => ({ ...p, service, pickup: p.pickup === airportPoint.address ? '' : p.pickup, dropoff: p.dropoff === airportPoint.address ? '' : p.dropoff }));
+      setAirportPoint(null);
+      setPickupPlace(undefined);
+      setDropPlace(undefined);
+    } else set('service', service);
+  };
+  const pickAirport = (pick: AirportPick | null) => {
+    setAirportPoint(pick);
+    if (f.service === 'airport-pickup') { set('pickup', pick?.address || ''); setPickupPlace(pick?.placeId || undefined); }
+    else { set('dropoff', pick?.address || ''); setDropPlace(pick?.placeId || undefined); }
+  };
 
   useEffect(() => {
     staffCall('GET', 'api/v1/vehicles').then((v) => { const list = Array.isArray(v) ? v : v?.vehicles || []; setVehicles(list); if (list[0]) set('vehicle', list[0].slug); }).catch(() => setVehicles([]));
@@ -46,6 +66,10 @@ export default function AdminNewBookingPage() {
   const isHourly = f.service === 'hourly-hire';
   const isArrival = f.service === 'airport-pickup';
   const isDeparture = f.service === 'airport-dropoff';
+  // Services that fit this kind of booking and airport; a choice that no longer fits is left out of the booking.
+  const available = serviceOptions.filter((o) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(f.service)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
+  const chosen = f.services.filter((c) => available.some((o) => o.code === c));
+  const toggleService = (code: string, on: boolean) => set('services', on ? Array.from(new Set([...f.services, code])) : f.services.filter((c) => c !== code));
   const seats: number | null = vehicles.find((v) => v.slug === f.vehicle)?.verifiedPassengerCapacity || null;
 
   const submit = async (e: React.FormEvent) => {
@@ -55,6 +79,7 @@ export default function AdminNewBookingPage() {
     const hours = isHourly ? Number(f.hours) : undefined;
     if (seats && Number(f.pax) > seats) return dlg.notify(`This vehicle seats up to ${seats} passengers.`, 'error');
     if (isHourly && (!hours || hours < 3)) return dlg.notify('Hourly hire needs at least 3 hours.', 'error');
+    if ((isArrival || isDeparture) && !airportPoint) return dlg.notify(isArrival ? 'Choose the arrival airport and terminal.' : 'Choose the departure airport and terminal.', 'error');
     const dropIso = new Date(new Date(pickupIso).getTime() + (hours || 2) * 3600000).toISOString();
     const body: Record<string, unknown> = {
       enquirySource: f.source,
@@ -78,9 +103,8 @@ export default function AdminNewBookingPage() {
       childSeats: Number(f.childSeats) || 0,
       termsAccepted: true
     };
-    if (isArrival) Object.assign(body, { arrivalAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
-    if (isDeparture) Object.assign(body, { departureAirport: f.airport, terminal: f.terminal || undefined, flightNumber: f.flight || undefined, airline: f.airline || undefined });
-    if (isArrival || isDeparture) Object.assign(body, { airportParkingRequested: f.parking, meetAndGreetRequested: f.meetGreet, signboardName: f.meetGreet ? f.signboard || undefined : undefined });
+    if (isArrival || isDeparture) Object.assign(body, { airportPointId: airportPoint?.pointId, flightNumber: f.flight || undefined, airline: f.airline || undefined });
+    if (isArrival || isDeparture) Object.assign(body, { services: chosen, signboardName: chosen.includes('meet_and_greet') ? f.signboard || undefined : undefined });
     setBusy(true);
     try {
       const r = await staffCall('POST', 'admin/staff-bookings', body);
@@ -119,27 +143,29 @@ export default function AdminNewBookingPage() {
         <div><label htmlFor="nb-source" style={label}>How did the customer contact us?</label>
           <select id="nb-source" style={input} value={f.source} onChange={(e) => set('source', e.target.value)}>{SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
         <div><label htmlFor="nb-service" style={label}>Service</label>
-          <select id="nb-service" style={input} value={f.service} onChange={(e) => set('service', e.target.value)}>{SERVICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
+          <select id="nb-service" style={input} value={f.service} onChange={(e) => changeService(e.target.value)}>{SERVICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
         <div><label htmlFor="nb-vehicle" style={label}>Vehicle *</label>
           <select id="nb-vehicle" style={input} value={f.vehicle} onChange={(e) => set('vehicle', e.target.value)} required>{vehicles.map((v) => <option key={v.slug} value={v.slug}>{v.displayName || v.display_name || v.slug}</option>)}</select></div>
         <div><label htmlFor="nb-when" style={label}>Pickup date and time *</label>
           <input id="nb-when" type="datetime-local" style={input} value={f.when} onChange={(e) => set('when', e.target.value)} required /></div>
-        <div><label htmlFor="nb-pickup" style={label}>{isArrival ? 'Pickup (airport / terminal)' : 'Pickup address'} *</label>
-          <AddressInput id="nb-pickup" style={input} value={f.pickup} onChange={(t, id) => { set('pickup', t); setPickupPlace(id); }} required /></div>
-        {!isHourly && <div><label htmlFor="nb-drop" style={label}>Drop-off address *</label>
-          <AddressInput id="nb-drop" style={input} value={f.dropoff} onChange={(t, id) => { set('dropoff', t); setDropPlace(id); }} required /></div>}
-        <div style={{ gridColumn: '1 / -1' }}>
-          <FareEstimate vehicleSlug={f.vehicle} serviceType={f.service} hours={isHourly ? Number(f.hours) || undefined : undefined}
-            pickup={{ text: f.pickup, placeId: pickupPlace }} dropoff={{ text: f.dropoff, placeId: dropPlace }} pickupDateTime={londonLocalToIso(f.when) || undefined}
-            extras={{ childSeats: Number(f.childSeats) || 0, airportParking: !!f.parking, meetAndGreet: !!f.meetGreet }} onQuote={(p) => setEstimate(p)} />
-        </div>
-        {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum 6) *</label>
-          <input id="nb-hours" type="number" min={6} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
+        {isArrival ? (
+          <div><label htmlFor="nb-airport-in" style={label}>Arrival airport and terminal (pickup) *</label>
+            <AirportSelect id="nb-airport-in" kind="arrival_pickup" style={input} value={airportPoint} onChange={pickAirport} /></div>
+        ) : (
+          <div><label htmlFor="nb-pickup" style={label}>Pickup address *</label>
+            <AddressInput id="nb-pickup" style={input} value={f.pickup} onChange={(t, id) => { set('pickup', t); setPickupPlace(id); }} required /></div>
+        )}
+        {!isHourly && (isDeparture ? (
+          <div><label htmlFor="nb-airport-out" style={label}>Departure airport and terminal (drop-off) *</label>
+            <AirportSelect id="nb-airport-out" kind="departure_dropoff" style={input} value={airportPoint} onChange={pickAirport} /></div>
+        ) : (
+          <div><label htmlFor="nb-drop" style={label}>Drop-off address *</label>
+            <AddressInput id="nb-drop" style={input} value={f.dropoff} onChange={(t, id) => { set('dropoff', t); setDropPlace(id); }} required /></div>
+        ))}
+        {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum 3) *</label>
+          <input id="nb-hours" type="number" min={3} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
         {(isArrival || isDeparture) && (
           <>
-            <div><label htmlFor="nb-airport" style={label}>{isArrival ? 'Arrival airport' : 'Departure airport'} *</label>
-              <select id="nb-airport" style={input} value={f.airport} onChange={(e) => set('airport', e.target.value)}>{AIRPORTS.map((a) => <option key={a}>{a}</option>)}</select></div>
-            <div><label htmlFor="nb-terminal" style={label}>Terminal</label><input id="nb-terminal" style={input} value={f.terminal} onChange={(e) => set('terminal', e.target.value)} /></div>
             <div><label htmlFor="nb-flight" style={label}>Flight number</label><input id="nb-flight" style={input} value={f.flight} onChange={(e) => set('flight', e.target.value)} /></div>
             <div><label htmlFor="nb-airline" style={label}>Airline</label><input id="nb-airline" style={input} value={f.airline} onChange={(e) => set('airline', e.target.value)} /></div>
           </>
@@ -151,13 +177,25 @@ export default function AdminNewBookingPage() {
         </div>
         <div><label htmlFor="nb-child" style={label}>Child seats</label>
           <select id="nb-child" style={input} value={f.childSeats} onChange={(e) => set('childSeats', e.target.value)}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></div>
-        {(isArrival || isDeparture) && (
+        {available.length > 0 && (
           <div style={{ display: 'grid', gap: 10 }}>
-            <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}><input type="checkbox" checked={f.parking} onChange={(e) => set('parking', e.target.checked)} /> Airport parking requested</label>
-            <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}><input type="checkbox" checked={f.meetGreet} onChange={(e) => set('meetGreet', e.target.checked)} /> Terminal meet &amp; greet requested</label>
-            {f.meetGreet && <div><label htmlFor="nb-sign" style={label}>Name on the signboard</label><input id="nb-sign" style={input} value={f.signboard} onChange={(e) => set('signboard', e.target.value)} /></div>}
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>Services at the airport are charged after the journey, per passenger, with VAT shown separately. They are not in the fare.</p>
+            {available.map((o) => (
+              <div key={o.code}>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}>
+                  <input type="checkbox" checked={chosen.includes(o.code)} onChange={(e) => toggleService(o.code, e.target.checked)} />
+                  {o.name} <span style={{ color: 'var(--color-gold)' }}>£{(o.amountPence / 100).toFixed(2)}{o.perPassenger ? ' per passenger' : ''} + VAT</span>
+                </label>
+                {chosen.includes(o.code) && o.code === 'meet_and_greet' && <div style={{ marginTop: 8 }}><label htmlFor="nb-sign" style={label}>Name on the signboard</label><input id="nb-sign" style={input} value={f.signboard} onChange={(e) => set('signboard', e.target.value)} /></div>}
+              </div>
+            ))}
           </div>
         )}
+        <div>
+          <FareEstimate vehicleSlug={f.vehicle} serviceType={f.service} hours={isHourly ? Number(f.hours) || undefined : undefined}
+            pickup={{ text: f.pickup, placeId: pickupPlace }} dropoff={{ text: f.dropoff, placeId: dropPlace }} pickupDateTime={londonLocalToIso(f.when) || undefined}
+            extras={{ childSeats: Number(f.childSeats) || 0, services: chosen, passengers: Number(f.pax) || 1, airportCode: airportPoint?.airportCode }} onQuote={(p) => setEstimate(p)} showNotice />
+        </div>
         <div><label htmlFor="nb-notes" style={label}>Notes</label><input id="nb-notes" style={input} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       </section>
 

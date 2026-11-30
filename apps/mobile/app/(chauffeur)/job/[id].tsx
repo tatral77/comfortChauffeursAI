@@ -634,8 +634,14 @@ export default function ChauffeurJobDetailScreen() {
             <Text style={styles.cardTitle}>MEETING & GREET INSTRUCTIONS</Text>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Flight Number:</Text>
-              <Text style={styles.infoValue}>{job.airport_details.flight_number || 'N/A'}</Text>
+              <Text style={styles.infoValue}>{job.airport_details.flight_number || job.airport_details.flightNumber || 'N/A'}</Text>
             </View>
+            {(job.airport_details.airportName || job.airport_details.airportPointName) ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Airport:</Text>
+                <Text style={styles.infoValue}>{[job.airport_details.airportName, job.airport_details.airportPointName].filter(Boolean).join(' · ')}</Text>
+              </View>
+            ) : null}
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Arrival Terminal:</Text>
               <Text style={styles.infoValue}>{job.airport_details.terminal || 'Main'}</Text>
@@ -646,6 +652,13 @@ export default function ChauffeurJobDetailScreen() {
                 <Text style={styles.signText}>"{job.airport_details.meet_and_greet_sign}"</Text>
               </View>
             )}
+            {Array.isArray((job as any).services) && (job as any).services.length > 0 ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Services:</Text>
+                <Text style={styles.infoValue}>{(job as any).services.map((sv: any) => `${sv.name}${sv.perPassenger ? ` (${sv.quantity} pax)` : ''}`).join(', ')}</Text>
+              </View>
+            ) : null}
+            {job.airport_details.airportPointInstructions ? <Text style={styles.infoSub}>{job.airport_details.airportPointInstructions}</Text> : null}
             <Text style={styles.infoSub}>
               Landing buffer: {job.airport_details.landing_buffer_minutes || 45} mins included after touchdown.
             </Text>

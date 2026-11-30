@@ -19,6 +19,13 @@ export class PlacesController {
     return { suggestions: await this.places.autocomplete(q, session) };
   }
 
+  /** The optional services a booking form can offer (Windsor Suite, meet and greet, ...), with prices before VAT. */
+  @Get('services')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  services() {
+    return this.pricing.offeredServices();
+  }
+
   /** The fare for a booking: by miles (with the empty return, or both ways) or by hours, with VAT on its own line. */
   @Post('quote')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
