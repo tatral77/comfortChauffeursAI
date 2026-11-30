@@ -40,6 +40,38 @@ export class PricingAdminController {
     return this.pricing.setVatConfig(body, req.user);
   }
 
+  // ----- Airport services and their price lists, one per airport -----
+
+  @Get('services')
+  @Roles('admin', 'operations', 'finance')
+  services() {
+    return this.pricing.listServices();
+  }
+
+  @Post('services')
+  @Roles('admin')
+  createService(@Body() body: any, @Req() req: any) {
+    return this.pricing.createService(body, req.user);
+  }
+
+  @Put('services/:id')
+  @Roles('admin')
+  updateService(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    return this.pricing.updateService(id, body, req.user);
+  }
+
+  @Post('services/:id/rates')
+  @Roles('admin')
+  addServiceRate(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    return this.pricing.addServiceRate(id, body, req.user);
+  }
+
+  @Delete('service-rates/:id')
+  @Roles('admin')
+  deleteServiceRate(@Param('id') id: string, @Req() req: any) {
+    return this.pricing.deleteServiceRate(id, req.user);
+  }
+
   @Get('charges')
   @Roles('admin', 'operations', 'finance')
   charges() {

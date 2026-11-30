@@ -191,7 +191,7 @@ export class TripsService {
         parkingPence: j.parking_pence || 0,
         tollPence: j.toll_pence || 0
       });
-      const wanted: { type: string; description: string; quantity: number; net: number; source: string; details?: any }[] = calc.charges.map((c) => ({
+      const wanted: { type: string; description: string; quantity: number; net: number; vat?: number; source: string; details?: any }[] = calc.charges.map((c) => ({
         type: c.type, description: c.description, quantity: c.quantity, net: c.netPence, source: c.type === 'parking' || c.type === 'toll' ? 'chauffeur' : 'system', details: c.details
       }));
       if (!hourly) {
@@ -207,6 +207,11 @@ export class TripsService {
       // Services the customer asked for that are charged after the journey (Windsor Suite, meet and greet...), at the price kept with the booking.
       for (const sv of Array.isArray(j.services) ? j.services : []) {
         if (sv.chargedWhen !== 'after_trip') continue;
+        // Airport services carry the price worked out at booking (net, VAT and description), so the total is exactly what the customer was told.
+        if (typeof sv.netPence === 'number') {
+          wanted.push({ type: 'service', description: String(sv.description || sv.name), quantity: Math.max(1, Number(sv.quantity) || 1), net: sv.netPence, vat: Number(sv.vatPence) || 0, source: 'system', details: { code: sv.code, model: sv.model, vatIncluded: sv.vatIncluded } });
+          continue;
+        }
         const qty = Math.max(1, Number(sv.quantity) || 1);
         wanted.push({
           type: 'service',
@@ -219,7 +224,7 @@ export class TripsService {
       const have = new Set((await this.db.query(`SELECT charge_type, details->>'code' AS code FROM booking_charges WHERE job_id = $1 AND status IN ('approved', 'paid')`, [j.id])).rows.map((r: any) => `${r.charge_type}${r.code ? ':' + r.code : ''}`));
       for (const c of wanted) {
         if (have.has(`${c.type}${c.details?.code ? ':' + c.details.code : ''}`) || c.net <= 0) continue;
-        const v = vatOn(c.net, c.type as ChargeKind, vat);
+        const v = c.vat !== undefined ? c.vat : vatOn(c.net, c.type as ChargeKind, vat);
         await this.db.query(
           `INSERT INTO booking_charges (booking_id, job_id, charge_type, description, quantity, net_pence, vat_pence, total_pence, status, source, details)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10)`,

@@ -325,7 +325,7 @@ export default function ChauffeurJobDetailPage() {
               <div style={{ marginTop: '16px', background: '#1F2937', padding: '12px', borderRadius: '6px' }}>
                 <div style={{ fontSize: '0.75rem', color: '#9CA3AF', textTransform: 'uppercase' }}>Services requested</div>
                 {job.services.map((sv: any) => (
-                  <div key={sv.code} style={{ fontSize: '0.9rem', color: '#F3F4F6', marginTop: '2px' }}>{sv.name}{sv.perPassenger ? ` · ${sv.quantity} passenger${sv.quantity === 1 ? '' : 's'}` : ''}</div>
+                  <div key={sv.code} style={{ fontSize: '0.9rem', color: '#F3F4F6', marginTop: '2px' }}>{sv.description || sv.name}</div>
                 ))}
               </div>
             )}

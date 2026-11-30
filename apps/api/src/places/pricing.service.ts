@@ -5,6 +5,7 @@ import {
   distanceLines, extraLines, hourlyLines, laterServices, vatOn, withVat
 } from './fare-calculator';
 import { PlacesService, Waypoint } from './places.service';
+import { ServiceRate, cleanRateParams, passengerRange, priceService, serviceSummary, SERVICE_MODELS } from './service-pricing';
 
 const toRate = (r: any): VehicleRate => ({
   perMilePence: r.per_mile_pence,
@@ -28,7 +29,8 @@ const toRule = (r: any): ChargeRule => ({
   windowStart: r.window_start ? String(r.window_start).slice(0, 5) : null,
   windowEnd: r.window_end ? String(r.window_end).slice(0, 5) : null,
   chargedWhen: r.charged_when === 'after_trip' ? 'after_trip' : 'booking',
-  airportCodes: r.airport_codes || []
+  airportCodes: r.airport_codes || [],
+  isService: !!r.is_service
 });
 
 const SERVICE_TYPES = ['point-to-point', 'airport-pickup', 'airport-dropoff', 'hourly-hire'];
@@ -129,11 +131,169 @@ export class PricingService {
     return r.rows.map(toRule);
   }
 
-  /** The optional services the booking forms offer: active, not automatic, not the ones with their own control. */
-  async offeredServices() {
+  // ----- Airport services: a price list per airport -----
+
+  private toServiceRate(r: any): ServiceRate {
+    return { model: r.model, vatIncluded: !!r.vat_included, params: r.params || {} };
+  }
+
+  /** The rate in force today for a service at an airport, or null when the service is not offered there. */
+  async serviceRateFor(code: string, airportCode?: string) {
+    if (!airportCode) return null;
+    const r = (await this.db.query(
+      `SELECT c.id, c.code, c.name, c.description, c.service_types, c.unit_label, c.max_quantity, sr.model, sr.vat_included, sr.params
+         FROM charge_rules c
+         JOIN LATERAL (SELECT * FROM service_rates s WHERE s.charge_id = c.id AND s.airport_code = $2 AND s.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
+                        ORDER BY s.effective_from DESC, s.created_at DESC LIMIT 1) sr ON TRUE
+        WHERE c.is_service AND c.active AND c.code = $1 AND sr.model <> 'none'`,
+      [code, airportCode.toUpperCase()]
+    )).rows[0];
+    return r ? { id: r.id, code: r.code, name: r.name, serviceTypes: (r.service_types || []) as string[], unitLabel: r.unit_label as string | null, maxQuantity: r.max_quantity as number, rate: this.toServiceRate(r) } : null;
+  }
+
+  /**
+   * Prices the chosen airport services for a booking. Services that cannot be priced (a group too large, the wrong kind of booking)
+   * come back as problems instead of items. A code that is not offered at this airport is left out for the caller to decide.
+   */
+  async priceServices(codes: string[], serviceType: string, airportCode: string | undefined, passengers: number, quantities: Record<string, number>, vat: VatConfig) {
+    const items: Array<{ code: string; name: string; unitLabel: string | null; model: string; vatIncluded: boolean; quantity: number; netPence: number; vatPence: number; totalPence: number; description: string }> = [];
+    const problems: Array<{ code: string; message: string }> = [];
+    for (const code of codes) {
+      const svc = await this.serviceRateFor(code, airportCode);
+      if (!svc) continue;
+      if (svc.serviceTypes.length && !svc.serviceTypes.includes(serviceType)) { problems.push({ code, message: `${svc.name} is not available for this kind of booking.` }); continue; }
+      const p = priceService(svc.name, svc.unitLabel, svc.maxQuantity, svc.rate, passengers, Number(quantities?.[code]) || 1, vat);
+      if ('error' in p) problems.push({ code, message: p.error });
+      else items.push({ code, name: svc.name, unitLabel: svc.unitLabel, model: svc.rate.model, vatIncluded: svc.rate.vatIncluded, ...p });
+    }
+    return { items, problems };
+  }
+
+  /** Is this code an airport service (priced from per-airport rates)? */
+  async isAirportService(code: string): Promise<boolean> {
+    return (await this.db.query(`SELECT 1 FROM charge_rules WHERE code = $1 AND is_service AND active`, [code])).rows.length > 0;
+  }
+
+  /**
+   * The optional services a booking form can offer. With an airport, the airport services that have a rate there (with a plain price
+   * description and the group sizes they cover); the other optional charges are always listed. Prices are described here, not
+   * computed: the quote works out the exact amount for the booking.
+   */
+  async offeredServices(airportCode?: string, serviceType?: string) {
+    const out: any[] = (await this.offeredServicesLegacy()).filter((x: any) => !serviceType || !x.serviceTypes.length || x.serviceTypes.includes(serviceType));
+    if (airportCode) {
+      const rows = (await this.db.query(
+        `SELECT c.code, c.name, c.description, c.service_types, c.unit_label, c.max_quantity, sr.model, sr.vat_included, sr.params
+           FROM charge_rules c
+           JOIN LATERAL (SELECT * FROM service_rates s WHERE s.charge_id = c.id AND s.airport_code = $1 AND s.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
+                          ORDER BY s.effective_from DESC, s.created_at DESC LIMIT 1) sr ON TRUE
+          WHERE c.is_service AND c.active AND sr.model <> 'none' ORDER BY c.sort_order, c.name`,
+        [airportCode.toUpperCase()]
+      )).rows;
+      for (const r of rows) {
+        if (serviceType && (r.service_types || []).length && !r.service_types.includes(serviceType)) continue;
+        const rate = this.toServiceRate(r);
+        const range = passengerRange(rate);
+        out.push({
+          code: r.code, name: r.name, description: r.description, summary: serviceSummary(rate, r.unit_label), perPassenger: false, perUnit: rate.model === 'per_unit',
+          unitLabel: r.unit_label, maxQuantity: r.max_quantity, minPassengers: range?.min ?? null, maxPassengers: range?.max ?? null, vatIncluded: rate.vatIncluded,
+          serviceTypes: r.service_types || [], chargedWhen: 'after_trip', airportCodes: [airportCode.toUpperCase()]
+        });
+      }
+    }
+    return out;
+  }
+
+  // ----- Admin: services and their airport rates -----
+
+  async listServices() {
+    const svcs = (await this.db.query(`SELECT * FROM charge_rules WHERE is_service ORDER BY sort_order, name`)).rows;
+    const rates = (await this.db.query(
+      `SELECT sr.*, p.full_name AS changed_by FROM service_rates sr LEFT JOIN profiles p ON p.id = sr.created_by_user_id
+        ORDER BY sr.airport_code, sr.effective_from DESC, sr.created_at DESC`
+    )).rows;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+    return svcs.map((c: any) => ({
+      id: c.id, code: c.code, name: c.name, description: c.description, active: c.active, serviceTypes: c.service_types || [], unitLabel: c.unit_label, maxQuantity: c.max_quantity,
+      rates: rates.filter((r: any) => r.charge_id === c.id).map((r: any) => {
+        const from = new Date(r.effective_from).toISOString().slice(0, 10);
+        return { id: r.id, airportCode: r.airport_code, effectiveFrom: from, model: r.model, vatIncluded: r.vat_included, params: r.params, summary: serviceSummary(this.toServiceRate(r), c.unit_label), upcoming: from > today, changedBy: r.changed_by };
+      })
+    }));
+  }
+
+  async createService(b: any, user: any) {
+    const name = String(b?.name || '').trim();
+    if (!name || name.length > 120) throw new BadRequestException('Enter a name for the service.');
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34).replace(/_+$/, '');
+    if (!/^[a-z]/.test(base)) throw new BadRequestException('The name must start with a letter.');
+    let code = base, n = 2;
+    while ((await this.db.query(`SELECT 1 FROM charge_rules WHERE code = $1`, [code])).rows.length) code = `${base}_${n++}`;
+    const types = (Array.isArray(b?.service_types) ? b.service_types : ['airport-pickup', 'airport-dropoff']).filter((s: string) => SERVICE_TYPES.includes(s));
+    const unit = b?.unit_label ? String(b.unit_label).trim().slice(0, 20) : null;
+    const max = Number.isInteger(b?.max_quantity) && b.max_quantity >= 1 && b.max_quantity <= 50 ? b.max_quantity : 1;
+    const r = await this.db.query(
+      `INSERT INTO charge_rules (code, name, description, charge_type, amount_pence, service_types, mandatory, charged_when, is_service, unit_label, max_quantity, sort_order, updated_by_user_id)
+       VALUES ($1,$2,$3,'fixed',0,$4,FALSE,'after_trip',TRUE,$5,$6,50,$7) RETURNING id`,
+      [code, name, b?.description ? String(b.description).slice(0, 500) : null, types, unit, max, user?.id || null]
+    );
+    await this.audit(user, 'charge_rules', r.rows[0].id, 'create', null, { ...b, code });
+    return { success: true, id: r.rows[0].id, code };
+  }
+
+  async updateService(id: string, b: any, user: any) {
+    const before = (await this.db.query(`SELECT * FROM charge_rules WHERE id = $1 AND is_service`, [id])).rows[0];
+    if (!before) throw new NotFoundException('Service not found.');
+    const name = b?.name !== undefined ? String(b.name).trim() : before.name;
+    if (!name || name.length > 120) throw new BadRequestException('Enter a name for the service.');
+    const types = b?.service_types !== undefined ? (Array.isArray(b.service_types) ? b.service_types : []).filter((s: string) => SERVICE_TYPES.includes(s)) : before.service_types;
+    const max = b?.max_quantity !== undefined ? (Number.isInteger(b.max_quantity) && b.max_quantity >= 1 && b.max_quantity <= 50 ? b.max_quantity : null) : before.max_quantity;
+    if (max === null) throw new BadRequestException('The most that can be chosen is a whole number from 1 to 50.');
+    await this.db.query(
+      `UPDATE charge_rules SET name=$2, description=$3, active=$4, service_types=$5, unit_label=$6, max_quantity=$7, updated_by_user_id=$8, updated_at=NOW() WHERE id=$1`,
+      [id, name, b?.description !== undefined ? (b.description ? String(b.description).slice(0, 500) : null) : before.description, b?.active !== undefined ? !!b.active : before.active, types,
+        b?.unit_label !== undefined ? (b.unit_label ? String(b.unit_label).trim().slice(0, 20) : null) : before.unit_label, max, user?.id || null]
+    );
+    await this.audit(user, 'charge_rules', id, 'update', before, b);
+    return { success: true };
+  }
+
+  /** Adds a dated rate for a service at an airport. Earlier rates stay as history. */
+  async addServiceRate(serviceId: string, b: any, user: any) {
+    const svc = (await this.db.query(`SELECT id, name FROM charge_rules WHERE id = $1 AND is_service`, [serviceId])).rows[0];
+    if (!svc) throw new NotFoundException('Service not found.');
+    const airport = String(b?.airport_code || '').trim().toUpperCase();
+    if (!/^[A-Z]{3,4}$/.test(airport)) throw new BadRequestException('Choose an airport.');
+    if (!(await this.db.query(`SELECT 1 FROM airports WHERE code = $1`, [airport])).rows.length) throw new BadRequestException('That airport is not in the airport list.');
+    if (!SERVICE_MODELS.includes(b?.model)) throw new BadRequestException('Choose how the service is priced.');
+    let params;
+    try { params = cleanRateParams(b.model, b.params); } catch (e: any) { throw new BadRequestException(e.message); }
+    const from = typeof b?.effective_from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.effective_from) ? b.effective_from : null;
+    const r = await this.db.query(
+      `INSERT INTO service_rates (charge_id, airport_code, effective_from, model, vat_included, params, created_by_user_id)
+       VALUES ($1,$2,COALESCE($3::date, (NOW() AT TIME ZONE 'Europe/London')::date),$4,$5,$6::jsonb,$7) RETURNING id`,
+      [serviceId, airport, from, b.model, !!b?.vat_included, JSON.stringify(params), user?.id || null]
+    );
+    await this.audit(user, 'service_rates', r.rows[0].id, 'create', null, { service: svc.name, airport, ...b });
+    return { success: true, id: r.rows[0].id };
+  }
+
+  /** Removes a rate that has not started yet. A rate already in use is replaced by adding a new one instead. */
+  async deleteServiceRate(id: string, user: any) {
+    const before = (await this.db.query(`SELECT * FROM service_rates WHERE id = $1`, [id])).rows[0];
+    if (!before) throw new NotFoundException('Rate not found.');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+    if (new Date(before.effective_from).toISOString().slice(0, 10) <= today) throw new BadRequestException('This rate has started. Add a new rate from a later date, or choose "not offered", instead.');
+    await this.db.query(`DELETE FROM service_rates WHERE id = $1`, [id]);
+    await this.audit(user, 'service_rates', id, 'delete', before, null);
+    return { success: true };
+  }
+
+  /** The optional charges (not airport services) a booking form can offer: active, not automatic, not the ones with their own control. */
+  async offeredServicesLegacy() {
     const r = await this.db.query(
       `SELECT code, name, description, charge_type, amount_pence, service_types, charged_when, airport_codes FROM charge_rules
-        WHERE active AND NOT mandatory AND code NOT IN ('child_seat', 'airport_parking')
+        WHERE active AND NOT mandatory AND NOT is_service AND code NOT IN ('child_seat', 'airport_parking')
           AND effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date AND (effective_to IS NULL OR effective_to >= (NOW() AT TIME ZONE 'Europe/London')::date)
         ORDER BY sort_order, name`
     );
@@ -195,10 +355,12 @@ export class PricingService {
     const extras = extraLines(journeyNet, rules, serviceType, londonHHMM(b.pickupDateTime), b.extras || {});
     const fare: Fare = withVat([...lines, ...extras], vat);
     // Services chosen that are charged after the journey: not in the fare now, but shown so nobody is surprised.
-    const later = laterServices(rules, serviceType, b.extras || {}).map((x) => {
+    const legacy = laterServices(rules, serviceType, b.extras || {}).map((x) => {
       const vatPence = vatOn(x.netPence, 'service', vat);
       return { ...x, vatPence, totalPence: x.netPence + vatPence };
     });
+    const sp = await this.priceServices(b.extras?.services || [], serviceType, b.extras?.airportCode, b.extras?.passengers || 1, b.extras?.serviceQuantities || {}, vat);
+    const later = [...legacy, ...sp.items.map((x) => ({ code: x.code, name: x.name, description: x.description, quantity: x.quantity, unitPence: 0, perPassenger: false, netPence: x.netPence, vatPence: x.vatPence, totalPence: x.totalPence }))];
     return {
       available: true,
       type: serviceType === 'hourly-hire' ? 'hourly' : 'transfer',
@@ -209,6 +371,7 @@ export class PricingService {
       billableHours,
       ...fare,
       laterServices: later,
+      serviceProblems: sp.problems,
       laterCharges: rate ? this.laterCharges(rate) : null
     };
   }
@@ -272,7 +435,7 @@ export class PricingService {
   }
 
   async listCharges() {
-    const r = await this.db.query(`SELECT * FROM charge_rules ORDER BY sort_order, name`);
+    const r = await this.db.query(`SELECT * FROM charge_rules WHERE NOT is_service ORDER BY sort_order, name`);
     return r.rows;
   }
 

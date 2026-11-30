@@ -218,6 +218,7 @@ export default function TripDetailsScreen() {
       hourlyHours: job.hourlyHours || 3,
       airportPoint: null,
       services: [],
+      serviceQuantities: {},
       returnJourney: false,
       returnAddress: '',
       returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],

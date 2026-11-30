@@ -22,8 +22,8 @@ export class PlacesController {
   /** The optional services a booking form can offer (Windsor Suite, meet and greet, ...), with prices before VAT. */
   @Get('services')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  services() {
-    return this.pricing.offeredServices();
+  services(@Query('airport') airport?: string, @Query('serviceType') serviceType?: string) {
+    return this.pricing.offeredServices(airport, serviceType);
   }
 
   /** The fare for a booking: by miles (with the empty return, or both ways) or by hours, with VAT on its own line. */

@@ -35,6 +35,8 @@ export interface BookingDraftState {
   airportPoint: DraftAirportPoint | null;
   /** Codes of the optional services chosen (for example windsor_suite). */
   services: string[];
+  /** How many of a service (for example porters), by service code. */
+  serviceQuantities: Record<string, number>;
   /** The passenger travels back too: full per-mile rate both ways. */
   returnJourney: boolean;
   returnAddress: string;
@@ -81,6 +83,7 @@ export const initialBookingDraft: BookingDraftState = {
   hourlyHours: 3,
   airportPoint: null,
   services: [],
+  serviceQuantities: {},
   returnJourney: false,
   returnAddress: '',
   returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],

@@ -296,7 +296,7 @@ export default function AdminBookingDetailPage() {
                     <>
                       {(job?.services || []).length === 0 && <div>Airport services: none requested</div>}
                       {(job?.services || []).map((sv: any) => (
-                        <div key={sv.code}>{sv.name}: requested{sv.perPassenger ? ` for ${sv.quantity} passenger${sv.quantity === 1 ? '' : 's'} at £${(sv.unitPence / 100).toFixed(2)} each + VAT` : ''}{sv.chargedWhen === 'after_trip' ? ' (charged after the journey)' : ''}</div>
+                        <div key={sv.code}>{sv.description || sv.name}: requested{typeof sv.netPence === 'number' ? ` (£${(sv.netPence / 100).toFixed(2)} + VAT £${((sv.vatPence || 0) / 100).toFixed(2)})` : ''}{sv.chargedWhen === 'after_trip' ? ', charged after the journey' : ''}</div>
                       ))}
                     </>
                   )}

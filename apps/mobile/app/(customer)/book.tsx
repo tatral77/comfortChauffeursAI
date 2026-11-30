@@ -51,9 +51,6 @@ export default function CustomerBookScreen() {
   const [step, setStep] = useState<number>(1);
   // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
   const [serviceOptions, setServiceOptions] = useState<any[]>([]);
-  useEffect(() => {
-    api.getServiceOptions().then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
-  }, []);
   const [draft, setDraft] = useState<BookingDraftState>(initialBookingDraft);
   const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -293,11 +290,17 @@ export default function CustomerBookScreen() {
     return true;
   };
 
-  // Services that fit this kind of booking and airport.
+  // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
+  const airportCodeForServices = draft.airportPoint?.airportCode;
+  useEffect(() => {
+    api.getServiceOptions(airportCodeForServices, draft.serviceType).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, [airportCodeForServices, draft.serviceType]);
+  const fitsGroup = (o: any) => o.minPassengers == null || ((draft.passengers || 1) >= o.minPassengers && (draft.passengers || 1) <= o.maxPassengers);
   const availableServices = serviceOptions.filter(
     (o) => (!o.serviceTypes?.length || o.serviceTypes.includes(draft.serviceType)) && (!o.airportCodes?.length || (!!draft.airportPoint && o.airportCodes.includes(draft.airportPoint.airportCode)))
   );
-  const chosenServices = (draft.services || []).filter((c) => availableServices.some((o) => o.code === c));
+  const chosenServices = (draft.services || []).filter((c) => availableServices.some((o) => o.code === c && fitsGroup(o)));
+  const setServiceQuantity = (code: string, n: number) => updateDraft({ serviceQuantities: { ...(draft.serviceQuantities || {}), [code]: Math.max(1, n) } });
   const toggleService = (code: string, on: boolean) =>
     updateDraft({ services: on ? Array.from(new Set([...(draft.services || []), code])) : (draft.services || []).filter((c) => c !== code) });
 
@@ -337,6 +340,7 @@ export default function CustomerBookScreen() {
       extras: {
         childSeats: draft.childSeats || 0,
         services: chosenServices,
+        serviceQuantities: draft.serviceQuantities || {},
         passengers: draft.passengers || 1,
         airportCode: draft.airportPoint?.airportCode
       }
@@ -430,6 +434,7 @@ export default function CustomerBookScreen() {
           ? draft.requestedChauffeurPickupDateTime || pickupDateTimeISO
           : undefined,
       services: chosenServices,
+      serviceQuantities: draft.serviceQuantities || {},
       childSeats: draft.childSeats || 0,
       signboardName:
         draft.serviceType === 'airport-pickup'
@@ -959,14 +964,30 @@ export default function CustomerBookScreen() {
 
               {availableServices.length > 0 && (
                 <>
-                  <Text style={styles.loadSub}>Services at the airport are charged after your journey, per passenger, with VAT shown separately. They are not in the fare below.</Text>
+                  <Text style={styles.loadSub}>Services at the airport are charged after your journey, with VAT shown separately. They are not in the fare below.</Text>
                   {availableServices.map((o: any) => (
-                    <View key={o.code} style={styles.switchRow}>
-                      <View style={styles.switchTextCol}>
-                        <Text style={styles.switchLabel}>{o.name}</Text>
-                        <Text style={styles.switchSub}>£{(o.amountPence / 100).toFixed(2)}{o.perPassenger ? ' per passenger' : ''} + VAT{o.description ? `. ${o.description}` : ''}</Text>
+                    <View key={o.code}>
+                      <View style={styles.switchRow}>
+                        <View style={styles.switchTextCol}>
+                          <Text style={styles.switchLabel}>{o.name}</Text>
+                          <Text style={styles.switchSub}>{o.summary || `£${(o.amountPence / 100).toFixed(2)}${o.perPassenger ? ' per passenger' : ''} + VAT`}{o.description ? `. ${o.description}` : ''}</Text>
+                          {!fitsGroup(o) ? <Text style={[styles.switchSub, { color: '#F59E0B' }]}>For groups of {o.minPassengers} to {o.maxPassengers} passengers only. Please contact us for a different group size.</Text> : null}
+                        </View>
+                        <Switch disabled={!fitsGroup(o)} value={chosenServices.includes(o.code)} onValueChange={(val) => toggleService(o.code, val)} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
                       </View>
-                      <Switch value={chosenServices.includes(o.code)} onValueChange={(val) => toggleService(o.code, val)} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
+                      {chosenServices.includes(o.code) && o.perUnit ? (
+                        <View style={styles.loadRow}>
+                          <View style={styles.loadLabelGroup}>
+                            <Text style={styles.loadLabel}>How many {o.unitLabel || 'units'}?</Text>
+                            <Text style={styles.loadSub}>Up to {o.maxQuantity}</Text>
+                          </View>
+                          <View style={styles.counterRowSmall}>
+                            <TouchableOpacity style={styles.counterBtnSmall} onPress={() => setServiceQuantity(o.code, ((draft.serviceQuantities || {})[o.code] || 1) - 1)}><Text style={styles.counterBtnText}>-</Text></TouchableOpacity>
+                            <Text style={styles.counterValueSmall}>{(draft.serviceQuantities || {})[o.code] || 1}</Text>
+                            <TouchableOpacity style={styles.counterBtnSmall} onPress={() => setServiceQuantity(o.code, Math.min(o.maxQuantity, ((draft.serviceQuantities || {})[o.code] || 1) + 1))}><Text style={styles.counterBtnText}>+</Text></TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
                     </View>
                   ))}
                 </>

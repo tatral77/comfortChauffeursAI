@@ -655,7 +655,7 @@ export default function ChauffeurJobDetailScreen() {
             {Array.isArray((job as any).services) && (job as any).services.length > 0 ? (
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Services:</Text>
-                <Text style={styles.infoValue}>{(job as any).services.map((sv: any) => `${sv.name}${sv.perPassenger ? ` (${sv.quantity} pax)` : ''}`).join(', ')}</Text>
+                <Text style={styles.infoValue}>{(job as any).services.map((sv: any) => sv.description || sv.name).join(', ')}</Text>
               </View>
             ) : null}
             {job.airport_details.airportPointInstructions ? <Text style={styles.infoSub}>{job.airport_details.airportPointInstructions}</Text> : null}

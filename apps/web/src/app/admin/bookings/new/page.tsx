@@ -33,10 +33,8 @@ export default function AdminNewBookingPage() {
   const [pickupPlace, setPickupPlace] = useState<string | undefined>();
   const [dropPlace, setDropPlace] = useState<string | undefined>();
   const [estimate, setEstimate] = useState<number | null>(null);
-  const [serviceOptions, setServiceOptions] = useState<Array<{ code: string; name: string; description?: string; perPassenger: boolean; amountPence: number; serviceTypes: string[]; airportCodes: string[] }>>([]);
-  useEffect(() => {
-    staffCall('GET', 'api/v1/places/services').then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
-  }, []);
+  const [serviceOptions, setServiceOptions] = useState<any[]>([]);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   // The airport point for an airport pickup (arrivals) or drop-off (departures); it becomes that end of the journey.
   const [airportPoint, setAirportPoint] = useState<AirportPick | null>(null);
   const [f, setF] = useState({
@@ -66,9 +64,17 @@ export default function AdminNewBookingPage() {
   const isHourly = f.service === 'hourly-hire';
   const isArrival = f.service === 'airport-pickup';
   const isDeparture = f.service === 'airport-dropoff';
-  // Services that fit this kind of booking and airport; a choice that no longer fits is left out of the booking.
-  const available = serviceOptions.filter((o) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(f.service)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
-  const chosen = f.services.filter((c) => available.some((o) => o.code === c));
+  // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
+  const airportCodeForServices = airportPoint?.airportCode;
+  useEffect(() => {
+    const qs = new URLSearchParams({ serviceType: f.service });
+    if (airportCodeForServices) qs.set('airport', airportCodeForServices);
+    staffCall('GET', `api/v1/places/services?${qs.toString()}`).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, [airportCodeForServices, f.service]);
+  const pax = Number(f.pax) || 1;
+  const fits = (o: any) => o.minPassengers == null || (pax >= o.minPassengers && pax <= o.maxPassengers);
+  const available = serviceOptions.filter((o: any) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(f.service)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
+  const chosen = f.services.filter((c: string) => available.some((o: any) => o.code === c && fits(o)));
   const toggleService = (code: string, on: boolean) => set('services', on ? Array.from(new Set([...f.services, code])) : f.services.filter((c) => c !== code));
   const seats: number | null = vehicles.find((v) => v.slug === f.vehicle)?.verifiedPassengerCapacity || null;
 
@@ -104,7 +110,7 @@ export default function AdminNewBookingPage() {
       termsAccepted: true
     };
     if (isArrival || isDeparture) Object.assign(body, { airportPointId: airportPoint?.pointId, flightNumber: f.flight || undefined, airline: f.airline || undefined });
-    if (isArrival || isDeparture) Object.assign(body, { services: chosen, signboardName: chosen.includes('meet_and_greet') ? f.signboard || undefined : undefined });
+    if (isArrival || isDeparture) Object.assign(body, { services: chosen, serviceQuantities: quantities, signboardName: chosen.includes('meet_and_greet') ? f.signboard || undefined : undefined });
     setBusy(true);
     try {
       const r = await staffCall('POST', 'admin/staff-bookings', body);
@@ -180,12 +186,14 @@ export default function AdminNewBookingPage() {
         {available.length > 0 && (
           <div style={{ display: 'grid', gap: 10 }}>
             <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>Services at the airport are charged after the journey, per passenger, with VAT shown separately. They are not in the fare.</p>
-            {available.map((o) => (
+            {available.map((o: any) => (
               <div key={o.code}>
-                <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF' }}>
-                  <input type="checkbox" checked={chosen.includes(o.code)} onChange={(e) => toggleService(o.code, e.target.checked)} />
-                  {o.name} <span style={{ color: 'var(--color-gold)' }}>£{(o.amountPence / 100).toFixed(2)}{o.perPassenger ? ' per passenger' : ''} + VAT</span>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#FFF', opacity: fits(o) ? 1 : 0.6 }}>
+                  <input type="checkbox" disabled={!fits(o)} checked={chosen.includes(o.code)} onChange={(e) => toggleService(o.code, e.target.checked)} />
+                  {o.name} <span style={{ color: 'var(--color-gold)' }}>{o.summary || `£${(o.amountPence / 100).toFixed(2)}${o.perPassenger ? ' per passenger' : ''} + VAT`}</span>
                 </label>
+                {!fits(o) && <div style={{ color: '#F59E0B', fontSize: '0.8rem', marginTop: 4 }}>For groups of {o.minPassengers} to {o.maxPassengers} passengers only.</div>}
+                {chosen.includes(o.code) && o.perUnit && <div style={{ marginTop: 8 }}><label htmlFor={`nb-q-${o.code}`} style={label}>How many {o.unitLabel || 'units'}? (up to {o.maxQuantity})</label><input id={`nb-q-${o.code}`} type="number" min={1} max={o.maxQuantity} style={input} value={quantities[o.code] || 1} onChange={(e) => setQuantities((q) => ({ ...q, [o.code]: Math.min(o.maxQuantity, parseInt(e.target.value, 10) || 1) }))} /></div>}
                 {chosen.includes(o.code) && o.code === 'meet_and_greet' && <div style={{ marginTop: 8 }}><label htmlFor="nb-sign" style={label}>Name on the signboard</label><input id="nb-sign" style={input} value={f.signboard} onChange={(e) => set('signboard', e.target.value)} /></div>}
               </div>
             ))}
@@ -194,7 +202,7 @@ export default function AdminNewBookingPage() {
         <div>
           <FareEstimate vehicleSlug={f.vehicle} serviceType={f.service} hours={isHourly ? Number(f.hours) || undefined : undefined}
             pickup={{ text: f.pickup, placeId: pickupPlace }} dropoff={{ text: f.dropoff, placeId: dropPlace }} pickupDateTime={londonLocalToIso(f.when) || undefined}
-            extras={{ childSeats: Number(f.childSeats) || 0, services: chosen, passengers: Number(f.pax) || 1, airportCode: airportPoint?.airportCode }} onQuote={(p) => setEstimate(p)} showNotice />
+            extras={{ childSeats: Number(f.childSeats) || 0, services: chosen, serviceQuantities: quantities, passengers: Number(f.pax) || 1, airportCode: airportPoint?.airportCode }} onQuote={(p) => setEstimate(p)} showNotice />
         </div>
         <div><label htmlFor="nb-notes" style={label}>Notes</label><input id="nb-notes" style={input} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       </section>

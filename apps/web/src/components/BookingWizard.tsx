@@ -61,10 +61,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [returnPlaceId, setReturnPlaceId] = useState<string | undefined>();
   const [returnTouched, setReturnTouched] = useState(false);
   // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
-  const [serviceOptions, setServiceOptions] = useState<Array<{ code: string; name: string; description?: string; perPassenger: boolean; amountPence: number; serviceTypes: string[]; chargedWhen: string; airportCodes: string[] }>>([]);
-  useEffect(() => {
-    fetch('/api/proxy/api/v1/places/services').then((r) => (r.ok ? r.json() : [])).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
-  }, []);
+  const [serviceOptions, setServiceOptions] = useState<any[]>([]);
   // The airport point chosen for an airport pickup (arrivals) or drop-off (departures). It becomes that end of the journey.
   const [airportPoint, setAirportPoint] = useState<AirportPick | null>(null);
   const [guestPassword, setGuestPassword] = useState('');
@@ -105,6 +102,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     airportParkingRequested: false,
     childSeats: 0,
     services: [],
+    serviceQuantities: {},
     returnJourney: false,
     returnAddress: '',
     returnDateTime: '',
@@ -227,8 +225,15 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const selectedVehicleSeats: number | null = selectedVehicle?.verifiedPassengerCapacity || null;
   const seatLimit = selectedVehicleSeats || 16;
 
-  // Services that fit this kind of booking and airport. A choice that no longer fits (the airport changed) is dropped.
-  const availableServices = serviceOptions.filter((o) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(formData.serviceType)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
+  // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
+  const airportCodeForServices = airportPoint?.airportCode;
+  useEffect(() => {
+    const qs = new URLSearchParams({ serviceType: formData.serviceType });
+    if (airportCodeForServices) qs.set('airport', airportCodeForServices);
+    fetch(`/api/proxy/api/v1/places/services?${qs.toString()}`).then((r) => (r.ok ? r.json() : [])).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, [airportCodeForServices, formData.serviceType]);
+  // A choice that no longer fits (the airport changed) is dropped.
+  const availableServices = serviceOptions.filter((o: any) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(formData.serviceType)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
   const availableKey = availableServices.map((o) => o.code).join(',');
   useEffect(() => {
     setFormData((prev) => {
@@ -238,7 +243,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   }, [availableKey]);
   const toggleService = (code: string, on: boolean) =>
     setFormData((prev) => ({ ...prev, services: on ? Array.from(new Set([...(prev.services || []), code])) : (prev.services || []).filter((c) => c !== code) }));
-  const fareExtras = { childSeats: formData.childSeats || 0, services: formData.services || [], passengers: Number(formData.passengers) || 1, airportCode: airportPoint?.airportCode };
+  const setServiceQuantity = (code: string, n: number) => setFormData((prev) => ({ ...prev, serviceQuantities: { ...(prev.serviceQuantities || {}), [code]: Math.max(1, n || 1) } }));
+  const fareExtras = { childSeats: formData.childSeats || 0, services: formData.services || [], serviceQuantities: formData.serviceQuantities || {}, passengers: Number(formData.passengers) || 1, airportCode: airportPoint?.airportCode };
   const isAirportPickup = formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP;
   const isAirportDropoff = formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
 
@@ -377,7 +383,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         returnAddress: formData.returnJourney ? formData.returnAddress || formData.pickupAddress : undefined,
         returnDateTime: formData.returnJourney ? formData.returnDateTime : undefined,
         airportPointId: (isAirportPickup || isAirportDropoff) && airportPoint ? airportPoint.pointId : undefined,
-        services: availableServices.length ? (formData.services || []).filter((c) => availableServices.some((o) => o.code === c)) : [],
+        services: availableServices.length ? (formData.services || []).filter((c) => availableServices.some((o: any) => o.code === c && !(o.minPassengers != null && (Number(formData.passengers) < o.minPassengers || Number(formData.passengers) > o.maxPassengers)))) : [],
+        serviceQuantities: formData.serviceQuantities || {},
         pickupPlaceId,
         dropoffPlaceId,
         returnPlaceId: formData.returnJourney ? returnPlaceId : undefined
@@ -1003,23 +1010,32 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   <p style={{ color: '#CBD5E1', fontSize: '0.85rem', margin: 0 }}>
                     <strong style={{ color: '#FFF' }}>Services at the airport.</strong> These are charged <strong>after your journey</strong>, per passenger, with VAT shown separately. They are not in the fare below.
                   </p>
-                  {availableServices.map((o) => {
+                  {availableServices.map((o: any) => {
                     const on = (formData.services || []).includes(o.code);
                     const price = (p: number) => `£${(p / 100).toFixed(2)}`;
+                    const pax = Number(formData.passengers) || 1;
+                    const outOfRange = o.minPassengers != null && (pax < o.minPassengers || pax > o.maxPassengers);
                     return (
                       <div key={o.code}>
-                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: outOfRange ? 'not-allowed' : 'pointer', opacity: outOfRange ? 0.6 : 1 }}>
                           <input
                             type="checkbox"
-                            checked={on}
+                            checked={on && !outOfRange}
+                            disabled={outOfRange}
                             onChange={(e) => toggleService(o.code, e.target.checked)}
                             style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)', marginTop: 2 }}
                           />
                           <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
-                            {o.name} <span style={{ color: 'var(--color-gold)' }}>{price(o.amountPence)}{o.perPassenger ? ' per passenger' : ''} + VAT</span>
+                            {o.name} <span style={{ color: 'var(--color-gold)' }}>{o.summary || `${price(o.amountPence)}${o.perPassenger ? ' per passenger' : ''} + VAT`}</span>
                             {o.description && <span style={{ display: 'block', color: '#94A3B8', fontSize: '0.8rem' }}>{o.description}</span>}
+                            {outOfRange && <span style={{ display: 'block', color: '#F59E0B', fontSize: '0.8rem' }}>Available for groups of {o.minPassengers} to {o.maxPassengers} passengers. Please contact us for a different group size.</span>}
                           </span>
                         </label>
+                        {on && o.perUnit && !outOfRange && (
+                          <FormField id={`qty-${o.code}`} label={`How many ${o.unitLabel || 'units'}? (up to ${o.maxQuantity})`}>
+                            <input id={`qty-${o.code}`} type="number" min={1} max={o.maxQuantity} className="form-input" value={(formData.serviceQuantities || {})[o.code] || 1} onChange={(e) => setServiceQuantity(o.code, Math.min(o.maxQuantity, parseInt(e.target.value, 10) || 1))} />
+                          </FormField>
+                        )}
                         {on && o.code === 'meet_and_greet' && (
                           <FormField id="signboardName" label="Name on the chauffeur's signboard">
                             <input

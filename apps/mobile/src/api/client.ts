@@ -289,8 +289,11 @@ class ApiClient {
   }
 
   /** The optional services a booking can add (Windsor Suite, meet and greet, ...), with prices before VAT. */
-  async getServiceOptions(): Promise<any[]> {
-    return this.request<any[]>('/api/v1/places/services');
+  async getServiceOptions(airport?: string, serviceType?: string): Promise<any[]> {
+    const qs = new URLSearchParams();
+    if (airport) qs.set('airport', airport);
+    if (serviceType) qs.set('serviceType', serviceType);
+    return this.request<any[]>(`/api/v1/places/services${qs.toString() ? `?${qs.toString()}` : ''}`);
   }
 
   /** Every UK airport with its terminals and arrivals / departures points. */

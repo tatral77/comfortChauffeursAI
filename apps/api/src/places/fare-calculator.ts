@@ -34,6 +34,8 @@ export interface ChargeRule {
   chargedWhen?: 'booking' | 'after_trip';
   /** Airport codes the charge is limited to, for example ['LHR']. Empty or missing: every airport. */
   airportCodes?: string[];
+  /** An airport service (Windsor Suite, meet and greet, ...) priced from its own per-airport rates, not from this row. */
+  isService?: boolean;
 }
 
 export type ChargeKind = 'service' | 'fare' | 'extras' | 'extra_time' | 'extra_miles' | 'waiting' | 'parking' | 'toll' | 'other';
@@ -58,6 +60,8 @@ export interface Selection {
   meetAndGreet?: boolean;
   /** Codes of the optional services the customer chose, for example ['windsor_suite']. */
   services?: string[];
+  /** How many of a service the customer chose, by code (for example porters). */
+  serviceQuantities?: Record<string, number>;
   /** Passengers on the booking, for services priced per passenger. */
   passengers?: number;
   /** The airport of an airport transfer, for services limited to certain airports. */
@@ -127,7 +131,7 @@ function airportAllowed(r: ChargeRule, s: Selection): boolean {
   return codes.length === 0 || (!!s.airportCode && codes.includes(s.airportCode.toUpperCase()));
 }
 
-export interface LaterService { code: string; name: string; unitPence: number; quantity: number; netPence: number; perPassenger: boolean }
+export interface LaterService { code: string; name: string; unitPence: number; quantity: number; netPence: number; perPassenger: boolean; description?: string }
 
 /**
  * The optional services the customer chose that are charged after the journey (not in the fare now), with what each will cost.
@@ -136,13 +140,13 @@ export interface LaterService { code: string; name: string; unitPence: number; q
 export function laterServices(rules: ChargeRule[], serviceType: string, selection: Selection = {}): LaterService[] {
   const out: LaterService[] = [];
   for (const r of rules) {
-    if (r.chargedWhen !== 'after_trip' || r.mandatory) continue;
+    if (r.isService || r.chargedWhen !== 'after_trip' || r.mandatory) continue;
     if (r.serviceTypes.length && !r.serviceTypes.includes(serviceType)) continue;
     if (!airportAllowed(r, selection)) continue;
     if (QUANTITY_BY_CODE(r.code, selection) <= 0) continue;
     const perPassenger = r.chargeType === 'per_passenger';
     const quantity = perPassenger ? Math.max(1, Math.trunc(selection.passengers || 1)) : 1;
-    out.push({ code: r.code, name: r.name, unitPence: r.amountPence, quantity, netPence: r.amountPence * quantity, perPassenger });
+    out.push({ code: r.code, name: r.name, unitPence: r.amountPence, quantity, netPence: r.amountPence * quantity, perPassenger, description: `${r.name}${perPassenger ? `: ${quantity} passenger${quantity === 1 ? '' : 's'} at £${(r.amountPence / 100).toFixed(2)} each` : ''}` });
   }
   return out;
 }
@@ -151,6 +155,7 @@ export function laterServices(rules: ChargeRule[], serviceType: string, selectio
 export function extraLines(journeyNetPence: number, rules: ChargeRule[], serviceType: string, pickupLondonHHMM: string | null, selection: Selection = {}): FareLine[] {
   const lines: FareLine[] = [];
   for (const r of rules) {
+    if (r.isService) continue; // airport services are priced from their own rates (see PricingService.priceServices)
     if (r.chargedWhen === 'after_trip') continue; // told to the customer now, charged after the journey (see laterServices)
     if (r.serviceTypes.length && !r.serviceTypes.includes(serviceType)) continue;
     if (!airportAllowed(r, selection)) continue;

@@ -9,6 +9,7 @@ import {
   IsArray,
   ArrayMaxSize,
   IsBoolean,
+  IsObject,
   IsIn,
   Matches,
   MaxLength,
@@ -194,6 +195,11 @@ export class CreateBookingDto {
   @ArrayMaxSize(10)
   @Matches(/^[a-z][a-z0-9_]{1,38}$/, { each: true, message: 'Each service must be a service code' })
   services?: string[];
+
+  /** How many of a service (for example porters), by service code. */
+  @IsOptional()
+  @IsObject()
+  serviceQuantities?: Record<string, number>;
 
   /** Airport pickup: the arrivals point where the passenger is met. Airport drop-off: the departures point where they are dropped.
    *  It replaces the pickup (or drop-off) address, so the fare and the chauffeur's directions use the exact place. */

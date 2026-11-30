@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDialogs } from '@/components/DialogProvider';
 import { staffCall } from '@/lib/staffApi';
 import { getStoredUser } from '@/lib/auth';
+import ServiceRatesPanel from '@/components/admin/ServiceRatesPanel';
 
 const SERVICES: [string, string][] = [
   ['point-to-point', 'Point to point'],
@@ -219,11 +220,13 @@ export default function PricingPage() {
         </div>
       </section>
 
+      <ServiceRatesPanel isAdmin={isAdmin} />
+
       <section style={box}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <h2 style={{ color: '#FFF', fontFamily: 'var(--font-serif)', fontSize: '1.2rem', margin: '0 0 4px' }}>Charges</h2>
-            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>Optional extras the customer can choose when booking (amounts before VAT). Waiting, parking, tolls, extra time and extra miles are worked out after the trip from the vehicle rates, so they are not set here.</p>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>Other optional extras the customer can choose when booking, such as child seats (amounts before VAT). Airport services have their own prices above. Waiting, parking, tolls, extra time and extra miles are worked out after the trip from the vehicle rates, so they are not set here.</p>
           </div>
           {isAdmin && <button type="button" className="btn btn-primary" onClick={() => setCharge(blankCharge())}>Add charge</button>}
         </div>

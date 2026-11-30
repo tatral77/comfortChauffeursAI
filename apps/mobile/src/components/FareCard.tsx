@@ -9,7 +9,7 @@ export const gbp = (pence: number) => `£${(pence / 100).toLocaleString('en-GB',
 export const WEB_BASE_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://comfortchauffeur.com').replace(/\/+$/, '');
 
 export interface FareLine { label: string; amountPence: number }
-export interface LaterService { code: string; name: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
+export interface LaterService { code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface FareResult {
   available: boolean;
   miles?: number;
@@ -50,7 +50,7 @@ export function LaterChargesNotice({ later, hourly, services, vatRatePercent }: 
       <Text style={styles.noticeLine}>• Parking and any tolls or road charges, at the cost incurred.</Text>
       {(services || []).map((x) => (
         <Text key={x.code} style={styles.noticeLine}>
-          • {x.name}{x.perPassenger ? `: ${x.quantity} passenger${x.quantity === 1 ? '' : 's'} at ${gbp(x.unitPence)} each` : ''} = {gbp(x.netPence)} plus VAT {gbp(x.vatPence)}{vatRatePercent ? ` (${vatRatePercent}%)` : ''}, {gbp(x.totalPence)} in all.
+          • {x.description || x.name}: {gbp(x.netPence)} plus VAT {gbp(x.vatPence)}, {gbp(x.totalPence)} in all.
         </Text>
       ))}
       {(!services || services.length === 0) && <Text style={styles.noticeLine}>• Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</Text>}

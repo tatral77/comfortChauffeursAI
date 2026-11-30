@@ -44,6 +44,8 @@ export interface CreateBookingRequestDto {
   airportPointId?: string;
   /** Optional services chosen, by code (for example windsor_suite, meet_and_greet). */
   services?: string[];
+  /** How many of a service (for example porters), by service code. */
+  serviceQuantities?: Record<string, number>;
   pickupPlaceId?: string;
   dropoffPlaceId?: string;
   returnPlaceId?: string;

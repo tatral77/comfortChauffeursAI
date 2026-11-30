@@ -12,7 +12,7 @@ export interface LaterCharges {
   perMilePence: number;
   includedMilesPerHour: number;
 }
-export interface LaterService { code: string; name: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
+export interface LaterService { code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface Quote {
   available: boolean;
   type?: 'transfer' | 'hourly';
@@ -29,7 +29,7 @@ export interface Quote {
   laterCharges?: LaterCharges | null;
 }
 
-export interface Extras { childSeats?: number; airportParking?: boolean; meetAndGreet?: boolean; services?: string[]; passengers?: number; airportCode?: string }
+export interface Extras { childSeats?: number; airportParking?: boolean; meetAndGreet?: boolean; services?: string[]; serviceQuantities?: Record<string, number>; passengers?: number; airportCode?: string }
 
 export const money = (p: number) => `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -44,7 +44,7 @@ export function LaterChargesNotice({ later, hourly, services, vatRatePercent, st
         <li>Parking and any tolls or road charges, at the cost incurred.</li>
         {(services || []).map((x) => (
           <li key={x.code}>
-            <strong style={{ color: '#FFF' }}>{x.name}</strong>{x.perPassenger ? `: ${x.quantity} passenger${x.quantity === 1 ? '' : 's'} at ${money(x.unitPence)} each` : ''} = {money(x.netPence)} plus VAT {money(x.vatPence)}{vatRatePercent ? ` (${vatRatePercent}%)` : ''}, {money(x.totalPence)} in all.
+            <strong style={{ color: '#FFF' }}>{x.description || x.name}</strong>: {money(x.netPence)} plus VAT {money(x.vatPence)}, {money(x.totalPence)} in all.
           </li>
         ))}
         {(!services || services.length === 0) && <li>Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</li>}
@@ -128,7 +128,7 @@ export default function FareEstimate({ vehicleSlug, serviceType, hours, pickup, 
     }, 600);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vehicleSlug, serviceType, hours, pickup.text, pickup.placeId, dropoff.text, dropoff.placeId, back, returnTo?.text, returnTo?.placeId, extras?.childSeats, extras?.airportParking, extras?.meetAndGreet, (extras?.services || []).join(','), extras?.passengers, extras?.airportCode, pickupDateTime]);
+  }, [vehicleSlug, serviceType, hours, pickup.text, pickup.placeId, dropoff.text, dropoff.placeId, back, returnTo?.text, returnTo?.placeId, extras?.childSeats, extras?.airportParking, extras?.meetAndGreet, (extras?.services || []).join(','), JSON.stringify(extras?.serviceQuantities || {}), extras?.passengers, extras?.airportCode, pickupDateTime]);
 
   if (busy && !q) return <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', margin: '4px 0 0' }}>Working out distance and fare…</p>;
   if (error) return <p style={{ color: '#F87171', fontSize: '0.88rem', margin: '4px 0 0' }}>{error}</p>;

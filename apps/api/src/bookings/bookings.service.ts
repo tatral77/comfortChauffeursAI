@@ -139,10 +139,24 @@ export class BookingsService {
     const requestedServices = Array.from(new Set<string>(dto.services || []));
     if (isAirportService && dto.meetAndGreetRequested === true && !requestedServices.includes('meet_and_greet')) requestedServices.push('meet_and_greet');
     const airportCode = (airportPoint?.airportCode || dto.arrivalAirport || dto.departureAirport || '').toUpperCase();
-    const chosenServices: Array<{ code: string; name: string; perPassenger: boolean; unitPence: number; quantity: number; chargedWhen: string }> = [];
+    const chosenServices: Array<Record<string, any>> = [];
     if (requestedServices.length) {
       const rules = await this.pricing.activeCharges();
+      const vatCfg = await this.pricing.vatConfig();
       for (const code of requestedServices) {
+        // Airport services (Windsor Suite, meet and greet, buggy, porter) are priced from the rates set for this airport.
+        if (await this.pricing.isAirportService(code)) {
+          const label = rules.find((x) => x.code === code)?.name || code;
+          const sp = await this.pricing.priceServices([code], dto.serviceType, airportCode, dto.passengers, dto.serviceQuantities || {}, vatCfg);
+          if (sp.problems.length) throw new BadRequestException(sp.problems[0].message);
+          const it = sp.items[0];
+          if (!it) throw new BadRequestException(`${label} is not available${airportCode ? ` at ${airportCode}` : ' for this booking'}.`);
+          chosenServices.push({
+            code, name: it.name, chargedWhen: 'after_trip', perPassenger: false, unitLabel: it.unitLabel, model: it.model, vatIncluded: it.vatIncluded,
+            quantity: it.quantity, netPence: it.netPence, vatPence: it.vatPence, totalPence: it.totalPence, description: it.description
+          });
+          continue;
+        }
         const r = rules.find((x) => x.code === code && !x.mandatory && code !== 'child_seat' && code !== 'airport_parking');
         if (!r) throw new BadRequestException(`The service '${code}' is not available.`);
         if (r.serviceTypes.length && !r.serviceTypes.includes(dto.serviceType)) throw new BadRequestException(`${r.name} is not available for this kind of booking.`);
@@ -175,7 +189,7 @@ export class BookingsService {
         dropoff: { placeId: dto.dropoffPlaceId, address: dto.dropoffAddress },
         returnJourney,
         returnTo: returnJourney ? { placeId: dto.returnAddress ? dto.returnPlaceId : dto.pickupPlaceId, address: returnAddress || dto.pickupAddress } : undefined,
-        extras: { childSeats, airportParking, services: requestedServices, passengers: dto.passengers, airportCode }
+        extras: { childSeats, airportParking, services: requestedServices, serviceQuantities: dto.serviceQuantities || {}, passengers: dto.passengers, airportCode }
       });
       if (q?.available) quote = q;
     } catch (e: any) {
