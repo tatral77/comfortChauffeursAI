@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Shield, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -20,6 +20,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [resent, setResent] = useState(false);
+
+  // A link from the booking confirmation carries the email address so the customer only has to type the password.
+  useEffect(() => {
+    const e = new URLSearchParams(window.location.search).get('email');
+    if (e && /^[^\s@]+@[^\s@]+$/.test(e)) setEmail(e.slice(0, 254));
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

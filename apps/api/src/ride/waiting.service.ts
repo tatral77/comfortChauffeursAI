@@ -43,6 +43,21 @@ export class WaitingService {
     let configured = true;
     if (r.rows.length === 0) {
       const d = await this.defaults(db);
+      // The vehicle's own waiting terms (admin: Pricing > vehicle rates) decide the customer's waiting charge: free minutes, the
+      // hourly waiting rate and the billing step. The business default only fills in what the vehicle has not set.
+      const vr = (await db.query(
+        `SELECT vr.waiting_free_minutes, vr.waiting_rate_per_hour_pence, vr.waiting_increment_minutes
+           FROM booking_jobs bj JOIN vehicle_rates vr ON vr.vehicle_id = bj.vehicle_id
+          WHERE bj.id = $1 AND vr.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
+          ORDER BY vr.effective_from DESC, vr.created_at DESC LIMIT 1`, [jobId]
+      )).rows[0];
+      if (vr && vr.waiting_rate_per_hour_pence > 0) {
+        d.free_allowance_minutes = vr.waiting_free_minutes;
+        d.allowance_scope = 'per_job';
+        d.customer_rate_pence_per_hour = vr.waiting_rate_per_hour_pence;
+        d.billing_increment_minutes = vr.waiting_increment_minutes;
+        d.rounding = 'up';
+      }
       r = await db.query(
         `INSERT INTO waiting_charge_rules (job_id, free_allowance_minutes, allowance_scope, customer_rate_pence_per_hour, supplier_rate_pence_per_hour,
            billing_increment_minutes, rounding, max_customer_charge_pence, requires_approval)

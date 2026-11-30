@@ -170,6 +170,25 @@ export class CreateBookingDto {
   @Max(2, { message: 'You can request at most 2 child seats' })
   childSeats?: number;
 
+  /** Return journey: the passenger travels back too. The return leg starts at the drop-off and ends at returnAddress (default: the pickup). */
+  @IsOptional()
+  @IsBoolean()
+  returnJourney?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  returnAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  returnDateTime?: string;
+
+  /** Google place ids chosen from address suggestions, so the fare is worked out on the exact places. */
+  @IsOptional() @IsString() @MaxLength(300) pickupPlaceId?: string;
+  @IsOptional() @IsString() @MaxLength(300) dropoffPlaceId?: string;
+  @IsOptional() @IsString() @MaxLength(300) returnPlaceId?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)

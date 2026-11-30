@@ -1,0 +1,28 @@
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { PlacesService } from './places.service';
+import { PricingService, QuoteInput } from './pricing.service';
+
+/** Public by design: the booking forms (including guests) use these to suggest addresses and show the fare. Throttled. */
+@Controller('api/v1/places')
+export class PlacesController {
+  constructor(private readonly places: PlacesService, private readonly pricing: PricingService) {}
+
+  @Get('status')
+  status() {
+    return { enabled: this.places.enabled };
+  }
+
+  @Get('autocomplete')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async autocomplete(@Query('q') q: string, @Query('session') session?: string) {
+    return { suggestions: await this.places.autocomplete(q, session) };
+  }
+
+  /** The fare for a booking: by miles (with the empty return, or both ways) or by hours, with VAT on its own line. */
+  @Post('quote')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  quote(@Body() b: QuoteInput) {
+    return this.pricing.quote(b || {});
+  }
+}

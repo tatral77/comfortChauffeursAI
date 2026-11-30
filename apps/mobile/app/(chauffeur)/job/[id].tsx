@@ -46,6 +46,14 @@ export default function ChauffeurJobDetailScreen() {
   // Waiting sessions (an overlay on the ride; the ride status is never changed by waiting)
   const [waiting, setWaiting] = useState<{ active: any | null; sessions: any[]; totalWaitedSeconds: number } | null>(null);
   const [pendingSync, setPendingSync] = useState(0);
+  // Mileage and costs recorded for billing: start and end mileage, parking and tolls.
+  const [trip, setTrip] = useState<any | null>(null);
+  const [tripLoaded, setTripLoaded] = useState(false);
+  const [startMileage, setStartMileage] = useState('');
+  const [endMileage, setEndMileage] = useState('');
+  const [parkingPounds, setParkingPounds] = useState('');
+  const [tollPounds, setTollPounds] = useState('');
+  const [tripBusy, setTripBusy] = useState(false);
   const [waitReason, setWaitReason] = useState('');
   const [waitStop, setWaitStop] = useState('');
   const [waitBusy, setWaitBusy] = useState(false);
@@ -108,6 +116,54 @@ export default function ChauffeurJobDetailScreen() {
   useEffect(() => {
     loadWaiting();
   }, [loadWaiting, job?.service_status]);
+
+  const loadTrip = useCallback(async () => {
+    if (!token || !id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${id}/trip`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) {
+        const t = await res.json();
+        setTrip(t);
+        setTripLoaded(true);
+        setParkingPounds((p) => p || (t.parkingPence ? (t.parkingPence / 100).toFixed(2) : ''));
+        setTollPounds((p) => p || (t.tollPence ? (t.tollPence / 100).toFixed(2) : ''));
+      }
+    } catch {
+      /* offline: the mileage card says so */
+    }
+  }, [token, id]);
+
+  useEffect(() => {
+    loadTrip();
+  }, [loadTrip, job?.service_status]);
+
+  const tripCall = async (action: 'start' | 'costs' | 'end', body: Record<string, unknown>, okText?: string) => {
+    if (!token || !job || tripBusy) return false;
+    setTripBusy(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/trip/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...body, occurred_at: new Date().toISOString() })
+      });
+      if (res.ok) {
+        const t = await res.json();
+        setTrip(t);
+        setTripLoaded(true);
+        if (okText) Alert.alert('Saved', okText);
+        return true;
+      }
+      const err = await res.json().catch(() => ({}));
+      Alert.alert('Mileage', err?.error?.message || err?.message || 'Could not save. Please check the figures and try again.');
+    } catch {
+      Alert.alert('No connection', 'Mileage needs a connection. Please try again when you are back online.');
+    } finally {
+      setTripBusy(false);
+    }
+    return false;
+  };
+
+  const poundsToPence = (v: string) => Math.round((parseFloat(v) || 0) * 100);
 
   const WAIT_STAGES = ['arrived', 'passenger_onboard', 'in_progress'];
 
@@ -391,7 +447,18 @@ export default function ChauffeurJobDetailScreen() {
         {nextStep ? (
           <PrimaryButton
             title={nextStep.label}
-            onPress={() => handleProgress(nextStep.action)}
+            onPress={() => {
+              // Start mileage before the journey begins; end mileage before it is completed (when the server could be reached).
+              if (tripLoaded && nextStep.action === 'in_progress' && trip?.startMileage == null) {
+                Alert.alert('Start mileage needed', 'Enter the vehicle mileage in the Trip mileage card below, then start the journey.');
+                return;
+              }
+              if (tripLoaded && nextStep.action === 'completed' && trip?.startMileage != null && trip?.endMileage == null) {
+                Alert.alert('End mileage needed', 'Enter the vehicle mileage in the Trip mileage card below, then complete the transfer.');
+                return;
+              }
+              handleProgress(nextStep.action);
+            }}
             disabled={isActionLoading}
             style={styles.actionBtn}
           />
@@ -411,6 +478,71 @@ export default function ChauffeurJobDetailScreen() {
             onPress={() => setDeclineVisible(true)}
             style={{ marginBottom: spacing.md }}
           />
+        )}
+
+        {/* Mileage and costs: recorded on every booking and used to work out extra time, extra miles, parking and tolls */}
+        {['arrived', 'passenger_onboard', 'in_progress', 'completed'].includes(job.service_status) && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>TRIP MILEAGE</Text>
+            {!tripLoaded ? (
+              <Text style={styles.navSub}>Mileage could not be loaded. It needs a connection.</Text>
+            ) : trip?.startMileage == null ? (
+              <>
+                <Text style={styles.navSub}>Read the vehicle mileage now and enter it before you start the journey.</Text>
+                <TextInput style={[styles.textInput, { marginTop: spacing.xs }]} value={startMileage} onChangeText={setStartMileage} keyboardType="decimal-pad" placeholder="Start mileage (miles)" placeholderTextColor={colors.textSecondary} />
+                <PrimaryButton
+                  title={tripBusy ? 'SAVING...' : 'RECORD START MILEAGE'}
+                  onPress={async () => { if (await tripCall('start', { start_mileage: Number(startMileage) })) setStartMileage(''); }}
+                  disabled={tripBusy || !startMileage.trim()}
+                  style={{ marginTop: spacing.sm }}
+                />
+              </>
+            ) : (
+              <>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Start mileage</Text>
+                  <Text style={styles.infoValue}>{trip.startMileage}{trip.startedAt ? ` (${new Date(trip.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })})` : ''}</Text>
+                </View>
+                {trip.endMileage != null ? (
+                  <>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>End mileage</Text>
+                      <Text style={styles.infoValue}>{trip.endMileage}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>Distance driven</Text>
+                      <Text style={styles.infoValue}>{trip.miles} miles</Text>
+                    </View>
+                    <Text style={styles.navSub}>Recorded. The office checks it and adds any extra charges. Contact the office to correct a figure.</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.navSub, { marginTop: spacing.xs }]}>Parking and tolls you pay on this trip (pounds):</Text>
+                    <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs }}>
+                      <TextInput style={[styles.textInput, { flex: 1 }]} value={parkingPounds} onChangeText={setParkingPounds} keyboardType="decimal-pad" placeholder="Parking £" placeholderTextColor={colors.textSecondary} />
+                      <TextInput style={[styles.textInput, { flex: 1 }]} value={tollPounds} onChangeText={setTollPounds} keyboardType="decimal-pad" placeholder="Tolls £" placeholderTextColor={colors.textSecondary} />
+                    </View>
+                    <SecondaryButton
+                      title={tripBusy ? 'SAVING...' : 'SAVE PARKING AND TOLLS'}
+                      onPress={() => tripCall('costs', { parking_pence: poundsToPence(parkingPounds), toll_pence: poundsToPence(tollPounds) }, 'Parking and tolls saved.')}
+                      disabled={tripBusy}
+                      style={{ marginTop: spacing.sm }}
+                    />
+                    <Text style={[styles.navSub, { marginTop: spacing.md }]}>At the end of the journey, read the mileage again:</Text>
+                    <TextInput style={[styles.textInput, { marginTop: spacing.xs }]} value={endMileage} onChangeText={setEndMileage} keyboardType="decimal-pad" placeholder="End mileage (miles)" placeholderTextColor={colors.textSecondary} />
+                    <PrimaryButton
+                      title={tripBusy ? 'SAVING...' : 'RECORD END MILEAGE'}
+                      onPress={async () => {
+                        if (await tripCall('end', { end_mileage: Number(endMileage), parking_pence: poundsToPence(parkingPounds), toll_pence: poundsToPence(tollPounds) })) setEndMileage('');
+                      }}
+                      disabled={tripBusy || !endMileage.trim()}
+                      style={{ marginTop: spacing.sm }}
+                    />
+                  </>
+                )}
+              </>
+            )}
+          </View>
         )}
 
         {/* Waiting (several sessions per job; does not change the ride status) */}

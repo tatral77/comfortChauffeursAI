@@ -288,6 +288,21 @@ class ApiClient {
     });
   }
 
+  /** The fare for a journey (by miles, both ways, or by hours), with VAT on its own line. */
+  async quoteFare(body: any): Promise<any> {
+    return this.request<any>('/api/v1/places/quote', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Charges added after a trip (waiting, parking, tolls, extra time or miles) and what is still to pay. */
+  async getBookingCharges(reference: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges`);
+  }
+
+  /** A payment link for what is still unpaid on the customer's booking. */
+  async payBookingCharges(reference: string): Promise<{ token: string; url: string; amountPence: number }> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges/pay`, { method: 'POST', body: JSON.stringify({}) });
+  }
+
   async getCustomerBookings(): Promise<any[]> {
     return this.request<any[]>('/api/v1/customer/bookings');
   }

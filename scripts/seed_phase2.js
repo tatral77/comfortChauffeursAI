@@ -17,7 +17,7 @@ function hashPassword(password) {
 const TEST_USERS = [
   {
     email: 'admin@comfortchauffeur.com',
-    fullName: 'Alexander Wright (Admin)',
+    fullName: 'Bilal Akbar',
     phone: '+44 20 3617 1118',
     roles: ['admin', 'operations']
   },

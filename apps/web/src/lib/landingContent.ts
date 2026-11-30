@@ -50,7 +50,7 @@ export function airportFaqs(a: AirportDef) {
 export const HOURLY_FAQS = [
   {
     q: 'What is the minimum booking for hourly hire?',
-    a: 'Hourly hire is listed with a minimum of 6 hours.'
+    a: 'Hourly hire is listed with a minimum of 3 hours.'
   },
   {
     q: 'What is the 10-hour day rate?',

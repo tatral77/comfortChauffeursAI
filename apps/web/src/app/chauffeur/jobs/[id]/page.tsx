@@ -10,6 +10,7 @@ import {
 } from '../../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
 import { useLiveTick } from '@/lib/useLiveTick';
+import { ChauffeurTripPanel } from '@/components/TripChargesPanels';
 
 const MILESTONES = [
   { key: 'planned', label: 'Assigned' },
@@ -396,6 +397,9 @@ export default function ChauffeurJobDetailPage() {
               </button>
             </div>
           </div>
+
+          {/* Mileage and costs for billing */}
+          <ChauffeurTripPanel jobId={job.id} status={job.service_status} />
 
           {/* Emergency Operations Protocol */}
           <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '20px' }}>

@@ -14,12 +14,53 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { getAdminDashboard } from '@/lib/api';
+import { staffCall } from '@/lib/staffApi';
+import { getStoredUser } from '@/lib/auth';
+import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const dlg = useDialogs();
+  const [resetting, setResetting] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  // Read after the page loads in the browser: the signed-in user is not known while the page is first built.
+  useEffect(() => { setIsAdmin(!!getStoredUser()?.roles?.includes('admin')); }, []);
+
+  const resetData = async () => {
+    const ok = await dlg.confirm({
+      title: 'Reset all booking and customer data?',
+      message: 'This permanently deletes every booking, quotation, invoice, payment record, job, message and enquiry, and every customer account. Staff, chauffeurs, vehicles and settings are kept. It cannot be undone.',
+      confirmLabel: 'Continue',
+      danger: true
+    });
+    if (!ok) return;
+    const typed = await dlg.prompt({
+      title: 'Type to confirm',
+      message: 'Type DELETE ALL DATA to delete everything listed above.',
+      inputLabel: 'Confirmation',
+      placeholder: 'DELETE ALL DATA',
+      confirmLabel: 'Delete everything',
+      danger: true,
+      required: true,
+      multiline: false
+    });
+    if (typed === null) return;
+    if (typed.trim() !== 'DELETE ALL DATA') return dlg.notify('Text did not match. Nothing was deleted.', 'error');
+    setResetting(true);
+    try {
+      const r = await staffCall('POST', 'admin/reset-data', { confirm: 'DELETE ALL DATA' });
+      dlg.notify(`Deleted ${r.bookings} bookings and ${r.customers} customers.`, 'success');
+      setData(await getAdminDashboard());
+    } catch (e: any) {
+      dlg.notify(e.message || 'Reset failed. Nothing was deleted.', 'error');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const tick = useLiveTick();
   useEffect(() => {
@@ -43,13 +84,20 @@ export default function AdminDashboardPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: '28px' }}>
+      <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+       <div>
         <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: '#FFFFFF', marginBottom: '8px' }}>
           Operations Overview
         </h1>
         <p style={{ color: 'var(--color-text-muted)', fontSize: '0.95rem' }}>
           Real-time metrics for booking requests, issued quotations, and operational alerts.
         </p>
+       </div>
+       {isAdmin && (
+         <button type="button" onClick={resetData} disabled={resetting} className="btn btn-outline" style={{ borderColor: '#EF4444', color: '#F87171' }}>
+           {resetting ? 'Deleting…' : 'Reset all data'}
+         </button>
+       )}
       </div>
 
       {/* KPI Cards */}

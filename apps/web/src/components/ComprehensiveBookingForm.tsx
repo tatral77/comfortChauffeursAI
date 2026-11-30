@@ -1,5 +1,6 @@
 'use client';
 
+import AddressInput from './AddressInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle, Copy, Minus, Plus, Save, Trash2 } from 'lucide-react';
@@ -429,9 +430,9 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
               <FormField id={`day-${j.id}`} label="Event day number" hint={`1 to ${days}`}>
                 <input id={`day-${j.id}`} type="number" min={1} max={days} className="form-input" value={j.dayNumber} onChange={(e) => setJ(j.id, 'dayNumber', e.target.value)} />
               </FormField>
-              <FormField id={`pa-${j.id}`} label="Pickup address" required><input id={`pa-${j.id}`} className="form-input" value={j.pickupAddress} onChange={(e) => setJ(j.id, 'pickupAddress', e.target.value)} placeholder="Address or postcode" /></FormField>
+              <FormField id={`pa-${j.id}`} label="Pickup address" required><AddressInput id={`pa-${j.id}`} className="form-input" value={j.pickupAddress} onChange={(t) => setJ(j.id, 'pickupAddress', t)} placeholder="Address or postcode" /></FormField>
               <FormField id={`pt-${j.id}`} label="Pickup date and time" required><input id={`pt-${j.id}`} type="datetime-local" className="form-input" value={j.pickupAt} onChange={(e) => { setJ(j.id, 'pickupAt', e.target.value); if (!j.dropoffAt || j.dropoffAt <= e.target.value) setJ(j.id, 'dropoffAt', addHours(e.target.value, 2)); }} /></FormField>
-              <FormField id={`da-${j.id}`} label={hourly ? 'Finish location' : 'Drop-off address'} required><input id={`da-${j.id}`} className="form-input" value={j.dropoffAddress} onChange={(e) => setJ(j.id, 'dropoffAddress', e.target.value)} /></FormField>
+              <FormField id={`da-${j.id}`} label={hourly ? 'Finish location' : 'Drop-off address'} required><AddressInput id={`da-${j.id}`} className="form-input" value={j.dropoffAddress} onChange={(t) => setJ(j.id, 'dropoffAddress', t)} /></FormField>
               <FormField id={`dt-${j.id}`} label={hourly ? 'Release time' : 'Drop-off date and time'} required><input id={`dt-${j.id}`} type="datetime-local" className="form-input" value={j.dropoffAt} min={j.pickupAt || undefined} onChange={(e) => setJ(j.id, 'dropoffAt', e.target.value)} /></FormField>
               <FormField id={`px-${j.id}`} label={`Passengers (up to ${cap(j.vehicleSlug)})`} required><input id={`px-${j.id}`} type="number" min={1} max={cap(j.vehicleSlug)} className="form-input" value={j.passengers} onChange={(e) => setJ(j.id, 'passengers', e.target.value)} /></FormField>
               <div className="grid-2" style={{ gap: 12 }}>

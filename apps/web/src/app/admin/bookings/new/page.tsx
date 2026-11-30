@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useDialogs } from '@/components/DialogProvider';
 import { londonLocalToIso, staffCall } from '@/lib/staffApi';
+import { BookingPaymentPanel } from '@/components/admin/BookingPaymentPanel';
+import AddressInput from '@/components/AddressInput';
+import FareEstimate from '@/components/FareEstimate';
 
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' };
 const input: React.CSSProperties = { width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#FFF' };
@@ -14,7 +17,7 @@ const SERVICES = [
   { value: 'point-to-point', label: 'Point to point' },
   { value: 'airport-pickup', label: 'Airport pickup (arrival)' },
   { value: 'airport-dropoff', label: 'Airport drop-off (departure)' },
-  { value: 'hourly-hire', label: 'Hourly hire (minimum 6 hours)' }
+  { value: 'hourly-hire', label: 'Hourly hire (minimum 3 hours)' }
 ];
 const SOURCES = [
   { value: 'phone', label: 'Phone call' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'walk_in', label: 'Walk-in' }, { value: 'other', label: 'Other' }
@@ -27,6 +30,9 @@ export default function AdminNewBookingPage() {
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [done, setDone] = useState<{ reference: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pickupPlace, setPickupPlace] = useState<string | undefined>();
+  const [dropPlace, setDropPlace] = useState<string | undefined>();
+  const [estimate, setEstimate] = useState<number | null>(null);
   const [f, setF] = useState({
     source: 'phone', service: 'point-to-point', vehicle: '', pickup: '', dropoff: '', when: '', hours: '6', pax: '1', large: '0', cabin: '0',
     name: '', email: '', phone: '', leadIsBooker: true, passName: '', passPhone: '', airport: AIRPORTS[0], terminal: '', flight: '', airline: '', notes: '', childSeats: '0', parking: false, meetGreet: false, signboard: ''
@@ -48,7 +54,7 @@ export default function AdminNewBookingPage() {
     if (!pickupIso) return dlg.notify('Enter the pickup date and time (London time).', 'error');
     const hours = isHourly ? Number(f.hours) : undefined;
     if (seats && Number(f.pax) > seats) return dlg.notify(`This vehicle seats up to ${seats} passengers.`, 'error');
-    if (isHourly && (!hours || hours < 6)) return dlg.notify('Hourly hire needs at least 6 hours.', 'error');
+    if (isHourly && (!hours || hours < 3)) return dlg.notify('Hourly hire needs at least 3 hours.', 'error');
     const dropIso = new Date(new Date(pickupIso).getTime() + (hours || 2) * 3600000).toISOString();
     const body: Record<string, unknown> = {
       enquirySource: f.source,
@@ -88,16 +94,17 @@ export default function AdminNewBookingPage() {
 
   if (done) {
     return (
-      <div style={{ maxWidth: 560 }}>
+      <div style={{ maxWidth: 640 }}>
         <div style={{ ...card, borderColor: 'var(--color-gold)' }} role="status">
           <CheckCircle2 size={32} color="#4ADE80" aria-hidden="true" />
           <h1 style={{ fontFamily: 'var(--font-serif)', color: '#FFF', fontSize: '1.6rem' }}>Booking {done.reference} created</h1>
-          <p style={{ color: '#CCC', lineHeight: 1.6 }}>The customer has been emailed an acknowledgement. Open the booking to create and send the quotation.</p>
+          <p style={{ color: '#CCC', lineHeight: 1.6 }}>The customer has been emailed an acknowledgement. Agree the fare and take payment below, or open the booking to prepare a detailed quotation.</p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link className="btn btn-primary" href={`/admin/bookings/${done.reference}`}>Open the booking</Link>
             <button type="button" className="btn btn-outline" onClick={() => { setDone(null); setF((p) => ({ ...p, pickup: '', dropoff: '', when: '', name: '', email: '', phone: '', notes: '' })); }}>Take another</button>
           </div>
         </div>
+        <BookingPaymentPanel reference={done.reference} bookingId={done.id} customerName={f.name} customerPhone={f.phone} customerEmail={f.email} suggestedFarePence={estimate} />
       </div>
     );
   }
@@ -118,9 +125,14 @@ export default function AdminNewBookingPage() {
         <div><label htmlFor="nb-when" style={label}>Pickup date and time *</label>
           <input id="nb-when" type="datetime-local" style={input} value={f.when} onChange={(e) => set('when', e.target.value)} required /></div>
         <div><label htmlFor="nb-pickup" style={label}>{isArrival ? 'Pickup (airport / terminal)' : 'Pickup address'} *</label>
-          <input id="nb-pickup" style={input} value={f.pickup} onChange={(e) => set('pickup', e.target.value)} required /></div>
+          <AddressInput id="nb-pickup" style={input} value={f.pickup} onChange={(t, id) => { set('pickup', t); setPickupPlace(id); }} required /></div>
         {!isHourly && <div><label htmlFor="nb-drop" style={label}>Drop-off address *</label>
-          <input id="nb-drop" style={input} value={f.dropoff} onChange={(e) => set('dropoff', e.target.value)} required /></div>}
+          <AddressInput id="nb-drop" style={input} value={f.dropoff} onChange={(t, id) => { set('dropoff', t); setDropPlace(id); }} required /></div>}
+        <div style={{ gridColumn: '1 / -1' }}>
+          <FareEstimate vehicleSlug={f.vehicle} serviceType={f.service} hours={isHourly ? Number(f.hours) || undefined : undefined}
+            pickup={{ text: f.pickup, placeId: pickupPlace }} dropoff={{ text: f.dropoff, placeId: dropPlace }} pickupDateTime={londonLocalToIso(f.when) || undefined}
+            extras={{ childSeats: Number(f.childSeats) || 0, airportParking: !!f.parking, meetAndGreet: !!f.meetGreet }} onQuote={(p) => setEstimate(p)} />
+        </div>
         {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum 6) *</label>
           <input id="nb-hours" type="number" min={6} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
         {(isArrival || isDeparture) && (

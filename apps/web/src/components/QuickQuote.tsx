@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import AddressInput from './AddressInput';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 
@@ -83,28 +84,23 @@ export const QuickQuote: React.FC = () => {
           <div className="quote-fields">
             <div className="quote-field">
               <label htmlFor="qq-pickup">{isArrival ? 'Arriving at (airport / terminal)' : isHourly ? 'Start address' : 'Pickup address'}</label>
-              <input
+              <AddressInput
                 id="qq-pickup"
-                type="text"
-                autoComplete="street-address"
                 required
-                maxLength={300}
                 placeholder={isArrival ? 'e.g. Heathrow Terminal 5' : 'Address or postcode'}
                 value={pickup}
-                onChange={(e) => setPickup(e.target.value)}
+                onChange={(text) => setPickup(text)}
               />
             </div>
             {!isHourly && (
               <div className="quote-field">
                 <label htmlFor="qq-dropoff">{isDeparture ? 'Departing from (airport / terminal)' : 'Drop-off address'}</label>
-                <input
+                <AddressInput
                   id="qq-dropoff"
-                  type="text"
                   required
-                  maxLength={300}
                   placeholder={isDeparture ? 'e.g. Gatwick North Terminal' : 'Address or postcode'}
                   value={dropoff}
-                  onChange={(e) => setDropoff(e.target.value)}
+                  onChange={(text) => setDropoff(text)}
                 />
               </div>
             )}

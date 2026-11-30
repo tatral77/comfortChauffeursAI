@@ -443,6 +443,11 @@ export class FinanceService {
           [newTotalPaid, newBalanceDue, paymentStatus, nextStatus, booking.id]
         );
 
+        // Charges added after the trip are settled once nothing is left to pay.
+        if (newBalanceDue === 0) {
+          await client.query(`UPDATE booking_charges SET status = 'paid', updated_at = NOW() WHERE booking_id = $1 AND status = 'approved';`, [booking.id]);
+        }
+
         // Mark attempt as succeeded
         await client.query(
           `UPDATE payment_attempts SET status = 'succeeded', updated_at = NOW() WHERE id = $1;`,

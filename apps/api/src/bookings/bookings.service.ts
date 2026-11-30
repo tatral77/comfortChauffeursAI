@@ -9,6 +9,8 @@ import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { AuthService } from '../auth/auth.service';
+import { PricingService } from '../places/pricing.service';
+import { PaymentLinksService } from '../finance/payment-links.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
 
@@ -20,7 +22,9 @@ export class BookingsService {
     private readonly db: DatabaseService,
     private readonly vehiclesService: VehiclesService,
     private readonly notifications: NotificationsService,
-    private readonly auth: AuthService
+    private readonly auth: AuthService,
+    private readonly pricing: PricingService,
+    private readonly paymentLinks: PaymentLinksService
   ) {}
 
   private generateReference(): string {
@@ -105,6 +109,36 @@ export class BookingsService {
     const airportParking = isAirportService && dto.airportParkingRequested === true;
     const childSeats = Math.max(0, Math.min(2, Math.trunc(dto.childSeats || 0)));
 
+    // A return journey: the passenger travels back too. The return leg ends at the pickup unless the customer chose another place.
+    const returnJourney = dto.serviceType !== SERVICE_TYPES.HOURLY_HIRE && dto.returnJourney === true;
+    let returnDate: Date | null = null;
+    if (returnJourney) {
+      returnDate = dto.returnDateTime ? new Date(dto.returnDateTime) : null;
+      if (!returnDate || isNaN(returnDate.getTime())) throw new BadRequestException('Enter the date and time for the return journey.');
+      if (returnDate <= pickupDate) throw new BadRequestException('The return journey must be after the pickup.');
+    }
+    const returnAddress = returnJourney ? (dto.returnAddress || '').trim() || dto.pickupAddress : null;
+
+    // The fare, from the vehicle's own rates, with VAT on its own line. If it cannot be worked out (for example the map service
+    // is unavailable) the booking is still taken and the office confirms the price.
+    let quote: any = null;
+    try {
+      const q: any = await this.pricing.quote({
+        vehicleSlug: dto.vehicleSlug,
+        serviceType: dto.serviceType,
+        hours: dto.hourlyHours,
+        pickupDateTime: dto.pickupDateTime,
+        pickup: { placeId: dto.pickupPlaceId, address: dto.pickupAddress },
+        dropoff: { placeId: dto.dropoffPlaceId, address: dto.dropoffAddress },
+        returnJourney,
+        returnTo: returnJourney ? { placeId: dto.returnAddress ? dto.returnPlaceId : dto.pickupPlaceId, address: returnAddress || dto.pickupAddress } : undefined,
+        extras: { childSeats, airportParking, meetAndGreet: isAirportService && dto.meetAndGreetRequested === true }
+      });
+      if (q?.available) quote = q;
+    } catch (e: any) {
+      this.logger.warn(`Fare not worked out for the new booking: ${e?.message || e}`);
+    }
+
     const reference = this.generateReference();
     const submittedAt = new Date().toISOString();
 
@@ -123,6 +157,8 @@ export class BookingsService {
     // Passwords never go into emails, logs or stored payloads.
     const { password: _pw, confirmPassword: _cpw, ...safeDto } = dto as any;
 
+    // A guest whose email already belongs to a customer account is told to sign in, not left thinking they have none.
+    let existingAccount = false;
     // Check if a registered user exists with bookerEmail to ensure proper attribution
     if (!customerUserId && dto.bookerEmail) {
       try {
@@ -132,6 +168,7 @@ export class BookingsService {
         );
         if (profileMatch.rows.length > 0) {
           customerUserId = profileMatch.rows[0].id;
+          existingAccount = true;
         }
       } catch (e) {
         // Fall back to provided customerUserId
@@ -156,8 +193,12 @@ export class BookingsService {
           status,
           terms_version,
           privacy_version,
-          submitted_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          submitted_at,
+          fare_net_pence,
+          fare_vat_pence,
+          fare_total_pence,
+          fare_details
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         RETURNING id`,
         [
           reference,
@@ -172,7 +213,21 @@ export class BookingsService {
           'requested',
           '2026-v1',
           '2026-v1',
-          submittedAt
+          submittedAt,
+          quote ? quote.netPence : null,
+          quote ? quote.vatPence : null,
+          quote ? quote.totalPence : null,
+          quote
+            ? JSON.stringify({
+                lines: quote.lines,
+                vatRatePercent: quote.vatRatePercent,
+                miles: quote.miles ?? null,
+                legMiles: quote.legMiles,
+                returnJourney,
+                includedMiles: quote.includedMiles ?? null,
+                billableHours: quote.billableHours ?? null
+              })
+            : null
         ]
       );
 
@@ -219,8 +274,12 @@ export class BookingsService {
           airport_details,
           review_flags,
           child_seats,
-          airport_parking
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+          airport_parking,
+          return_journey,
+          return_address,
+          return_at,
+          quoted_miles
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
         [
           bookingId,
           vehicle.id,
@@ -239,7 +298,11 @@ export class BookingsService {
           airportDetails ? JSON.stringify(airportDetails) : null,
           JSON.stringify(reviewFlags),
           childSeats,
-          airportParking
+          airportParking,
+          returnJourney,
+          returnAddress,
+          returnDate ? returnDate.toISOString() : null,
+          quote && quote.type === 'transfer' ? quote.miles : null
         ]
       );
 
@@ -347,14 +410,34 @@ export class BookingsService {
       })
       .catch(() => undefined);
 
+    // A link the customer can use to pay the fare straight away. It is optional: unpaid bookings can be paid later.
+    let paymentToken: string | undefined;
+    if (quote && createdBookingId && quote.totalPence > 0) {
+      try {
+        const link: any = await this.paymentLinks.createCustomerLink((customerUserId || null) as any, {
+          booking_id: createdBookingId,
+          idempotency_key: `booking-pay-${createdBookingId}`,
+          expires_in_hours: 72
+        });
+        paymentToken = link.token;
+      } catch (e: any) {
+        this.logger.warn(`Payment link not created for ${reference}: ${e?.message || e}`);
+      }
+    }
+
     return {
       reference,
+      fare: quote
+        ? { netPence: quote.netPence, vatPence: quote.vatPence, totalPence: quote.totalPence, vatRatePercent: quote.vatRatePercent, lines: quote.lines }
+        : undefined,
+      paymentToken,
       status: 'requested',
       message: accountPending
         ? 'Your request has been received and is subject to availability and confirmation by Comfort Chauffeurs. We have emailed you a link: confirm your email address to open your customer portal.'
         : 'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
       submittedAt,
-      accountPending
+      accountPending,
+      existingAccount
     };
   }
 

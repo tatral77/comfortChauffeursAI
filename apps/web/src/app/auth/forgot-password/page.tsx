@@ -8,6 +8,10 @@ import { requestPasswordReset } from '@/lib/authRecovery';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
+  React.useEffect(() => {
+    const e = new URLSearchParams(window.location.search).get('email');
+    if (e && /^[^\s@]+@[^\s@]+$/.test(e)) setEmail(e.slice(0, 254));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);

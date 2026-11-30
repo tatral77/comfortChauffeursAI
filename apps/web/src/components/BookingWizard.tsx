@@ -28,6 +28,9 @@ import {
   HOURLY_HIRE_MINIMUM_HOURS
 } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
+import AddressInput from './AddressInput';
+import FareEstimate, { LaterChargesNotice, money } from './FareEstimate';
+import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
@@ -50,6 +53,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const draftReady = useRef(false);
   // A guest sets a password with the booking; that creates their portal account. Never kept in the saved draft.
   const [signedIn, setSignedIn] = useState(true);
+  const [createAccount, setCreateAccount] = useState(false);
+  // Google place ids of the addresses picked from the suggestions, used to measure the driving distance.
+  const [pickupPlaceId, setPickupPlaceId] = useState<string | undefined>();
+  const [dropoffPlaceId, setDropoffPlaceId] = useState<string | undefined>();
+  // The return leg ends at the pickup unless the customer changes it; once they do, it stops following the pickup.
+  const [returnPlaceId, setReturnPlaceId] = useState<string | undefined>();
+  const [returnTouched, setReturnTouched] = useState(false);
   const [guestPassword, setGuestPassword] = useState('');
   const [guestPassword2, setGuestPassword2] = useState('');
   useEffect(() => { setSignedIn(!!getStoredUser()); }, []);
@@ -74,7 +84,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     passengerName: '',
     passengerPhone: '',
     journeyNotes: '',
-    hourlyHours: 6,
+    hourlyHours: 3,
     termsAccepted: false,
     arrivalAirport: 'LHR',
     departureAirport: 'LHR',
@@ -87,6 +97,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     meetAndGreetRequested: false,
     airportParkingRequested: false,
     childSeats: 0,
+    returnJourney: false,
+    returnAddress: '',
+    returnDateTime: '',
     signboardName: '',
     scheduledFlightDepartureDateTime: '',
     desiredAirportArrivalDateTime: ''
@@ -137,7 +150,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
           if (when) {
             const start = new Date(when);
             const end = new Date(start);
-            end.setHours(end.getHours() + (next.serviceType === 'hourly-hire' ? Number(prev.hourlyHours) || 6 : 2));
+            end.setHours(end.getHours() + (next.serviceType === 'hourly-hire' ? Number(prev.hourlyHours) || 3 : 2));
             next.pickupDateTime = when;
             next.requestedDropoffDateTime = toIsoLocal(end);
             next.flightDate = when.split('T')[0];
@@ -182,7 +195,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     if (!derivesEnd || !formData.pickupDateTime) return;
     const start = new Date(formData.pickupDateTime);
     if (Number.isNaN(start.getTime())) return;
-    const hours = formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? Math.max(Number(formData.hourlyHours) || 6, 1) : 2;
+    const hours = formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? Math.max(Number(formData.hourlyHours) || 3, 1) : 2;
     const end = new Date(start.getTime() + hours * 3600000);
     const pad = (n: number) => String(n).padStart(2, '0');
     const iso = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`;
@@ -237,6 +250,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         }
       }
 
+      if (formData.returnJourney && formData.serviceType !== SERVICE_TYPES.HOURLY_HIRE) {
+        if (!formData.returnDateTime) errs.push('Enter the date and time for your return journey.');
+        else if (new Date(formData.returnDateTime) <= pickup) errs.push('The return journey must be after your pickup.');
+      }
+
       if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !formData.arrivalAirport) {
         errs.push('Arrival airport is required.');
       }
@@ -259,7 +277,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         errs.push('A valid booker email address is required.');
       }
       if (!formData.bookerPhone.trim()) errs.push('Booker telephone number is required.');
-      if (!signedIn) {
+      if (!signedIn && createAccount) {
         if (guestPassword.length < 10) errs.push('Choose a password of at least 10 characters for your customer account.');
         else if (guestPassword !== guestPassword2) errs.push('The two passwords do not match.');
       }
@@ -300,7 +318,16 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     setErrors([]);
 
     try {
-      const payload = signedIn ? formData : { ...formData, password: guestPassword, confirmPassword: guestPassword2 };
+      const withPlaces: CreateBookingRequestDto = {
+        ...formData,
+        returnJourney: formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? false : !!formData.returnJourney,
+        returnAddress: formData.returnJourney ? formData.returnAddress || formData.pickupAddress : undefined,
+        returnDateTime: formData.returnJourney ? formData.returnDateTime : undefined,
+        pickupPlaceId,
+        dropoffPlaceId,
+        returnPlaceId: formData.returnJourney ? returnPlaceId : undefined
+      };
+      const payload = signedIn || !createAccount ? withPlaces : { ...withPlaces, password: guestPassword, confirmPassword: guestPassword2 };
       const result = await submitBookingRequest(payload, idempotencyKey);
       setGuestPassword('');
       setGuestPassword2('');
@@ -381,6 +408,43 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             <strong style={{ color: '#FFFFFF' }}>{formData.bookerEmail}</strong>.
           </p>
         </div>
+
+        {submissionResult.fare && (
+          <div role="note" style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', textAlign: 'left', marginBottom: '32px' }}>
+            <p style={{ color: '#FFFFFF', fontWeight: 600, margin: '0 0 10px' }}>Your fare</p>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '0.92rem', color: '#CBD5E1' }}>
+              {submissionResult.fare.lines.map((l, i) => (
+                <li key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}><span>{l.label}</span><span>{money(l.amountPence)}</span></li>
+              ))}
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0 2px', borderTop: '1px solid #232B32', marginTop: 6 }}><span>Subtotal before VAT</span><span>{money(submissionResult.fare.netPence)}</span></li>
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}><span>VAT at {submissionResult.fare.vatRatePercent}%</span><span>{money(submissionResult.fare.vatPence)}</span></li>
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', color: '#FFFFFF', fontWeight: 700 }}><span>Total</span><span>{money(submissionResult.fare.totalPence)}</span></li>
+            </ul>
+            {submissionResult.paymentToken && (
+              <div style={{ marginTop: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                <a className="btn btn-primary" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} now</a>
+                <span style={{ color: '#94A3B8', fontSize: '0.85rem' }}>Or pay later: this payment link works for 72 hours, and you can pay from your customer account.</span>
+              </div>
+            )}
+            <LaterChargesNotice />
+          </div>
+        )}
+
+        {submissionResult.existingAccount && (
+          <div
+            role="note"
+            style={{ backgroundColor: 'rgba(215, 182, 93, 0.08)', border: '1px solid var(--color-gold)', padding: '20px', textAlign: 'left', marginBottom: '32px' }}
+          >
+            <p style={{ color: '#FFFFFF', fontWeight: 600, marginBottom: '8px' }}>You already have a Comfort Chauffeurs account</p>
+            <p style={{ fontSize: '0.9rem', color: '#CBD5E1', marginBottom: '16px' }}>
+              {formData.bookerEmail} is already registered, so this booking has been added to your account. Sign in to your customer portal to follow it, manage your trips and pay.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              <a className="btn btn-primary" href={`/auth/login?email=${encodeURIComponent(formData.bookerEmail)}&next=${encodeURIComponent('/customer/dashboard')}`}>Go to customer portal</a>
+              <a className="btn btn-outline" href={`/auth/forgot-password?email=${encodeURIComponent(formData.bookerEmail)}`}>Forgot your password? Reset it</a>
+            </div>
+          </div>
+        )}
 
         {/* Summary Details */}
         <div
@@ -652,17 +716,17 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               >
                 <FormField
                   id="hourlyHours"
-                  label="Hire Duration (Minimum 6 Hours)"
-                  hint="Our published luxury chauffeuring requires a minimum 6-hour continuous booking."
+                  label="Hire Duration (Minimum 3 Hours)"
+                  hint="Minimum 3 hours. Each hour includes 10 miles; extra time or miles are charged after the journey."
                   required
                 >
                   <input
                     id="hourlyHours"
                     type="number"
-                    min={6}
+                    min={3}
                     max={72}
                     className="form-input"
-                    value={formData.hourlyHours || 6}
+                    value={formData.hourlyHours || 3}
                     onChange={(e) => handleChange('hourlyHours', parseInt(e.target.value, 10))}
                   />
                 </FormField>
@@ -674,16 +738,19 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <FormField
                 id="pickupAddress"
                 label="Pickup Address / Postcode"
-                hint="Manual address entry supported without third-party autocomplete requirement."
+                hint="Start typing for suggestions, or enter the full address."
                 required
               >
-                <input
+                <AddressInput
                   id="pickupAddress"
-                  type="text"
                   className="form-input"
                   placeholder="e.g. 515 Battersea Park Rd, London SW11 8BN"
                   value={formData.pickupAddress}
-                  onChange={(e) => handleChange('pickupAddress', e.target.value)}
+                  onChange={(text, placeId) => {
+                    setFormData((prev) => ({ ...prev, pickupAddress: text, ...(prev.returnJourney && !returnTouched ? { returnAddress: text } : {}) }));
+                    setPickupPlaceId(placeId);
+                    if (formData.returnJourney && !returnTouched) setReturnPlaceId(placeId);
+                  }}
                 />
               </FormField>
 
@@ -693,16 +760,74 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 hint="Full destination address, venue or hotel."
                 required
               >
-                <input
+                <AddressInput
                   id="dropoffAddress"
-                  type="text"
                   className="form-input"
                   placeholder="e.g. Mayfair, London W1J or Heathrow T5"
                   value={formData.dropoffAddress}
-                  onChange={(e) => handleChange('dropoffAddress', e.target.value)}
+                  onChange={(text, placeId) => { handleChange('dropoffAddress', text); setDropoffPlaceId(placeId); }}
                 />
               </FormField>
             </div>
+
+            {/* Return journey: the passenger travels back too, charged at the full rate both ways */}
+            {formData.serviceType !== SERVICE_TYPES.HOURLY_HIRE && (
+              <div style={{ margin: '4px 0 18px' }}>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', color: '#E5E7EB' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!formData.returnJourney}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setFormData((prev) => {
+                        if (!on) return { ...prev, returnJourney: false };
+                        const start = new Date(prev.pickupDateTime);
+                        let when = prev.returnDateTime;
+                        if (!when && !Number.isNaN(start.getTime())) {
+                          const back = new Date(start.getTime() + 4 * 3600000);
+                          const pad = (n: number) => String(n).padStart(2, '0');
+                          when = `${back.getFullYear()}-${pad(back.getMonth() + 1)}-${pad(back.getDate())}T${pad(back.getHours())}:${pad(back.getMinutes())}`;
+                        }
+                        return { ...prev, returnJourney: true, returnAddress: prev.returnAddress || prev.pickupAddress, returnDateTime: when };
+                      });
+                      if (on && !returnTouched) setReturnPlaceId(pickupPlaceId);
+                    }}
+                  />
+                  <span><strong>Return journey</strong>: I will travel back too</span>
+                </label>
+                {formData.returnJourney && (
+                  <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '16px', marginTop: 10 }}>
+                    <div className="grid-2">
+                      <FormField id="returnAddress" label="Return drop-off" hint="Filled in with your pickup address. Change it if you are returning somewhere else.">
+                        <AddressInput
+                          id="returnAddress"
+                          className="form-input"
+                          placeholder="Where should we take you back to?"
+                          value={formData.returnAddress || ''}
+                          onChange={(text, placeId) => { setReturnTouched(true); handleChange('returnAddress', text); setReturnPlaceId(placeId); }}
+                        />
+                      </FormField>
+                      <FormField id="returnDateTime" label="Return pickup date & time (Europe/London)" hint="When we collect you from your drop-off address." required>
+                        <input id="returnDateTime" type="datetime-local" className="form-input" value={formData.returnDateTime || ''} onChange={(e) => handleChange('returnDateTime', e.target.value)} />
+                      </FormField>
+                    </div>
+                    <p style={{ color: '#94A3B8', fontSize: '0.82rem', margin: '8px 0 0' }}>With a return journey every mile you travel is charged at the full per-mile rate, and there is no separate empty-return charge.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <FareEstimate
+              vehicleSlug={formData.vehicleSlug}
+              serviceType={formData.serviceType}
+              hours={Number(formData.hourlyHours) || undefined}
+              pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+              dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+              returnJourney={!!formData.returnJourney}
+              returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+              pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+              extras={{ childSeats: formData.childSeats || 0, airportParking: !!formData.airportParkingRequested, meetAndGreet: !!formData.meetAndGreetRequested }}
+            />
 
             {/* Dates */}
             <div className={derivesEnd ? undefined : 'grid-2'}>
@@ -847,7 +972,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '24px' }}>
               <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '0 0 6px' }}>Optional services</h4>
               <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
-                Choose only what you need. Extras are priced on your written quotation.
+                Choose only what you need. Prices for extras are shown in your estimate on the review step.
               </p>
               <FormField id="childSeats" label="Child seats">
                 <select
@@ -932,8 +1057,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               3. Booker & Passenger Details
             </h2>
             <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
-              Provide the details of the person making the booking and lead passenger.
+              No account needed. Tell us who to contact about this booking. Fields marked * are required.
             </p>
+
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Your details</h4>
 
             <div className="grid-2">
               <FormField id="bookerName" label="Full Name" required>
@@ -970,7 +1097,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               />
             </FormField>
 
-            <div style={{ margin: '20px 0' }}>
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '28px 0 12px', paddingTop: 20, borderTop: '1px solid #232B32' }}>Who is travelling</h4>
+            <div style={{ margin: '0 0 20px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -1020,24 +1148,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               </div>
             )}
 
-            {!signedIn && (
-              <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '20px' }}>
-                <h4 style={{ color: 'var(--color-gold)', fontSize: '1rem', margin: '0 0 6px' }}>Your customer account</h4>
-                <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
-                  Choose a password to complete your booking. We create your account with it and email you a link; click the link to switch your portal on and go straight to it.
-                  Your booking goes ahead either way. Already have an account? <Link href="/auth/login?next=/book" style={{ color: 'var(--color-gold)' }}>Sign in</Link> first.
-                </p>
-                <div className="grid-2">
-                  <FormField id="guestPassword" label="Password" required hint="At least 10 characters.">
-                    <input id="guestPassword" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
-                  </FormField>
-                  <FormField id="guestPassword2" label="Re-enter password" required>
-                    <input id="guestPassword2" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword2} onChange={(e) => setGuestPassword2(e.target.value)} />
-                  </FormField>
-                </div>
-              </div>
-            )}
-
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '28px 0 12px', paddingTop: 20, borderTop: '1px solid #232B32' }}>Special requests</h4>
             <FormField id="journeyNotes" label="Special Requests / Notes (Optional)">
               <textarea
                 id="journeyNotes"
@@ -1048,6 +1159,41 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 onChange={(e) => handleChange('journeyNotes', e.target.value)}
               />
             </FormField>
+
+            {!signedIn && (
+              <div style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid #232B32' }}>
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Optional</h4>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={createAccount}
+                    onChange={(e) => setCreateAccount(e.target.checked)}
+                    style={{ width: '18px', height: '18px', marginTop: 2, accentColor: 'var(--color-gold)' }}
+                  />
+                  <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                    Also create an account to manage my bookings
+                    <span style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', marginTop: 2 }}>
+                      Track your trips, quotes and receipts online. Already have an account? <Link href="/auth/login?next=/book" style={{ color: 'var(--color-gold)' }}>Sign in</Link> first.
+                    </span>
+                  </span>
+                </label>
+                {createAccount && (
+                  <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginTop: 14 }}>
+                    <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
+                      Your booking goes ahead either way. We email you a link; click it to switch your account on.
+                    </p>
+                    <div className="grid-2">
+                      <FormField id="guestPassword" label="Password" required hint="At least 10 characters.">
+                        <input id="guestPassword" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
+                      </FormField>
+                      <FormField id="guestPassword2" label="Re-enter password" required>
+                        <input id="guestPassword2" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword2} onChange={(e) => setGuestPassword2(e.target.value)} />
+                      </FormField>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
               <button type="button" onClick={handleBack} className="btn btn-outline">
@@ -1069,9 +1215,24 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               4. Review & Submit Request
             </h2>
             <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
-              Please inspect all details before submitting. No payment is taken online; our team
-              will verify vehicle availability and confirm pricing with you.
+              Please inspect all details before submitting. The fare below is worked out from your vehicle and journey, with VAT shown separately. You can pay it
+              as soon as you submit, or later; our team confirms availability.
             </p>
+
+            <div style={{ marginBottom: '24px' }}>
+              <FareEstimate
+                vehicleSlug={formData.vehicleSlug}
+                serviceType={formData.serviceType}
+                hours={Number(formData.hourlyHours) || undefined}
+                pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+                dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+                returnJourney={!!formData.returnJourney}
+                returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+                showNotice
+                pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+                extras={{ childSeats: formData.childSeats || 0, airportParking: !!formData.airportParkingRequested, meetAndGreet: !!formData.meetAndGreetRequested }}
+              />
+            </div>
 
             <div
               style={{

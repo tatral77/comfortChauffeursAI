@@ -12,6 +12,7 @@ import {
   Keyboard,
   TouchableWithoutFeedback,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollViewInstance
 } from 'react-native';
@@ -28,6 +29,7 @@ import { RideReviewCard } from '../../../src/components/RideReviewCard';
 import { ChatLink } from '../../../src/components/ChatLink';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
+import { WEB_BASE_URL, gbp } from '../../../src/components/FareCard';
 
 export default function TripDetailsScreen() {
   const router = useRouter();
@@ -40,6 +42,10 @@ export default function TripDetailsScreen() {
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The fare, charges added after the trip, and what is still to pay.
+  const [charges, setCharges] = useState<any>(null);
+  const [paying, setPaying] = useState(false);
+  const tick = useRef(0);
 
   // Messaging state
   const [msgInput, setMsgInput] = useState('');
@@ -64,6 +70,7 @@ export default function TripDetailsScreen() {
       setError(null);
       const bData = await api.getCustomerBooking(reference);
       setBooking(bData);
+      api.getBookingCharges(reference).then(setCharges).catch(() => undefined);
 
       if (bData?.id) {
         try {
@@ -86,6 +93,8 @@ export default function TripDetailsScreen() {
       if (!reference) return;
       try {
         const bData = await api.getCustomerBooking(reference);
+        // Charges change rarely: look again about every 15 seconds.
+        if (++tick.current % 5 === 0) api.getBookingCharges(reference).then(setCharges).catch(() => undefined);
         if (bData) {
           setBooking(bData);
           if (bData.id) {
@@ -130,6 +139,19 @@ export default function TripDetailsScreen() {
       Alert.alert('Error', err.message || 'Failed to send message.');
     } finally {
       setSendingMsg(false);
+    }
+  };
+
+  // Pay what is still owed on the booking on the hosted payment page.
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      const link = await api.payBookingCharges(reference);
+      await Linking.openURL(`${WEB_BASE_URL}/pay/${link.token}`);
+    } catch (err: any) {
+      Alert.alert('Payment', err.message || 'Could not open the payment page. Please try again.');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -193,7 +215,11 @@ export default function TripDetailsScreen() {
       dropoffAddress: job.dropoffAddress || '',
       pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
       pickupTime: '10:00',
-      hourlyHours: job.hourlyHours || 6,
+      hourlyHours: job.hourlyHours || 3,
+      returnJourney: false,
+      returnAddress: '',
+      returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      returnTime: '14:00',
       passengers: job.passengers || 1,
       largeSuitcases: job.largeSuitcases || 1,
       cabinBags: job.cabinBags || 1,
@@ -343,6 +369,46 @@ export default function TripDetailsScreen() {
             </View>
           )}
         </View>
+
+        {/* Fare, charges after the trip, and payment */}
+        {charges && charges.farePence != null && (
+          <View style={styles.card}>
+            <Text style={styles.cardHeaderSmall}>FARE & PAYMENTS</Text>
+            {charges.bookingFare && (
+              <View style={styles.payRow}>
+                <Text style={styles.payKey}>Booking fare (VAT {gbp(charges.bookingFare.vatPence)} included)</Text>
+                <Text style={styles.payVal}>{gbp(charges.bookingFare.totalPence)}</Text>
+              </View>
+            )}
+            {(charges.charges || []).map((c: any) => (
+              <View key={c.id} style={styles.payRow}>
+                <Text style={[styles.payKey, { flex: 1, paddingRight: 8 }]}>
+                  {c.description}{c.vatPence > 0 ? ` (VAT ${gbp(c.vatPence)} included)` : ''}
+                </Text>
+                <Text style={styles.payVal}>{gbp(c.totalPence)}</Text>
+              </View>
+            ))}
+            <View style={[styles.payRow, styles.payRowTop]}>
+              <Text style={styles.payKey}>Paid</Text>
+              <Text style={styles.payVal}>{gbp(charges.paidPence || 0)}</Text>
+            </View>
+            <View style={styles.payRow}>
+              <Text style={styles.payTotalKey}>{charges.outstandingPence > 0 ? 'To pay' : 'Balance'}</Text>
+              <Text style={styles.payTotalKey}>{gbp(charges.outstandingPence || 0)}</Text>
+            </View>
+            {charges.outstandingPence > 0 && booking?.status !== 'cancelled' && (
+              <PrimaryButton
+                title={paying ? 'OPENING PAYMENT...' : `PAY ${gbp(charges.outstandingPence)}`}
+                onPress={handlePay}
+                disabled={paying}
+                style={{ marginTop: spacing.md }}
+              />
+            )}
+            <Text style={styles.payNote}>
+              Waiting time, parking, tolls and any extra time or miles are added after your journey, itemised here with VAT where it applies.
+            </Text>
+          </View>
+        )}
 
         {/* Itinerary Timeline */}
         <ItineraryTimeline
@@ -775,6 +841,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.md
   },
+  payRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
+  payRowTop: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', marginTop: 6, paddingTop: 8 },
+  payKey: { color: colors.textSecondary, fontSize: typography.fontSize.xs },
+  payVal: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: '600' },
+  payTotalKey: { color: colors.gold, fontSize: typography.fontSize.body, fontWeight: '700' },
+  payNote: { color: colors.textSecondary, fontSize: 11, lineHeight: 16, marginTop: spacing.sm },
   cardHeaderSmall: {
     color: colors.gold,
     fontSize: 10,

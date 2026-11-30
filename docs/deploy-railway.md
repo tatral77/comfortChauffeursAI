@@ -40,6 +40,7 @@ Variables:
 | `SMTP_HOST` `SMTP_PORT` `SMTP_SECURE` `SMTP_USER` `SMTP_PASSWORD` | GoDaddy values (`smtpout.secureserver.net`, `465`, `true`) |
 | `EMAIL_FROM` `CONTACT_TO_EMAIL` `BOOKING_TO_EMAIL` | `info@comfortchauffeur.com` |
 | `EMAIL_TEST_MODE` | `false` |
+| `ALLOW_DATA_RESET` | leave unset in production. Set `true` only to let an admin wipe all bookings and customers from the dashboard (go-live clean-up), then remove it. |
 | `SCAN_ALLOW_BUILTIN_ONLY` | `true` (no ClamAV on Railway; without this every upload stays quarantined in production) |
 | `STRIPE_WEBHOOK_SECRET` | from Stripe (if used) |
 | `CAPTCHA_SECRET` / `CAPTCHA_REQUIRED` | as in your current `.env` |

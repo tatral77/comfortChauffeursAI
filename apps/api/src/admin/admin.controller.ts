@@ -19,6 +19,13 @@ import { Roles } from '../auth/roles.decorator';
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
+  /** Wipes every booking and every customer-only account. Admin only; typed confirmation required. */
+  @Post('reset-data')
+  @Roles('admin')
+  async resetData(@Body() body: { confirm?: string }, @Req() req: any) {
+    return this.adminService.resetBookingAndCustomerData(body?.confirm, req.user);
+  }
+
   @Get('dashboard')
   @Roles('admin', 'operations', 'finance', 'customer_support')
   async getDashboard() {

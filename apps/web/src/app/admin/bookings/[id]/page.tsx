@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
+import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
 import BookingRequestsPanel from '@/components/admin/BookingRequestsPanel';
 import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
@@ -571,6 +572,7 @@ export default function AdminBookingDetailPage() {
       </div>
       {booking && (
         <div style={{ margin: '24px 0 0 0' }}>
+          <AdminTripChargesPanel bookingId={booking.id} />
           <AdminWaitingPanel bookingId={booking.id} canRecalculate={!!getStoredUserForWaiting()?.roles?.some((r: string) => r === 'admin' || r === 'finance')} />
         </div>
       )}

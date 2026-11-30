@@ -21,6 +21,11 @@ export interface BookingDraftState {
   pickupDate: string; // YYYY-MM-DD
   pickupTime: string; // HH:mm
   hourlyHours: number;
+  /** The passenger travels back too: full per-mile rate both ways. */
+  returnJourney: boolean;
+  returnAddress: string;
+  returnDate: string; // YYYY-MM-DD
+  returnTime: string; // HH:mm
   passengers: number;
   largeSuitcases: number;
   cabinBags: number;
@@ -59,7 +64,11 @@ export const initialBookingDraft: BookingDraftState = {
   dropoffAddress: '',
   pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
   pickupTime: '10:00',
-  hourlyHours: 6,
+  hourlyHours: 3,
+  returnJourney: false,
+  returnAddress: '',
+  returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+  returnTime: '14:00',
   passengers: 1,
   largeSuitcases: 1,
   cabinBags: 1,

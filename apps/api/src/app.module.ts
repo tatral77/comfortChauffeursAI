@@ -6,6 +6,8 @@ import { DatabaseModule } from './database/database.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { EmailOutboxModule } from './outbox/email-outbox.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { PlacesModule } from './places/places.module';
+import { TripsModule } from './trips/trips.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { ContactModule } from './contact/contact.module';
 import { HealthController } from './health/health.controller';
@@ -49,6 +51,8 @@ import { SiteContentModule } from './site-content/site-content.module';
     IdempotencyModule,
     EmailOutboxModule,
     VehiclesModule,
+    PlacesModule,
+    TripsModule,
     BookingsModule,
     ContactModule,
     AuthModule,

@@ -43,6 +43,14 @@ export class PaymentLinksService {
       const inv = (await db.query(`SELECT total_gross_pence FROM customer_invoices WHERE booking_id = $1 AND status <> 'void' ORDER BY created_at DESC LIMIT 1`, [bookingId])).rows[0];
       if (inv) fare = Number(inv.total_gross_pence);
     }
+    // Last, the fare worked out from the vehicle's rates when the booking was made.
+    if (fare == null) {
+      const snap = (await db.query(`SELECT fare_total_pence FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+      if (snap?.fare_total_pence != null) fare = Number(snap.fare_total_pence);
+    }
+    // Charges added after the trip (waiting, parking, tolls, extra time or miles) once the office has approved them.
+    const later = Number((await db.query(`SELECT COALESCE(SUM(total_pence), 0)::bigint AS n FROM booking_charges WHERE booking_id = $1 AND status IN ('approved', 'paid')`, [bookingId])).rows[0].n);
+    if (later > 0) fare = (fare ?? 0) + later;
     const held = Number((await db.query(`SELECT COALESCE(SUM(amount_pence), 0)::bigint AS n FROM collection_declarations WHERE booking_id = $1 AND status IN ('declared', 'verified', 'disputed')`, [bookingId])).rows[0].n);
     const paid = Number(b.total_paid_pence || 0);
     return { booking: b, farePence: fare, paidPence: paid, heldBySupplierPence: held, outstandingPence: fare == null ? null : Math.max(0, fare - paid - held) };
@@ -266,6 +274,7 @@ export class PaymentLinksService {
       const status = balance === 0 ? 'paid' : 'part_paid';
       const next = ['quoted', 'under_review', 'submitted'].includes(bk.status) ? 'confirmed' : bk.status;
       await client.query(`UPDATE bookings SET total_paid_pence = $1, balance_due_pence = $2, payment_status = $3, status = $4, updated_at = NOW() WHERE id = $5`, [newPaid, balance, status, next, dto.booking_id]);
+      if (balance === 0) await client.query(`UPDATE booking_charges SET status = 'paid', updated_at = NOW() WHERE booking_id = $1 AND status = 'approved'`, [dto.booking_id]);
 
       const cr = (await client.query(
         `INSERT INTO cash_receipts (booking_id, transaction_id, amount_pence, received_on, received_by, receipt_reference, note, idempotency_key)

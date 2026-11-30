@@ -27,6 +27,7 @@ import {
 import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
+import { FareCard } from '../../src/components/FareCard';
 
 const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6';
 
@@ -82,7 +83,7 @@ export default function CustomerBookScreen() {
     bookingDraftStorage.getDraft().then((saved) => {
       if (!mounted) return;
       if (saved && !isRepeat) {
-        setDraft(saved);
+        setDraft({ ...initialBookingDraft, ...saved });
       } else {
         setDraft((prev) => ({
           ...prev,
@@ -193,9 +194,24 @@ export default function CustomerBookScreen() {
         }
       }
 
+      if (draft.returnJourney && draft.serviceType !== 'hourly-hire') {
+        if (!draft.returnDate || !draft.returnTime) {
+          setErrorMessage('Please choose the date and time for your return journey.');
+          return false;
+        }
+        const [ry, rmo, rd] = draft.returnDate.split('-').map(Number);
+        const [rh, rmi] = draft.returnTime.split(':').map(Number);
+        const [py, pmo, pd] = draft.pickupDate.split('-').map(Number);
+        const [ph, pmi] = draft.pickupTime.split(':').map(Number);
+        if (new Date(ry, (rmo || 1) - 1, rd || 1, rh || 0, rmi || 0).getTime() <= new Date(py, (pmo || 1) - 1, pd || 1, ph || 0, pmi || 0).getTime()) {
+          setErrorMessage('The return journey must be after your pickup.');
+          return false;
+        }
+      }
+
       if (draft.serviceType === 'hourly-hire') {
-        if (!draft.hourlyHours || draft.hourlyHours < 6) {
-          setErrorMessage('Hourly hire requires a minimum of 6 consecutive hours.');
+        if (!draft.hourlyHours || draft.hourlyHours < 3) {
+          setErrorMessage('Hourly hire requires a minimum of 3 consecutive hours.');
           return false;
         }
       }
@@ -274,6 +290,34 @@ export default function CustomerBookScreen() {
     setStep((prev) => Math.max(prev - 1, 1));
   };
 
+  // What the fare service needs, or null until the journey is complete.
+  const fareRequest = (() => {
+    if (!draft.vehicleSlug) return null;
+    const [y, mo, d] = (draft.pickupDate || '').split('-').map(Number);
+    const [h, mi] = (draft.pickupTime || '10:00').split(':').map(Number);
+    const when = y ? new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0, 0) : null;
+    const base: Record<string, any> = {
+      vehicleSlug: draft.vehicleSlug,
+      serviceType: draft.serviceType,
+      pickupDateTime: when && !Number.isNaN(when.getTime()) ? when.toISOString() : undefined,
+      extras: {
+        childSeats: draft.childSeats || 0,
+        airportParking: !!draft.airportParkingRequested,
+        meetAndGreet: !!draft.meetAndGreetRequested
+      }
+    };
+    if (draft.serviceType === 'hourly-hire') return { ...base, hours: draft.hourlyHours || 3 };
+    if (draft.pickupAddress.trim().length < 5 || draft.dropoffAddress.trim().length < 5) return null;
+    const isReturn = !!draft.returnJourney;
+    return {
+      ...base,
+      pickup: { address: draft.pickupAddress.trim() },
+      dropoff: { address: draft.dropoffAddress.trim() },
+      returnJourney: isReturn,
+      returnTo: isReturn ? { address: (draft.returnAddress || draft.pickupAddress).trim() } : undefined
+    };
+  })();
+
   const handleSubmitBooking = async () => {
     if (!validateStep(4)) return;
 
@@ -296,14 +340,23 @@ export default function CustomerBookScreen() {
     const pMin = timeParts[1] ?? 0;
 
     const pickupDateObj = new Date(pYear, pMonth, pDay, pHour, pMin, 0);
-    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 6, 6) : 2;
+    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 3, 3) : 2;
     const dropoffDateObj = new Date(pickupDateObj.getTime() + durationHours * 3600000);
 
     const pickupDateTimeISO = toLocalIso(pickupDateObj);
     const requestedDropoffDateTimeISO = toLocalIso(dropoffDateObj);
 
+    // Return journey: the passenger travels back too. The return leg ends at the pickup unless another place was entered.
+    const isReturn = draft.returnJourney && draft.serviceType !== 'hourly-hire';
+    const retParts = (draft.returnDate || '').split('-').map(Number);
+    const retTime = (draft.returnTime || '14:00').split(':').map(Number);
+    const returnDateTimeISO = isReturn ? toLocalIso(new Date(retParts[0], (retParts[1] || 1) - 1, retParts[2] || 1, retTime[0] ?? 14, retTime[1] ?? 0, 0)) : undefined;
+
     const dto: any = {
       vehicleSlug: draft.vehicleSlug,
+      returnJourney: isReturn || undefined,
+      returnAddress: isReturn ? (draft.returnAddress.trim() || draft.pickupAddress.trim()) : undefined,
+      returnDateTime: returnDateTimeISO,
       serviceType: draft.serviceType,
       pickupAddress: draft.pickupAddress.trim(),
       dropoffAddress: draft.dropoffAddress.trim(),
@@ -379,7 +432,9 @@ export default function CustomerBookScreen() {
           vehicle: selectedVehicle.displayName,
           pickupAddress: draft.pickupAddress,
           dropoffAddress: draft.dropoffAddress,
-          pickupDateTime: pickupDateTimeISO
+          pickupDateTime: pickupDateTimeISO,
+          fare: res.fare ? JSON.stringify(res.fare) : '',
+          paymentToken: res.paymentToken || ''
         }
       });
     } catch (err: any) {
@@ -528,7 +583,7 @@ export default function CustomerBookScreen() {
               <View style={styles.serviceTextCol}>
                 <Text style={styles.serviceName}>Hourly As-Directed Hire</Text>
                 <Text style={styles.serviceDesc}>
-                  Dedicated chauffeur & vehicle at your disposal. Minimum 6 hours required.
+                  Dedicated chauffeur & vehicle at your disposal. Minimum 3 hours required.
                 </Text>
               </View>
             </TouchableOpacity>
@@ -575,6 +630,45 @@ export default function CustomerBookScreen() {
               onChangeText={(text) => updateDraft({ dropoffAddress: text })}
             />
 
+            {draft.serviceType !== 'hourly-hire' && (
+              <View style={styles.subCard}>
+                <View style={styles.switchRow}>
+                  <View style={styles.switchTextCol}>
+                    <Text style={styles.switchLabel}>Return journey</Text>
+                    <Text style={styles.switchSub}>I will travel back too. Every mile is charged at the full rate, with no separate empty-return charge.</Text>
+                  </View>
+                  <Switch
+                    value={!!draft.returnJourney}
+                    onValueChange={(val) => updateDraft({ returnJourney: val, returnAddress: val ? draft.returnAddress || draft.pickupAddress : draft.returnAddress })}
+                    trackColor={{ false: colors.charcoalSurface, true: colors.gold }}
+                    thumbColor={colors.white}
+                  />
+                </View>
+                {draft.returnJourney && (
+                  <View>
+                    <Text style={styles.inputLabel}>RETURN DROP-OFF (DEFAULTS TO YOUR PICKUP)</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Where should we take you back to?"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.returnAddress}
+                      onChangeText={(text) => updateDraft({ returnAddress: text })}
+                    />
+                    <View style={styles.formRow}>
+                      <View style={styles.halfCol}>
+                        <Text style={styles.inputLabel}>RETURN DATE</Text>
+                        <PickerField mode="date" value={draft.returnDate} minimumDate={new Date()} onChange={(v) => updateDraft({ returnDate: v })} accessibilityLabel="Choose the return date" />
+                      </View>
+                      <View style={styles.halfCol}>
+                        <Text style={styles.inputLabel}>RETURN TIME (LONDON)</Text>
+                        <PickerField mode="time" value={draft.returnTime} onChange={(v) => updateDraft({ returnTime: v })} accessibilityLabel="Choose the return time" />
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
             <View style={styles.formRow}>
               <View style={styles.halfCol}>
                 <Text style={styles.inputLabel}>PICKUP DATE</Text>
@@ -591,22 +685,22 @@ export default function CustomerBookScreen() {
               <View style={styles.subCard}>
                 <Text style={styles.subCardTitle}>⏱ AS-DIRECTED HIRE DURATION</Text>
                 <Text style={styles.subCardDesc}>
-                  Configured minimum 6 consecutive hours for Central London executive standby.
+                  Minimum 3 hours; each hour includes 10 miles.
                 </Text>
                 <View style={styles.counterRow}>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.max(6, (draft.hourlyHours || 6) - 1) })
+                      updateDraft({ hourlyHours: Math.max(3, (draft.hourlyHours || 3) - 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>-</Text>
                   </TouchableOpacity>
-                  <Text style={styles.counterValue}>{draft.hourlyHours || 6} Hours</Text>
+                  <Text style={styles.counterValue}>{draft.hourlyHours || 3} Hours</Text>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 6) + 1) })
+                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 3) + 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>+</Text>
@@ -1045,11 +1139,14 @@ export default function CustomerBookScreen() {
               </View>
             </View>
 
+            {/* The fare, with VAT on its own line */}
+            <FareCard request={fareRequest} showNotice hourly={draft.serviceType === 'hourly-hire'} />
+
             {/* Commercial notice */}
             <View style={styles.commercialNotice}>
               <Text style={styles.commercialTitle}>ℹ️ FORMAL BOOKING REQUEST</Text>
               <Text style={styles.commercialBody}>
-                Submitting creates a registered booking reference in our operations schedule. Our team will review your itinerary and issue an itemised quotation. No card payment is captured until you accept the quotation.
+                Submitting creates a registered booking reference in our operations schedule. You can pay the fare shown as soon as you submit, or later. Our team reviews your itinerary and confirms availability.
               </Text>
             </View>
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import CustomerPayments from '@/components/CustomerPayments';
 import ReviewPanel from '@/components/ReviewPanel';
 import { CustomerWaitingPanel } from '@/components/WaitingPanels';
+import { CustomerChargesPanel } from '@/components/TripChargesPanels';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -696,6 +697,7 @@ export default function BookingDetailPage() {
           </div>
         </div>
       )}
+      {reference && <CustomerChargesPanel reference={reference} />}
       {reference && <CustomerWaitingPanel reference={reference} />}
       {reference && <CustomerPayments reference={reference} />}
       {reference && <ReviewPanel reference={reference} />}

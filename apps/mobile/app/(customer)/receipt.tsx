@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
+import { FareBreakdown, LaterChargesNotice, WEB_BASE_URL, gbp } from '../../src/components/FareCard';
 
 export default function BookingReceiptScreen() {
   const router = useRouter();
@@ -17,6 +18,10 @@ export default function BookingReceiptScreen() {
   const pickupAddress = (params.pickupAddress as string) || 'Central London';
   const dropoffAddress = (params.dropoffAddress as string) || 'London Airport';
   const pickupDateTime = (params.pickupDateTime as string) || new Date().toISOString();
+  // The fare worked out when the booking was made, and a link to pay it now (optional).
+  let fare: any = null;
+  try { fare = params.fare ? JSON.parse(params.fare as string) : null; } catch { fare = null; }
+  const paymentToken = (params.paymentToken as string) || '';
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -72,6 +77,24 @@ export default function BookingReceiptScreen() {
           </View>
         </View>
 
+        {fare && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>YOUR FARE</Text>
+            <FareBreakdown fare={fare} />
+            {!!paymentToken && (
+              <View style={{ marginTop: spacing.md }}>
+                <PrimaryButton
+                  title={`PAY ${gbp(fare.totalPence)} NOW`}
+                  onPress={() => Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined)}
+                  style={styles.actionBtn}
+                />
+                <Text style={styles.payNote}>Or pay later from My Journeys: this payment link works for 72 hours.</Text>
+              </View>
+            )}
+            <LaterChargesNotice />
+          </View>
+        )}
+
         {/* What Happens Next Card */}
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>📋 WHAT HAPPENS NEXT?</Text>
@@ -79,10 +102,10 @@ export default function BookingReceiptScreen() {
             <Text style={styles.bold}>1. Itinerary Review:</Text> Operations validates route, vehicle availability, and schedule buffers.
           </Text>
           <Text style={styles.infoStep}>
-            <Text style={styles.bold}>2. Official Quotation:</Text> An itemised quote with transparent fixed pricing will be issued to your account.
+            <Text style={styles.bold}>2. Your Fare:</Text> The fare is shown above with VAT on its own line. You can pay it now or from My Journeys.
           </Text>
           <Text style={styles.infoStep}>
-            <Text style={styles.bold}>3. Online Acceptance:</Text> You can review and accept the quotation in your Trips workspace to confirm the booking.
+            <Text style={styles.bold}>3. Confirmation:</Text> We confirm your booking and send your itinerary by email.
           </Text>
           <Text style={styles.infoStep}>
             <Text style={styles.bold}>4. Chauffeur Release:</Text> Chauffeur name, phone, and vehicle registration are released prior to departure.
@@ -214,5 +237,11 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     width: '100%'
+  },
+  payNote: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center'
   }
 });

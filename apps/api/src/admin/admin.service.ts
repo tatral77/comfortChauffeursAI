@@ -1,7 +1,9 @@
 import {
   Injectable,
   NotFoundException,
-  BadRequestException
+  BadRequestException,
+  ForbiddenException,
+  Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
@@ -9,7 +11,66 @@ import { SETTING_GROUPS, validateSettings } from './settings-schema';
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
   constructor(private readonly db: DatabaseService) {}
+
+  /**
+   * Deletes all bookings (and everything that hangs off them: quotes, invoices, payments, jobs, messages, requests, reviews),
+   * enquiries, the email queue, and every account whose only role is customer. Staff, chauffeurs, fleet, settings and pages are kept.
+   */
+  async resetBookingAndCustomerData(confirm: string | undefined, actor: any) {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DATA_RESET !== 'true') {
+      throw new ForbiddenException('Data reset is switched off on this server. Set ALLOW_DATA_RESET=true to allow it.');
+    }
+    if (confirm !== 'DELETE ALL DATA') {
+      throw new BadRequestException('Type DELETE ALL DATA to confirm.');
+    }
+    const result = await this.db.transaction(async (client) => {
+      const count = async (sql: string) => Number((await client.query(sql)).rows[0].n);
+      const bookings = await count('SELECT COUNT(*) n FROM bookings');
+      const customerIds = `SELECT p.id FROM profiles p WHERE EXISTS (SELECT 1 FROM role_memberships r WHERE r.user_id = p.id AND r.role = 'customer')
+        AND NOT EXISTS (SELECT 1 FROM role_memberships r WHERE r.user_id = p.id AND r.role <> 'customer')`;
+      const customers = await count(`SELECT COUNT(*) n FROM (${customerIds}) c`);
+      await client.query('TRUNCATE bookings CASCADE');
+      await client.query('DELETE FROM contact_enquiries');
+      await client.query('DELETE FROM submission_idempotency');
+      await client.query('DELETE FROM email_outbox');
+      await client.query(`CREATE TEMP TABLE _reset_customers ON COMMIT DROP AS ${customerIds}`);
+      // Anything else that still points at a customer account is detached (audit history keeps the row) or removed if it cannot be empty.
+      const refs = await client.query(
+        `SELECT c.conrelid::regclass::text AS tbl, a.attname AS col, a.attnotnull AS notnull
+           FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+          WHERE c.contype = 'f' AND c.confrelid = 'profiles'::regclass AND array_length(c.conkey, 1) = 1
+            AND c.confdeltype IN ('a', 'r') AND c.conrelid <> 'profiles'::regclass`
+      );
+      // Append-only history (audit trail, ledger) cannot be edited, so a customer named in it is anonymised instead of deleted.
+      const APPEND_ONLY = new Set(['audit_events', 'journal_entries', 'journal_postings', 'review_moderation_events']);
+      const kept: string[] = [];
+      for (const r of refs.rows) {
+        const tbl = r.tbl, col = `"${String(r.col).replace(/"/g, '')}"`;
+        if (APPEND_ONLY.has(tbl.replace(/^public\./, ''))) {
+          kept.push(`SELECT ${col} AS id FROM ${tbl} WHERE ${col} IS NOT NULL`);
+        } else if (r.notnull) {
+          await client.query(`DELETE FROM ${tbl} WHERE ${col} IN (SELECT id FROM _reset_customers)`);
+        } else {
+          await client.query(`UPDATE ${tbl} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM _reset_customers)`);
+        }
+      }
+      const keptSql = kept.length ? kept.join(' UNION ') : 'SELECT NULL::uuid AS id WHERE false';
+      await client.query(`CREATE TEMP TABLE _reset_keep ON COMMIT DROP AS SELECT id FROM _reset_customers WHERE id IN (${keptSql})`);
+      const anonymised = await count('SELECT COUNT(*) n FROM _reset_keep');
+      await client.query('DELETE FROM profiles WHERE id IN (SELECT id FROM _reset_customers) AND id NOT IN (SELECT id FROM _reset_keep)');
+      await client.query(
+        `UPDATE profiles SET email = 'deleted-' || id || '@deleted.invalid', full_name = 'Deleted customer', phone = NULL,
+                password_hash = 'x', status = 'suspended', token_version = token_version + 1, updated_at = NOW()
+          WHERE id IN (SELECT id FROM _reset_keep)`
+      );
+      await client.query(`DELETE FROM role_memberships WHERE user_id IN (SELECT id FROM _reset_keep)`);
+      return { bookings, customers, anonymised };
+    });
+    this.logger?.warn?.(`Data reset by ${actor?.email || actor?.sub || 'unknown'}: ${result.bookings} bookings, ${result.customers} customers`);
+    return { success: true, ...result };
+  }
 
   async getDashboardMetrics() {
     const [

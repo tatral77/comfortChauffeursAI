@@ -35,6 +35,14 @@ export interface CreateBookingRequestDto {
   airportParkingRequested?: boolean;
   /** Child seats needed, 0 to 2, on any booking. */
   childSeats?: number;
+  /** The passenger travels back too: charged at the full per-mile rate both ways. */
+  returnJourney?: boolean;
+  /** Where the return leg ends; defaults to the pickup address. */
+  returnAddress?: string;
+  returnDateTime?: string;
+  pickupPlaceId?: string;
+  dropoffPlaceId?: string;
+  returnPlaceId?: string;
   /** Guests choose a password with the booking; this creates their portal account (enabled once the email is confirmed). */
   password?: string;
   confirmPassword?: string;
@@ -50,4 +58,18 @@ export interface BookingResponseDto {
   submittedAt: string;
   /** True when this booking created a portal account that is waiting for the customer to confirm their email. */
   accountPending?: boolean;
+  /** The email already belongs to a customer account: the guest is asked to sign in. */
+  existingAccount?: boolean;
+  /** The fare worked out from the vehicle's rates, with VAT on its own line (pence). Absent when it could not be worked out. */
+  fare?: BookingFareDto;
+  /** Token of a payment link for the fare: the customer can pay straight away on /pay/<token>. */
+  paymentToken?: string;
+}
+
+export interface BookingFareDto {
+  netPence: number;
+  vatPence: number;
+  totalPence: number;
+  vatRatePercent: number;
+  lines: { label: string; amountPence: number; kind: string; mandatory?: boolean }[];
 }

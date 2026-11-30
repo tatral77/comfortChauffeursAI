@@ -98,7 +98,8 @@ const paymentEvent = (ref, type = 'payment_intent.succeeded', id = `evt_${uuid()
     const again = await makeLink(B1, { amount_pence: 10000, idempotency_key: `k-${stamp}` });
     assert.strictEqual(again.body.id, link1.id);
     assert.strictEqual(again.body.duplicate, true);
-    assert.strictEqual((await q(`SELECT count(*)::int n FROM payment_links WHERE booking_id = $1`, [B1.bookingId]))[0].n, 1);
+    // The booking itself already carries its own payment link (made when the fare was worked out); this counts the one made here.
+    assert.strictEqual((await q(`SELECT count(*)::int n FROM payment_links WHERE booking_id = $1 AND idempotency_key = $2`, [B1.bookingId, `k-${stamp}`]))[0].n, 1);
   });
 
   await check('the hosted page shows the amount and purpose only; returning from checkout never marks it paid', async () => {
