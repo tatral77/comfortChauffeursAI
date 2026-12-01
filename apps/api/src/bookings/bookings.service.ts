@@ -490,7 +490,13 @@ export class BookingsService {
     return {
       reference,
       fare: quote
-        ? { netPence: quote.netPence, vatPence: quote.vatPence, totalPence: quote.totalPence, vatRatePercent: quote.vatRatePercent, lines: quote.lines }
+        ? {
+            netPence: quote.netPence, vatPence: quote.vatPence, totalPence: quote.totalPence, vatRatePercent: quote.vatRatePercent, lines: quote.lines,
+            // The services chosen, charged after the journey: shown with the fare so the customer sees what everything will cost.
+            services: chosenServices.filter((x) => typeof x.netPence === 'number').map((x) => ({ code: x.code, name: x.name, description: x.description, netPence: x.netPence, vatPence: x.vatPence, totalPence: x.totalPence, vatIncluded: !!x.vatIncluded })),
+            servicesTotalPence: chosenServices.reduce((s, x) => s + (typeof x.totalPence === 'number' ? x.totalPence : 0), 0),
+            grandTotalPence: quote.totalPence + chosenServices.reduce((s, x) => s + (typeof x.totalPence === 'number' ? x.totalPence : 0), 0)
+          }
         : undefined,
       paymentToken,
       status: 'requested',

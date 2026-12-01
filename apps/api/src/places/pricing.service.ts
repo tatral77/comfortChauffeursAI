@@ -360,7 +360,11 @@ export class PricingService {
       return { ...x, vatPence, totalPence: x.netPence + vatPence };
     });
     const sp = await this.priceServices(b.extras?.services || [], serviceType, b.extras?.airportCode, b.extras?.passengers || 1, b.extras?.serviceQuantities || {}, vat);
-    const later = [...legacy, ...sp.items.map((x) => ({ code: x.code, name: x.name, description: x.description, quantity: x.quantity, unitPence: 0, perPassenger: false, netPence: x.netPence, vatPence: x.vatPence, totalPence: x.totalPence }))];
+    const later = [
+      ...legacy.map((x) => ({ ...x, vatIncluded: false })),
+      ...sp.items.map((x) => ({ code: x.code, name: x.name, description: x.description, quantity: x.quantity, unitPence: 0, perPassenger: false, netPence: x.netPence, vatPence: x.vatPence, totalPence: x.totalPence, vatIncluded: x.vatIncluded }))
+    ];
+    const servicesTotalPence = later.reduce((s, x) => s + x.totalPence, 0);
     return {
       available: true,
       type: serviceType === 'hourly-hire' ? 'hourly' : 'transfer',
@@ -371,6 +375,8 @@ export class PricingService {
       billableHours,
       ...fare,
       laterServices: later,
+      servicesTotalPence,
+      grandTotalPence: fare.totalPence + servicesTotalPence,
       serviceProblems: sp.problems,
       laterCharges: rate ? this.laterCharges(rate) : null
     };

@@ -28,7 +28,7 @@ import {
 } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
 import AddressInput from './AddressInput';
-import FareEstimate, { LaterChargesNotice, money } from './FareEstimate';
+import FareEstimate, { LaterChargesNotice, ServicesSummary, money } from './FareEstimate';
 import AirportSelect, { AirportPick } from './AirportSelect';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
@@ -482,6 +482,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}><span>VAT at {submissionResult.fare.vatRatePercent}%</span><span>{money(submissionResult.fare.vatPence)}</span></li>
               <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', color: '#FFFFFF', fontWeight: 700 }}><span>Total</span><span>{money(submissionResult.fare.totalPence)}</span></li>
             </ul>
+            {(submissionResult.fare.services || []).length > 0 && (
+              <ServicesSummary services={(submissionResult.fare.services || []).map((x) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={submissionResult.fare.totalPence} grandTotalPence={submissionResult.fare.grandTotalPence} />
+            )}
             {submissionResult.paymentToken && (
               <div style={{ marginTop: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                 <a className="btn btn-primary" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} now</a>

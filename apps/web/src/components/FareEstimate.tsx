@@ -12,7 +12,7 @@ export interface LaterCharges {
   perMilePence: number;
   includedMilesPerHour: number;
 }
-export interface LaterService { code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
+export interface LaterService { vatIncluded?: boolean; code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface Quote {
   available: boolean;
   type?: 'transfer' | 'hourly';
@@ -26,6 +26,8 @@ export interface Quote {
   vatRatePercent?: number;
   lines?: QuoteLine[];
   laterServices?: LaterService[];
+  servicesTotalPence?: number;
+  grandTotalPence?: number;
   laterCharges?: LaterCharges | null;
 }
 
@@ -34,6 +36,30 @@ export interface Extras { childSeats?: number; airportParking?: boolean; meetAnd
 export const money = (p: number) => `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The plain-English notice about charges that follow the trip, with the rates, so nobody is surprised later. */
+/** The services the customer chose, with what each costs, and the fare plus services. Only the fare is due now. */
+export function ServicesSummary({ services, fareTotalPence, grandTotalPence, style }: { services: LaterService[]; fareTotalPence: number; grandTotalPence?: number; style?: React.CSSProperties }) {
+  if (!services.length) return null;
+  const servicesTotal = services.reduce((s, x) => s + x.totalPence, 0);
+  return (
+    <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 10, paddingTop: 10, fontSize: '0.85rem', color: '#CBD5E1', ...style }}>
+      <strong style={{ color: '#FFF' }}>Services you chose</strong> <span style={{ color: '#94A3B8' }}>(charged after your journey)</span>
+      <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
+        {services.map((x) => (
+          <li key={x.code} style={{ padding: '3px 0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}><span style={{ color: '#FFF' }}>{x.description || x.name}</span><span style={{ color: '#FFF', fontWeight: 600 }}>{money(x.totalPence)}</span></div>
+            <div style={{ color: '#94A3B8', fontSize: '0.78rem' }}>{x.vatIncluded ? 'VAT included in this price' : `${money(x.netPence)} + VAT ${money(x.vatPence)}`}</div>
+          </li>
+        ))}
+      </ul>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 6, color: '#FFF' }}><span>Services total</span><span>{money(servicesTotal)}</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.1)', color: 'var(--color-gold)', fontWeight: 700 }}>
+        <span>Fare plus services</span><span>{money(grandTotalPence ?? fareTotalPence + servicesTotal)}</span>
+      </div>
+      <div style={{ color: '#94A3B8', fontSize: '0.78rem', marginTop: 4 }}>You pay the fare ({money(fareTotalPence)}) now or later. The services are charged after your journey.</div>
+    </div>
+  );
+}
+
 export function LaterChargesNotice({ later, hourly, services, vatRatePercent, style }: { later?: LaterCharges | null; hourly?: boolean; services?: LaterService[]; vatRatePercent?: number; style?: React.CSSProperties }) {
   return (
     <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 10, paddingTop: 10, fontSize: '0.82rem', color: '#CBD5E1', lineHeight: 1.6, ...style }}>
@@ -42,11 +68,6 @@ export function LaterChargesNotice({ later, hourly, services, vatRatePercent, st
         {!hourly && <li>Waiting time{later ? `: the first ${later.waitingFreeMinutes} minutes are free, then ${money(later.waitingPerIncrementPence)} (plus VAT) for every ${later.waitingIncrementMinutes} minutes` : ''}.</li>}
         {hourly && later && <li>Time beyond your booked hours, at {money(later.hourlyRatePence)} an hour (plus VAT), and any miles beyond {later.includedMilesPerHour} per hour at {money(later.perMilePence)} a mile (plus VAT).</li>}
         <li>Parking and any tolls or road charges, at the cost incurred.</li>
-        {(services || []).map((x) => (
-          <li key={x.code}>
-            <strong style={{ color: '#FFF' }}>{x.description || x.name}</strong>: {money(x.netPence)} plus VAT {money(x.vatPence)}, {money(x.totalPence)} in all.
-          </li>
-        ))}
         {(!services || services.length === 0) && <li>Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</li>}
       </ul>
       <p style={{ margin: '6px 0 0', color: '#94A3B8' }}>
@@ -175,6 +196,7 @@ export default function FareEstimate({ vehicleSlug, serviceType, hours, pickup, 
               )}
             </ul>
           )}
+          {(q.laterServices || []).length > 0 && <ServicesSummary services={q.laterServices || []} fareTotalPence={q.totalPence || 0} grandTotalPence={q.grandTotalPence} />}
           {showNotice && <LaterChargesNotice later={q.laterCharges} hourly={q.type === 'hourly'} services={q.laterServices} vatRatePercent={q.vatRatePercent} />}
           <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#94A3B8' }}>Distance is the driving route between your addresses. Our team confirms your booking.</p>
         </>

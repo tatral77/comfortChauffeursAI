@@ -158,7 +158,7 @@ export default function PricingPage() {
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead><tr>
-              <th style={th}>Vehicle</th><th style={th}>Per mile</th><th style={th}>Per hour</th><th style={th}>Waiting per hour</th><th style={th}>Minimum hours</th><th style={th}>Included miles / hour</th><th style={th} />
+              <th style={th}>Vehicle</th><th style={th}>Per mile</th><th style={th}>Empty return</th><th style={th}>Per hour</th><th style={th}>Waiting per hour</th><th style={th}>Minimum hours</th><th style={th}>Included miles / hour</th><th style={th} />
             </tr></thead>
             <tbody>
               {vehicles.map((v) => (
@@ -167,25 +167,31 @@ export default function PricingPage() {
                     <td style={{ ...td, color: '#FFF', fontWeight: 600 }}>{v.display_name}{!v.active && <span style={{ color: '#888', fontWeight: 400 }}> (inactive)</span>}</td>
                     {v.rate_id && v.per_mile_pence > 0 ? (
                       <>
-                        <td style={td}>£{pounds(v.per_mile_pence)}</td><td style={td}>£{pounds(v.hourly_rate_pence)}</td><td style={td}>£{pounds(v.waiting_rate_per_hour_pence)}</td>
+                        <td style={td}>£{pounds(v.per_mile_pence)}</td><td style={td}>{Number(v.empty_return_percent)}% <span style={{ color: '#9AA4B2' }}>(£{pounds(Math.round((v.per_mile_pence * Number(v.empty_return_percent)) / 100))} a mile)</span></td><td style={td}>£{pounds(v.hourly_rate_pence)}</td><td style={td}>£{pounds(v.waiting_rate_per_hour_pence)}</td>
                         <td style={td}>{Number(v.minimum_hours)}</td><td style={td}>{v.included_miles_per_hour}</td>
                       </>
-                    ) : <td style={{ ...td, color: '#F59E0B' }} colSpan={5}>No rates set: no fare is shown for this vehicle.</td>}
+                    ) : <td style={{ ...td, color: '#F59E0B' }} colSpan={6}>No rates set: no fare is shown for this vehicle.</td>}
                     <td style={{ ...td, textAlign: 'right' }}>{isAdmin && <button type="button" className="btn btn-outline" onClick={() => (editing === v.vehicle_id ? setEditing(null) : startEdit(v))}>{editing === v.vehicle_id ? 'Close' : v.per_mile_pence > 0 ? 'Change' : 'Set rates'}</button>}</td>
                   </tr>
                   {v.upcoming && (
-                    <tr><td style={{ ...td, color: '#60A5FA' }} colSpan={7}>Scheduled from {String(v.upcoming.effective_from).slice(0, 10)}: £{pounds(v.upcoming.per_mile_pence)} a mile, £{pounds(v.upcoming.hourly_rate_pence)} an hour, waiting £{pounds(v.upcoming.waiting_rate_per_hour_pence)} an hour.</td></tr>
+                    <tr><td style={{ ...td, color: '#60A5FA' }} colSpan={8}>Scheduled from {String(v.upcoming.effective_from).slice(0, 10)}: £{pounds(v.upcoming.per_mile_pence)} a mile, £{pounds(v.upcoming.hourly_rate_pence)} an hour, waiting £{pounds(v.upcoming.waiting_rate_per_hour_pence)} an hour.</td></tr>
                   )}
                   {editing === v.vehicle_id && (
-                    <tr><td colSpan={7} style={{ ...td, backgroundColor: 'rgba(215,182,93,0.05)' }}>
+                    <tr><td colSpan={8} style={{ ...td, backgroundColor: 'rgba(215,182,93,0.05)' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-                        {f('perMile', 'Per mile £ (before VAT)')}{f('hourly', 'Per hour £ (before VAT)')}{f('waiting', 'Waiting per hour £ (before VAT)')}
+                        {f('perMile', 'Per mile £ (before VAT)')}
+                        <div>
+                          <label style={lab}>Empty return, % of the per-mile price</label>
+                          <input style={inp} type="number" min="0" max="100" step="1" value={form.emptyPct ?? ''} onChange={(e) => setForm({ ...form, emptyPct: e.target.value })} />
+                          <div style={{ color: '#9AA4B2', fontSize: '0.75rem', marginTop: 4 }}>= £{(Math.round(toPence(form.perMile) * (Number(form.emptyPct) || 0) / 100) / 100).toFixed(2)} a mile for the empty drive back</div>
+                        </div>
+                        {f('hourly', 'Per hour £ (before VAT)')}{f('waiting', 'Waiting per hour £ (before VAT)')}
                         <div><label style={lab}>Starts on</label><input style={inp} type="date" min={today()} value={form.from || ''} onChange={(e) => setForm({ ...form, from: e.target.value })} /></div>
                       </div>
                       <details style={{ marginTop: 12 }}>
                         <summary style={{ color: 'var(--color-gold)', cursor: 'pointer', fontSize: '0.88rem' }}>More terms (usually left as they are)</summary>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginTop: 10 }}>
-                          {f('minHours', 'Minimum hourly booking, hours', '0.5')}{f('inclMiles', 'Miles included per hour', '1')}{f('emptyPct', 'Empty return, % of per-mile rate', '1')}{f('freeMin', 'Free waiting, minutes', '1')}{f('stepMin', 'Waiting charged per, minutes', '1')}
+                          {f('minHours', 'Minimum hourly booking, hours', '0.5')}{f('inclMiles', 'Miles included per hour', '1')}{f('freeMin', 'Free waiting, minutes', '1')}{f('stepMin', 'Waiting charged per, minutes', '1')}
                         </div>
                       </details>
                       <div style={{ color: '#CBD5E1', fontSize: '0.88rem', margin: '12px 0', lineHeight: 1.7 }}>

@@ -78,4 +78,9 @@ export interface BookingFareDto {
   totalPence: number;
   vatRatePercent: number;
   lines: { label: string; amountPence: number; kind: string; mandatory?: boolean }[];
+  /** Services chosen, charged after the journey, with their price (VAT included in the total, shown apart when it is added on top). */
+  services?: { code: string; name: string; description?: string; netPence: number; vatPence: number; totalPence: number; vatIncluded: boolean }[];
+  servicesTotalPence?: number;
+  /** The fare plus the services chosen. Only the fare is due now. */
+  grandTotalPence?: number;
 }

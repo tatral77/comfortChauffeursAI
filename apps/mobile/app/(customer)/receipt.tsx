@@ -6,7 +6,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
-import { FareBreakdown, LaterChargesNotice, WEB_BASE_URL, gbp } from '../../src/components/FareCard';
+import { FareBreakdown, LaterChargesNotice, ServicesSummary, WEB_BASE_URL, gbp } from '../../src/components/FareCard';
 
 export default function BookingReceiptScreen() {
   const router = useRouter();
@@ -81,6 +81,9 @@ export default function BookingReceiptScreen() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>YOUR FARE</Text>
             <FareBreakdown fare={fare} />
+            {Array.isArray(fare.services) && fare.services.length > 0 && (
+              <ServicesSummary services={fare.services.map((x: any) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={fare.totalPence} grandTotalPence={fare.grandTotalPence} />
+            )}
             {!!paymentToken && (
               <View style={{ marginTop: spacing.md }}>
                 <PrimaryButton

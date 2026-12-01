@@ -9,7 +9,7 @@ export const gbp = (pence: number) => `£${(pence / 100).toLocaleString('en-GB',
 export const WEB_BASE_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://comfortchauffeur.com').replace(/\/+$/, '');
 
 export interface FareLine { label: string; amountPence: number }
-export interface LaterService { code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
+export interface LaterService { vatIncluded?: boolean; code: string; name: string; description?: string; unitPence: number; quantity: number; perPassenger: boolean; netPence: number; vatPence: number; totalPence: number }
 export interface FareResult {
   available: boolean;
   miles?: number;
@@ -22,6 +22,8 @@ export interface FareResult {
   vatRatePercent?: number;
   lines?: FareLine[];
   laterServices?: LaterService[];
+  servicesTotalPence?: number;
+  grandTotalPence?: number;
   laterCharges?: {
     waitingFreeMinutes: number;
     waitingIncrementMinutes: number;
@@ -30,6 +32,29 @@ export interface FareResult {
     perMilePence: number;
     includedMilesPerHour: number;
   } | null;
+}
+
+/** The services the customer chose, with what each costs, and the fare plus services. Only the fare is due now. */
+export function ServicesSummary({ services, fareTotalPence, grandTotalPence }: { services: LaterService[]; fareTotalPence: number; grandTotalPence?: number }) {
+  if (!services.length) return null;
+  const total = services.reduce((s, x) => s + x.totalPence, 0);
+  return (
+    <View style={styles.notice}>
+      <Text style={styles.noticeTitle}>SERVICES YOU CHOSE (CHARGED AFTER YOUR JOURNEY)</Text>
+      {services.map((x) => (
+        <View key={x.code} style={{ marginBottom: 4 }}>
+          <View style={styles.row}>
+            <Text style={[styles.key, { flex: 1, paddingRight: 8, color: colors.white }]}>{x.description || x.name}</Text>
+            <Text style={styles.val}>{gbp(x.totalPence)}</Text>
+          </View>
+          <Text style={styles.noticeFoot}>{x.vatIncluded ? 'VAT included in this price' : `${gbp(x.netPence)} + VAT ${gbp(x.vatPence)}`}</Text>
+        </View>
+      ))}
+      <View style={styles.row}><Text style={styles.key}>Services total</Text><Text style={styles.val}>{gbp(total)}</Text></View>
+      <View style={[styles.row, styles.rowTop]}><Text style={styles.total}>Fare plus services</Text><Text style={styles.total}>{gbp(grandTotalPence ?? fareTotalPence + total)}</Text></View>
+      <Text style={styles.noticeFoot}>You pay the fare ({gbp(fareTotalPence)}) now or later. The services are charged after your journey.</Text>
+    </View>
+  );
 }
 
 /** Plain-English notice about the charges that follow the journey, with the rates. */
@@ -48,11 +73,6 @@ export function LaterChargesNotice({ later, hourly, services, vatRatePercent }: 
         </Text>
       ) : null}
       <Text style={styles.noticeLine}>• Parking and any tolls or road charges, at the cost incurred.</Text>
-      {(services || []).map((x) => (
-        <Text key={x.code} style={styles.noticeLine}>
-          • {x.description || x.name}: {gbp(x.netPence)} plus VAT {gbp(x.vatPence)}, {gbp(x.totalPence)} in all.
-        </Text>
-      ))}
       {(!services || services.length === 0) && <Text style={styles.noticeLine}>• Any services you add (such as meet and greet or the Windsor Suite), priced per passenger, plus VAT.</Text>}
       <Text style={styles.noticeFoot}>
         You can pay the fare now or later. Anything added after the journey is itemised, shown with VAT where it applies, and sent to you to pay in the app or by a payment link.
@@ -157,6 +177,7 @@ export function FareCard({ request, showNotice, hourly, onFare }: {
       )}
       {fare.includedMiles ? <Text style={[styles.key, { marginBottom: 6 }]}>Includes <Text style={styles.strong}>{fare.includedMiles} miles</Text></Text> : null}
       <FareBreakdown fare={{ lines: fare.lines, netPence: fare.netPence || 0, vatPence: fare.vatPence || 0, totalPence: fare.totalPence, vatRatePercent: fare.vatRatePercent || 0 }} />
+      {(fare.laterServices || []).length > 0 && <ServicesSummary services={fare.laterServices || []} fareTotalPence={fare.totalPence} grandTotalPence={fare.grandTotalPence} />}
       {showNotice && <LaterChargesNotice later={fare.laterCharges} hourly={hourly} services={fare.laterServices} vatRatePercent={fare.vatRatePercent} />}
     </View>
   );

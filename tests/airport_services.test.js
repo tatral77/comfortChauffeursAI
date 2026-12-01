@@ -133,6 +133,10 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
     assert.strictEqual(r.status, 201, r.text);
     ref = r.body.reference;
     assert.strictEqual(r.body.fare.totalPence, base.totalPence);
+    assert.strictEqual(r.body.fare.services.length, 4);
+    assert.strictEqual(r.body.fare.servicesTotalPence, 406021 + 18000 + 6000 + 14400);
+    assert.strictEqual(r.body.fare.grandTotalPence, base.totalPence + r.body.fare.servicesTotalPence);
+    assert.strictEqual(r.body.fare.services.find((x) => x.code === 'windsor_suite').vatIncluded, true);
     const row = (await db.query(`SELECT b.id, j.id AS job_id, j.services, j.airport_details FROM bookings b JOIN booking_jobs j ON j.booking_id = b.id WHERE b.public_reference = $1`, [ref])).rows[0];
     bookingId = row.id; jobId = row.job_id;
     const by = Object.fromEntries(row.services.map((x) => [x.code, x]));
