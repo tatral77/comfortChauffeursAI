@@ -42,7 +42,9 @@ Variables:
 | `EMAIL_TEST_MODE` | `false` |
 | `ALLOW_DATA_RESET` | leave unset in production. Set `true` only to let an admin wipe all bookings and customers from the dashboard (go-live clean-up), then remove it. |
 | `SCAN_ALLOW_BUILTIN_ONLY` | `true` (no ClamAV on Railway; without this every upload stays quarantined in production) |
-| `STRIPE_WEBHOOK_SECRET` | from Stripe (if used) |
+| `STRIPE_SECRET_KEY` | Stripe secret key, `sk_live_...` (or `sk_test_...` while testing). Required for real card payments; see `docs/stripe-setup.md` |
+| `STRIPE_PUBLISHABLE_KEY` | Stripe publishable key (`pk_live_...` / `pk_test_...`), same mode as the secret key |
+| `STRIPE_WEBHOOK_SECRET` | signing secret (`whsec_...`) of the webhook pointing at `/api/v1/finance/payments/webhooks` |
 | `CAPTCHA_SECRET` / `CAPTCHA_REQUIRED` | as in your current `.env` |
 
 Do **not** set `THROTTLE_DISABLED`. If the database needs `DATABASE_SSL=false` on the private network, do not set it in production: the API refuses it. Leave SSL on.

@@ -30,6 +30,7 @@ import { FormField } from './FormField';
 import AddressInput from './AddressInput';
 import FareEstimate, { LaterChargesNotice, ServicesSummary, money } from './FareEstimate';
 import AirportSelect, { AirportPick } from './AirportSelect';
+import PaymentChoice from './PaymentChoice';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
@@ -486,10 +487,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <ServicesSummary services={(submissionResult.fare.services || []).map((x) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={submissionResult.fare.totalPence} grandTotalPence={submissionResult.fare.grandTotalPence} />
             )}
             {submissionResult.paymentToken && (
-              <div style={{ marginTop: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                <a className="btn btn-primary" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} now</a>
-                <span style={{ color: '#94A3B8', fontSize: '0.85rem' }}>Or pay later: this payment link works for 72 hours, and you can pay from your customer account.</span>
-              </div>
+              <PaymentChoice token={submissionResult.paymentToken} amountPence={submissionResult.fare.totalPence} email={formData.bookerEmail} />
             )}
             <LaterChargesNotice />
           </div>

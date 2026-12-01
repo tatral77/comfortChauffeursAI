@@ -246,7 +246,7 @@ export class TripsService {
   }
 
   async forBooking(bookingId: string) {
-    const bk = (await this.db.query(`SELECT id, public_reference, fare_net_pence, fare_vat_pence, fare_total_pence FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+    const bk = (await this.db.query(`SELECT id, public_reference, fare_net_pence, fare_vat_pence, fare_total_pence, payment_preference FROM bookings WHERE id = $1`, [bookingId])).rows[0];
     if (!bk) throw new NotFoundException('Booking not found.');
     const jobs = (await this.db.query(
       `SELECT bj.id, bj.service_type, bj.hourly_hours, bj.quoted_miles, bj.return_journey, t.start_mileage, t.end_mileage, t.started_at, t.ended_at,
@@ -261,6 +261,7 @@ export class TripsService {
     return {
       bookingId,
       reference: bk.public_reference,
+      paymentPreference: bk.payment_preference || null,
       bookingFare: bk.fare_total_pence == null ? null : { netPence: bk.fare_net_pence, vatPence: bk.fare_vat_pence, totalPence: bk.fare_total_pence },
       jobs: jobs.map((j: any) => ({
         jobId: j.id, vehicle: j.vehicle, kind: j.service_type === 'hourly-hire' ? 'hourly' : 'distance', bookedHours: j.hourly_hours ? Number(j.hourly_hours) : null,

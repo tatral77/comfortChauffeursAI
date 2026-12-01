@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { DatabaseService } from '../database/database.service';
-import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
+import { PaymentAdapter } from './payment-adapter';
 import { LedgerService, ACC, Db, PostingInput } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -36,7 +36,7 @@ export interface RefundInput {
 export class RefundsService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly adapter: SandboxPaymentAdapter,
+    private readonly adapter: PaymentAdapter,
     private readonly ledger: LedgerService,
     private readonly notifications: NotificationsService
   ) {}
@@ -197,7 +197,7 @@ export class RefundsService {
 
     if (r.method === 'card_provider') {
       if (tx.method !== 'card') throw new BadRequestException('Only a card payment can be refunded through the card provider.');
-      const res = this.adapter.executeRefund(tx.transaction_reference, amount, r.reason);
+      const res = await this.adapter.executeRefund(tx.transaction_reference, amount, r.reason);
       const refund = await this.insertRefund(client, r, res.externalRefundId, res.status, res.status === 'failed' ? 'The card provider could not process this refund.' : null);
       if (res.status === 'succeeded') return this.complete(client, refund.id, user.id);
       const status = res.status === 'pending' ? 'processing' : 'failed';

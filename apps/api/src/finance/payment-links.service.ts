@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, GoneException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { DatabaseService } from '../database/database.service';
-import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
+import { PaymentAdapter } from './payment-adapter';
 import { SupplierAccountsService } from '../ledger/supplier-accounts.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { allocatePence } from '../common/money';
@@ -19,7 +19,7 @@ const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 export class PaymentLinksService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly adapter: SandboxPaymentAdapter,
+    private readonly adapter: PaymentAdapter,
     private readonly suppliers: SupplierAccountsService,
     private readonly notifications: NotificationsService
   ) {}
@@ -79,7 +79,7 @@ export class PaymentLinksService {
       if (amount > o.outstandingPence) throw new BadRequestException(`Only ${gbp(o.outstandingPence)} is still unpaid on ${o.booking.public_reference}.`);
 
       const token = randomBytes(24).toString('hex');
-      const intent = this.adapter.createPaymentIntent(amount, 'GBP', { bookingId: dto.booking_id, reference: o.booking.public_reference, link: true });
+      const intent = await this.adapter.createPaymentIntent(amount, 'GBP', { bookingId: dto.booking_id, reference: o.booking.public_reference, link: true }, dto.idempotency_key ? `link_${dto.idempotency_key}` : `link_${token}`);
       const idem = dto.idempotency_key ? `link_${dto.idempotency_key}` : `link_${token}`;
       const att = (await client.query(
         `INSERT INTO payment_attempts (booking_id, idempotency_key, amount_pence, currency, payment_method, payment_type, status, external_reference, client_secret)
@@ -109,7 +109,7 @@ export class PaymentLinksService {
       if (s.direction !== 'supplier_pays_company' || s.status !== 'pending') throw new BadRequestException('Only a pending request for the supplier to send money can have a payment link.');
       await client.query(`UPDATE payment_links SET status = 'cancelled', cancelled_reason = 'Replaced by a newer link' WHERE settlement_id = $1 AND status = 'active'`, [settlementId]);
       const token = randomBytes(24).toString('hex');
-      const intent = this.adapter.createPaymentIntent(s.amount_pence, 'GBP', { settlementId, link: true });
+      const intent = await this.adapter.createPaymentIntent(s.amount_pence, 'GBP', { settlementId, link: true }, `remit_${token}`);
       const link = (await client.query(
         `INSERT INTO payment_links (token, purpose, settlement_id, amount_pence, status, external_reference, expires_at, created_by)
          VALUES ($1,'supplier_remittance',$2,$3,'active',$4,NOW() + make_interval(hours => $5),$6) RETURNING *`,
@@ -182,6 +182,47 @@ export class PaymentLinksService {
     };
   }
 
+  /** Which payment provider is running: 'stripe' (real cards) or 'sandbox' (pretend). */
+  get provider(): 'stripe' | 'sandbox' {
+    return this.adapter.provider;
+  }
+
+  /**
+   * The customer says how they will pay, from the booking confirmation. 'card' opens the card page (nothing to record but the choice),
+   * 'link' emails them the payment link, 'cash' tells the office to expect cash, 'later' notes it. Nothing here marks anything paid.
+   */
+  async choose(token: string, choice: string) {
+    if (!['card', 'link', 'cash', 'later'].includes(choice)) throw new BadRequestException('Choose card, link, cash or later.');
+    const l = await this.byToken(token);
+    if (l.purpose !== 'customer_payment' || !l.booking_id) throw new BadRequestException('This link is not for a booking.');
+    if (l.status === 'paid') return { choice, message: 'This booking is already paid. Thank you.' };
+    const b = (await this.db.query(`SELECT id, public_reference, booker_email, booker_name FROM bookings WHERE id = $1`, [l.booking_id])).rows[0];
+    if (!b) throw new NotFoundException('Booking not found.');
+    await this.db.query(`UPDATE bookings SET payment_preference = $2, payment_preference_at = NOW() WHERE id = $1`, [b.id, choice]);
+    const amount = gbp(l.amount_pence);
+    const web = (process.env.WEB_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+    if (choice === 'link') {
+      if (l.status !== 'active') throw new BadRequestException('This payment link is no longer valid. Please contact Comfort Chauffeurs.');
+      // One email per link every five minutes, so the button cannot be used to flood an inbox.
+      await this.notifications.queueEmail({
+        eventKey: `paylink-${l.id}-${Math.floor(Date.now() / 300000)}`, recordType: 'booking', recordId: b.id, template: 'payment_link', to: b.booker_email,
+        subject: `Pay for booking ${b.public_reference}`,
+        payload: { reference: b.public_reference, type: 'payment', rawContent: `Dear ${b.booker_name || 'customer'},\n\nYou can pay ${amount} for booking ${b.public_reference} securely by card (Visa, Mastercard or debit card) here:\n${web}/pay/${token}\n\nThis link works until ${new Date(l.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })}. You can forward it to someone else if they are paying for you.` }
+      });
+      return { choice, message: `We have emailed the payment link to ${b.booker_email}.` };
+    }
+    if (choice === 'cash') {
+      this.notifications.notifyRoles({
+        title: 'Customer will pay cash', body: `${b.public_reference}: ${b.booker_name || 'the customer'} will pay ${amount} in cash. Record it when received.`, category: 'booking_update',
+        reference: b.public_reference, route: `/(admin)/booking/${b.id}`
+      }, ['admin', 'operations', 'finance']).catch(() => undefined);
+      return { choice, message: `Thank you. Please pay ${amount} in cash to your chauffeur or at our office. We will record it when it is received.` };
+    }
+    if (choice === 'later') return { choice, message: 'No problem. You can pay any time from your customer account or with the payment link in your email.' };
+    return { choice, message: 'Opening the secure card page.' };
+  }
+
   /** Starts (or resumes) the provider checkout for an active link. Does not mark anything paid. */
   async publicSession(token: string) {
     const l = await this.byToken(token);
@@ -197,7 +238,7 @@ export class PaymentLinksService {
       }
     }
     const att = l.attempt_id ? (await this.db.query(`SELECT client_secret FROM payment_attempts WHERE id = $1`, [l.attempt_id])).rows[0] : null;
-    return { externalReference: l.external_reference, clientSecret: att?.client_secret || null, amountPence: l.amount_pence, currency: l.currency, provider: 'sandbox' };
+    return { externalReference: l.external_reference, clientSecret: att?.client_secret || null, amountPence: l.amount_pence, currency: l.currency, provider: this.adapter.provider, publishableKey: this.adapter.publishableKey };
   }
 
   /** Looks up the link for a provider reference (used by the webhook handler). */

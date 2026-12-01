@@ -9,7 +9,7 @@ import { percentOfPence, percentToBasisPoints, allocatePence } from '../common/m
 import { PaymentLinksService } from './payment-links.service';
 import { RefundsService } from './refunds.service';
 import { DatabaseService } from '../database/database.service';
-import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
+import { PaymentAdapter } from './payment-adapter';
 import {
   PricingCalculationDto,
   CreatePaymentIntentDto,
@@ -25,7 +25,7 @@ import {
 export class FinanceService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly paymentAdapter: SandboxPaymentAdapter,
+    private readonly paymentAdapter: PaymentAdapter,
     private readonly links: PaymentLinksService,
     private readonly refundsV2: RefundsService
   ) {}
@@ -199,10 +199,11 @@ export class FinanceService {
     }
 
     // 5. Create Payment Intent via Adapter
-    const intentResult = this.paymentAdapter.createPaymentIntent(
+    const intentResult = await this.paymentAdapter.createPaymentIntent(
       payableAmountPence,
       'GBP',
-      { bookingId: booking.id, reference: booking.public_reference }
+      { bookingId: booking.id, reference: booking.public_reference },
+      dto.idempotencyKey ? `intent_${dto.idempotencyKey}` : undefined
     );
 
     const attRes = await this.db.query(
@@ -258,7 +259,7 @@ export class FinanceService {
    * built from our own payment_attempts row and only the booking owner (or staff) may trigger it.
    */
   async confirmSandboxPayment(user: any, externalReference: string) {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV === 'production' || this.paymentAdapter.provider !== 'sandbox') {
       throw new NotFoundException('Not found');
     }
     const res = await this.db.query(
@@ -338,6 +339,8 @@ export class FinanceService {
     if (eventType === 'payment_intent.succeeded') {
       const intentObj = payload.data?.object || payload;
       const externalRef = intentObj.id;
+      // The card that paid (brand and last four digits), when the provider can say; read before the database transaction starts.
+      const card = await this.paymentAdapter.cardDetails(intentObj).catch(() => null);
 
       await this.db.transaction(async (client) => {
         // Find matching payment attempt
@@ -389,7 +392,7 @@ export class FinanceService {
              attempt_id, booking_id, transaction_reference, amount_pence, currency,
              status, card_brand, card_last4, captured_at, raw_response, method, provider, receipt_number, link_id, needs_review
            )
-           VALUES ($1, $2, $3, $4, $5, 'succeeded', 'visa', '4242', NOW(), $6, 'card', 'sandbox',
+           VALUES ($1, $2, $3, $4, $5, 'succeeded', $9, $10, NOW(), $6, 'card', $11,
                    'RCT-' || to_char(NOW(), 'YYYY') || '-' || nextval('receipt_number_seq'), $7, $8)
            ON CONFLICT (transaction_reference) DO UPDATE SET status = 'succeeded'
            RETURNING *;`,
@@ -401,7 +404,10 @@ export class FinanceService {
             attempt.currency,
             JSON.stringify(payload),
             linkRow?.id || null,
-            linkRow && ['expired', 'cancelled'].includes(linkRow.status) ? `Money arrived on a payment link that was already ${linkRow.status}. Check with the customer.` : null
+            linkRow && ['expired', 'cancelled'].includes(linkRow.status) ? `Money arrived on a payment link that was already ${linkRow.status}. Check with the customer.` : null,
+            card?.brand || null,
+            card?.last4 || null,
+            this.paymentAdapter.provider
           ]
         );
         const transaction = txnRes.rows[0];
@@ -753,7 +759,7 @@ export class FinanceService {
 
   private async executeRefundRequest(client: any, tx: any, request: any, reviewer: any) {
     const amountPence = Number(request.amount_pence);
-    const refundResult = this.paymentAdapter.executeRefund(tx.transaction_reference, amountPence, request.reason);
+    const refundResult = await this.paymentAdapter.executeRefund(tx.transaction_reference, amountPence, request.reason);
 
     const refStatus = refundResult.status;
     await client.query(
@@ -911,7 +917,7 @@ export class FinanceService {
 
       // 3. Record payout attempt and execution for each provider
       for (const [providerId, amountPence] of providerTotals.entries()) {
-        const payoutRes = this.paymentAdapter.executePayout(providerId, amountPence, 'GBP');
+        const payoutRes = await this.paymentAdapter.executePayout(providerId, amountPence, 'GBP');
 
         await client.query(
           `INSERT INTO payout_attempts (

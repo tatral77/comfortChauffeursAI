@@ -64,6 +64,11 @@ export function AdminTripChargesPanel({ bookingId }: { bookingId: string }) {
         The chauffeur records start and end mileage and any parking or tolls. Extra time, extra miles and waiting are worked out from the vehicle&apos;s rates. Check them, then approve to send them to the customer.
       </p>
 
+      {data.paymentPreference && (
+        <p style={{ margin: '0 0 10px', fontSize: '0.88rem', color: data.paymentPreference === 'cash' ? '#B45309' : '#36404A' }}>
+          The customer chose to pay: <strong>{({ card: 'by card now', link: 'by payment link', cash: 'in cash (record it when received)', later: 'later' } as Record<string, string>)[data.paymentPreference] || data.paymentPreference}</strong>.
+        </p>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 14 }}>
         <div style={tile}><div style={tileLabel}>Booking fare (inc. VAT)</div><div style={tileValue}>{data.bookingFare ? gbp(data.bookingFare.totalPence) : '-'}</div></div>
         <div style={tile}><div style={tileLabel}>Total agreed</div><div style={tileValue}>{data.farePence != null ? gbp(data.farePence) : '-'}</div></div>

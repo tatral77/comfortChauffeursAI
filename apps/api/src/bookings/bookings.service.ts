@@ -482,6 +482,13 @@ export class BookingsService {
           expires_in_hours: 72
         });
         paymentToken = link.token;
+        // The payment link by email too, so the customer (or whoever pays for them) can pay any time in the next 72 hours.
+        const web = (process.env.WEB_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        await this.notifications.queueEmail({
+          eventKey: `booking-paylink-${createdBookingId}`, recordType: 'booking', recordId: createdBookingId, template: 'payment_link', to: dto.bookerEmail,
+          subject: `Pay for booking ${reference}`,
+          payload: { reference, type: 'payment', rawContent: `Dear ${dto.bookerName},\n\nYour fare for booking ${reference} is £${(quote.totalPence / 100).toFixed(2)} including VAT. You can pay it securely by card (Visa, Mastercard or debit card) here:\n${web}/pay/${link.token}\n\nThis link works for 72 hours. You do not have to pay now: you can also pay later from your customer account.` }
+        });
       } catch (e: any) {
         this.logger.warn(`Payment link not created for ${reference}: ${e?.message || e}`);
       }

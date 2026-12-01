@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -6,6 +6,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
+import { api } from '../../src/api/client';
 import { FareBreakdown, LaterChargesNotice, ServicesSummary, WEB_BASE_URL, gbp } from '../../src/components/FareCard';
 
 export default function BookingReceiptScreen() {
@@ -22,6 +23,21 @@ export default function BookingReceiptScreen() {
   let fare: any = null;
   try { fare = params.fare ? JSON.parse(params.fare as string) : null; } catch { fare = null; }
   const paymentToken = (params.paymentToken as string) || '';
+  // How the customer chooses to pay: card now (Stripe's page), an emailed link, cash, or later.
+  const [payBusy, setPayBusy] = useState<string | null>(null);
+  const [payMessage, setPayMessage] = useState<string | null>(null);
+  const choosePay = async (choice: 'card' | 'link' | 'cash' | 'later') => {
+    setPayBusy(choice);
+    try {
+      const r = await api.choosePayment(paymentToken, choice);
+      if (choice === 'card') await Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined);
+      else setPayMessage(r.message);
+    } catch (e: any) {
+      setPayMessage(e?.message || 'Could not save your choice. Please try again.');
+    } finally {
+      setPayBusy(null);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -86,12 +102,18 @@ export default function BookingReceiptScreen() {
             )}
             {!!paymentToken && (
               <View style={{ marginTop: spacing.md }}>
-                <PrimaryButton
-                  title={`PAY ${gbp(fare.totalPence)} NOW`}
-                  onPress={() => Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined)}
-                  style={styles.actionBtn}
-                />
-                <Text style={styles.payNote}>Or pay later from My Journeys: this payment link works for 72 hours.</Text>
+                <Text style={styles.sectionTitle}>HOW WOULD YOU LIKE TO PAY THE FARE?</Text>
+                {payMessage ? (
+                  <Text style={styles.payNote}>{payMessage}</Text>
+                ) : (
+                  <>
+                    <PrimaryButton title={payBusy === 'card' ? 'OPENING...' : `PAY ${gbp(fare.totalPence)} BY CARD NOW`} onPress={() => choosePay('card')} disabled={payBusy !== null} style={styles.actionBtn} />
+                    <Text style={styles.payNote}>Visa, Mastercard or debit card, on a secure Stripe page.</Text>
+                    <SecondaryButton title={payBusy === 'link' ? 'SENDING...' : 'EMAIL ME A PAYMENT LINK'} onPress={() => choosePay('link')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                    <SecondaryButton title="I WILL PAY CASH" onPress={() => choosePay('cash')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                    <SecondaryButton title="PAY LATER" onPress={() => choosePay('later')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                  </>
+                )}
               </View>
             )}
             <LaterChargesNotice />

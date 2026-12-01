@@ -1,30 +1,20 @@
-import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { CardDetails, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
 
-export interface PaymentIntentResult {
-  externalReference: string;
-  clientSecret: string;
-  status: 'requires_payment_method' | 'requires_confirmation' | 'succeeded';
-}
+export type { PaymentIntentResult, PayoutResult, RefundResult };
 
-export interface RefundResult {
-  externalRefundId: string;
-  status: 'succeeded' | 'pending' | 'failed';
-}
+/** Pretends to take payments, for development and tests. Never runs in production. */
+export class SandboxPaymentAdapter extends PaymentAdapter {
+  readonly provider = 'sandbox' as const;
+  readonly publishableKey = null;
 
-export interface PayoutResult {
-  externalPayoutId: string;
-  status: 'submitted' | 'settled' | 'failed';
-}
-
-@Injectable()
-export class SandboxPaymentAdapter {
   private static readonly TOLERANCE_SECONDS = 300;
 
   constructor() {
+    super();
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
-        'SandboxPaymentAdapter must not run in production. Configure a real payment provider adapter.'
+        'The sandbox payment provider must not run in production. Set STRIPE_SECRET_KEY (and STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET) to take real card payments.'
       );
     }
   }
@@ -34,7 +24,7 @@ export class SandboxPaymentAdapter {
     return process.env.STRIPE_WEBHOOK_SECRET || undefined;
   }
 
-  createPaymentIntent(amountPence: number, currency: string, metadata: Record<string, any> = {}): PaymentIntentResult {
+  async createPaymentIntent(amountPence: number, currency: string, metadata: Record<string, any> = {}): Promise<PaymentIntentResult> {
     const randomSuffix = crypto.randomBytes(12).toString('hex');
     const externalReference = `pi_test_${randomSuffix}`;
     const clientSecret = `${externalReference}_secret_${crypto.randomBytes(8).toString('hex')}`;
@@ -80,7 +70,7 @@ export class SandboxPaymentAdapter {
     }
   }
 
-  executeRefund(transactionReference: string, amountPence: number, reason: string): RefundResult {
+  async executeRefund(transactionReference: string, amountPence: number, reason: string): Promise<RefundResult> {
     const externalRefundId = `re_test_${crypto.randomBytes(12).toString('hex')}`;
     // The sandbox can pretend the provider declined or is still working, so those paths can be tested.
     if (/\[sandbox:fail\]/.test(reason || '')) return { externalRefundId, status: 'failed' };
@@ -91,7 +81,11 @@ export class SandboxPaymentAdapter {
     };
   }
 
-  executePayout(providerId: string, amountPence: number, currency: string): PayoutResult {
+  async cardDetails(): Promise<CardDetails | null> {
+    return { brand: 'visa', last4: '4242' };
+  }
+
+  async executePayout(providerId: string, amountPence: number, currency: string): Promise<PayoutResult> {
     const externalPayoutId = `po_test_${crypto.randomBytes(12).toString('hex')}`;
     return {
       externalPayoutId,

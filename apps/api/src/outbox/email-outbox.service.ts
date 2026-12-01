@@ -60,7 +60,10 @@ export class EmailOutboxService implements OnModuleInit {
     const isTestMode = process.env.EMAIL_TEST_MODE === 'true';
     const host = process.env.SMTP_HOST;
 
-    if (host && !isTestMode) {
+    if (this.usesResend()) {
+      this.logger.log('Email provider: Resend (HTTPS API). Set EMAIL_PROVIDER=smtp to go back to the mail server.');
+      this.transporter = nodemailer.createTransport({ streamTransport: true, buffer: true });
+    } else if (host && !isTestMode) {
       const port = parseInt(process.env.SMTP_PORT || '465', 10);
       const secure = process.env.SMTP_SECURE === 'true' || port === 465;
 
@@ -209,6 +212,12 @@ export class EmailOutboxService implements OnModuleInit {
         this.setupTransporter();
       }
 
+      // EMAIL_PROVIDER=resend sends over HTTPS through Resend; the default (smtp) uses the mail server settings below.
+      if (this.usesResend()) {
+        const id = await this.sendViaResend({ from: `"Comfort Chauffeurs" <${fromEmail}>`, to: toRecipient, replyTo: safeReplyTo, subject: safeSubject, text: plainText, html: htmlContent, withLogo: hasLogo });
+        return this.markSent(item, id);
+      }
+
       const info = await this.transporter!.sendMail({
         from: `"Comfort Chauffeurs" <${fromEmail}>`,
         to: toRecipient,
@@ -221,7 +230,38 @@ export class EmailOutboxService implements OnModuleInit {
           : []
       });
 
-      const messageId = info.messageId || `test-msg-${Date.now()}`;
+      return this.markSent(item, info.messageId);
+    } catch (err: any) {
+      await this.recordFailure(item, err);
+      return false;
+    }
+  }
+
+  /** True when real email goes through Resend instead of the SMTP server. Test mode never uses it. */
+  private usesResend(): boolean {
+    return (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase() === 'resend' && process.env.EMAIL_TEST_MODE !== 'true';
+  }
+
+  /** Resend's HTTPS API (no mail ports needed). The logo goes as an inline image the email refers to by its content id. */
+  private async sendViaResend(m: { from: string; to: string; replyTo: string; subject: string; text: string; html: string; withLogo: boolean }): Promise<string> {
+    const key = process.env.RESEND_API_KEY;
+    if (!key) throw new Error('RESEND_API_KEY is not set (EMAIL_PROVIDER=resend).');
+    const body: Record<string, any> = { from: m.from, to: [m.to], reply_to: m.replyTo, subject: m.subject, text: m.text, html: m.html };
+    if (m.withLogo) body.attachments = [{ filename: 'comfort-chauffeurs-logo.png', content: fs.readFileSync(LOGO_PATH).toString('base64'), content_id: LOGO_CID }];
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000)
+    });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${json?.message || json?.name || 'unknown error'}`);
+    return String(json.id || `resend-${Date.now()}`);
+  }
+
+  private async markSent(item: any, providerMessageId?: string): Promise<boolean> {
+    {
+      const messageId = providerMessageId || `test-msg-${Date.now()}`;
       await this.db.query(
         `UPDATE email_outbox
          SET status = 'sent',
@@ -241,9 +281,6 @@ export class EmailOutboxService implements OnModuleInit {
 
       this.logger.log(`Outbox email ${item.id} successfully sent (Message-ID: ${messageId})`);
       return true;
-    } catch (err: any) {
-      await this.recordFailure(item, err);
-      return false;
     }
   }
 

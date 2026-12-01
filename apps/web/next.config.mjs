@@ -4,12 +4,13 @@ const isDev = process.env.NODE_ENV !== 'production';
 // until those are migrated to nonces/CSS modules (tracked in the implementation plan).
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // Stripe's card form: its script, its API and its frames. Card numbers go from the customer's browser straight to Stripe.
+  `script-src 'self' 'unsafe-inline' https://js.stripe.com${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
-  `connect-src 'self'${isDev ? ' ws:' : ''}`,
-  "frame-src https://www.google.com",
+  `connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network${isDev ? ' ws:' : ''}`,
+  "frame-src https://www.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -21,7 +22,7 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }
 ];
 

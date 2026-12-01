@@ -14,6 +14,8 @@
     "@comfort-chauffeurs/contracts": "*",
     "@fontsource/mulish": "^5.3.0",
     "@fontsource/taviraj": "^5.3.0",
+    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/stripe-js": "^10.4.0",
     "lucide-react": "^1.59.0",
     "next": "^15.5.28",
     "react": "^19.2.3",

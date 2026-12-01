@@ -311,6 +311,11 @@ class ApiClient {
     return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges`);
   }
 
+  /** How the customer will pay after booking: card now, an emailed link, cash, or later. Marks nothing paid. */
+  async choosePayment(token: string, choice: 'card' | 'link' | 'cash' | 'later'): Promise<{ choice: string; message: string }> {
+    return this.request<any>(`/api/v1/pay/links/${encodeURIComponent(token)}/choose`, { method: 'POST', body: JSON.stringify({ choice }) });
+  }
+
   /** A payment link for what is still unpaid on the customer's booking. */
   async payBookingCharges(reference: string): Promise<{ token: string; url: string; amountPence: number }> {
     return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges/pay`, { method: 'POST', body: JSON.stringify({}) });

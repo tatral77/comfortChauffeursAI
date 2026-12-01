@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Param, Body, Query, UseGuards, Request, NotFoundException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsInt, Min, IsOptional, IsString, MaxLength, IsISO8601, IsIn, IsArray, ValidateNested, Matches, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -83,6 +84,12 @@ export class PaymentsController {
   @Post(['pay/links/:token/session', 'api/v1/pay/links/:token/session'])
   session(@Param('token') token: string) { return this.links.publicSession(token); }
 
+  /** The customer's choice of how to pay (card, emailed link, cash, later), from the booking confirmation. Marks nothing paid. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post(['pay/links/:token/choose', 'api/v1/pay/links/:token/choose'])
+  choose(@Param('token') token: string, @Body() body: { choice?: string }) { return this.links.choose(token, String(body?.choice || '')); }
+
   /**
    * SANDBOX ONLY: stands in for the provider's server-to-server webhook so the hosted page can be completed without a real
    * provider. It builds the event from our own link row and goes through exactly the same handler as a real webhook.
@@ -90,7 +97,7 @@ export class PaymentsController {
   @Public()
   @Post(['pay/links/:token/sandbox-complete', 'api/v1/pay/links/:token/sandbox-complete'])
   async sandboxComplete(@Param('token') token: string) {
-    if (process.env.NODE_ENV === 'production') throw new NotFoundException('Not found');
+    if (process.env.NODE_ENV === 'production' || this.links.provider !== 'sandbox') throw new NotFoundException('Not found');
     const s = await this.links.publicSession(token);
     const payload = { id: `evt_sandbox_link_${s.externalReference}`, type: 'payment_intent.succeeded', created: Math.floor(Date.now() / 1000), data: { object: { id: s.externalReference, amount: s.amountPence, currency: 'gbp', status: 'succeeded' } } };
     const link = await this.links.linkFor(s.externalReference as string);
