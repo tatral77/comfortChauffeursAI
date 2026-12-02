@@ -422,9 +422,9 @@ export default function CustomerBookScreen() {
           ? draft.terminal
           : undefined,
       flightNumber:
-        draft.serviceType === 'airport-pickup' ? draft.flightNumber.trim() : undefined,
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.flightNumber.trim() : undefined,
       airline:
-        draft.serviceType === 'airport-pickup' ? draft.airline.trim() : undefined,
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.airline.trim() : undefined,
       flightDate:
         draft.serviceType === 'airport-pickup' ? draft.flightDate : undefined,
       scheduledFlightArrivalDateTime:
@@ -816,6 +816,29 @@ export default function CustomerBookScreen() {
                 <Text style={styles.subCardDesc}>
                   We recommend arriving at the airport 2-3 hours prior to long-haul departures.
                 </Text>
+
+                <View style={styles.formRow}>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>AIRLINE</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. Virgin Atlantic"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.airline}
+                      onChangeText={(text) => updateDraft({ airline: text })}
+                    />
+                  </View>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>FLIGHT NUMBER</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. VS 10"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.flightNumber}
+                      onChangeText={(text) => updateDraft({ flightNumber: text })}
+                    />
+                  </View>
+                </View>
 
                 <Text style={styles.inputLabel}>DESIRED AIRPORT ARRIVAL TIME</Text>
                 <PickerField mode="time" value={draft.desiredAirportArrivalDateTime} placeholder="Choose a time" onChange={(v) => updateDraft({ desiredAirportArrivalDateTime: v })} accessibilityLabel="Choose when you want to arrive at the airport" />

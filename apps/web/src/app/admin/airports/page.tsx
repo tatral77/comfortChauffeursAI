@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDialogs } from '@/components/DialogProvider';
 import { staffCall } from '@/lib/staffApi';
 import { getStoredUser } from '@/lib/auth';
+import MapLocationBox from '@/components/MapLocationBox';
 
 const REGIONS = ['England', 'Scotland', 'Wales', 'Northern Ireland'];
 const KIND_LABEL: Record<string, string> = { arrival_pickup: 'Arrivals (pickup)', departure_dropoff: 'Departures (drop-off)' };
@@ -44,13 +45,13 @@ export default function AdminAirportsPage() {
 
   const saveAirport = async () => {
     if (!edit) return;
-    const body = { name: edit.name, city: edit.city || '', region: edit.region, postcode: edit.postcode || '', address: edit.address, place_id: edit.placeId || '', active: !!edit.active, sort_order: Number(edit.sortOrder) || 100 };
+    const body = { name: edit.name, city: edit.city || '', region: edit.region, postcode: edit.postcode || '', address: edit.address, place_id: edit.placeId || '', latitude: edit.latitude ?? null, longitude: edit.longitude ?? null, active: !!edit.active, sort_order: Number(edit.sortOrder) || 100 };
     if (await run(() => staffCall('PUT', `admin/airports/${edit.id}`, body), 'Airport saved.')) setEdit(null);
   };
 
   const addAirport = async () => {
     if (!fresh) return;
-    if (await run(() => staffCall('POST', 'admin/airports', { code: fresh.code, name: fresh.name, city: fresh.city, region: fresh.region, postcode: fresh.postcode, address: fresh.address }), 'Airport added. Now add its terminals.')) setFresh(null);
+    if (await run(() => staffCall('POST', 'admin/airports', { code: fresh.code, name: fresh.name, city: fresh.city, region: fresh.region, postcode: fresh.postcode, address: fresh.address, place_id: fresh.placeId || '', latitude: fresh.latitude ?? null, longitude: fresh.longitude ?? null }), 'Airport added. Now add its terminals.')) setFresh(null);
   };
 
   const askTerminal = async (a: Row) => {
@@ -85,7 +86,7 @@ export default function AdminAirportsPage() {
         <div style={{ width: 200 }}><label style={lab}>Region</label>
           <select style={inp} value={region} onChange={(e) => setRegion(e.target.value)}><option value="">All regions</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select>
         </div>
-        {isAdmin && <button type="button" className="btn btn-primary" onClick={() => setFresh({ code: '', name: '', city: '', region: 'England', postcode: '', address: '' })}>Add airport</button>}
+        {isAdmin && <button type="button" className="btn btn-primary" onClick={() => setFresh({ code: '', name: '', city: '', region: 'England', postcode: '', address: '', placeId: '', latitude: null, longitude: null })}>Add airport</button>}
       </div>
 
       {fresh && (
@@ -97,6 +98,9 @@ export default function AdminAirportsPage() {
             <div><label style={lab}>City</label><input style={inp} value={fresh.city} onChange={(e) => setFresh({ ...fresh, city: e.target.value })} /></div>
             <div><label style={lab}>Region</label><select style={inp} value={fresh.region} onChange={(e) => setFresh({ ...fresh, region: e.target.value })}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></div>
             <div><label style={lab}>Postcode</label><input style={inp} value={fresh.postcode} onChange={(e) => setFresh({ ...fresh, postcode: e.target.value })} /></div>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <MapLocationBox value={{ address: fresh.address || '', placeId: fresh.placeId || '', latitude: fresh.latitude, longitude: fresh.longitude }} onChange={(m) => setFresh({ ...fresh, address: m.address, placeId: m.placeId, latitude: m.latitude, longitude: m.longitude })} />
           </div>
           <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-primary" disabled={busy || !fresh.code || !fresh.name} onClick={addAirport}>Add airport</button>
@@ -114,7 +118,7 @@ export default function AdminAirportsPage() {
                 <React.Fragment key={a.id}>
                   <tr>
                     <td style={{ ...td, color: '#FFF', fontWeight: 700 }}>{a.code}</td>
-                    <td style={td}>{a.name}<div style={{ color: '#888', fontSize: '0.75rem' }}>{a.city}</div></td>
+                    <td style={td}>{a.name}<div style={{ color: '#888', fontSize: '0.75rem' }}>{a.city}{a.latitude !== null && a.latitude !== undefined ? ` · ${a.latitude}, ${a.longitude}` : ' · no map location'}</div></td>
                     <td style={td}>{a.region}</td>
                     <td style={td}>{a.terminals.length}</td>
                     <td style={{ ...td, color: a.active ? '#4ADE80' : '#888' }}>{a.active ? 'Offered' : 'Hidden'}</td>
@@ -137,6 +141,9 @@ export default function AdminAirportsPage() {
                           <div style={{ gridColumn: 'span 2' }}><label style={lab}>Address used for distances</label><input style={inp} value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></div>
                           <div><label style={lab}>Google place id (optional)</label><input style={inp} value={edit.placeId || ''} onChange={(e) => setEdit({ ...edit, placeId: e.target.value })} /></div>
                           <label style={{ color: '#E5E7EB', display: 'flex', gap: 8, alignItems: 'center', paddingTop: 22 }}><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Offered to customers</label>
+                          <div style={{ gridColumn: '1 / -1' }}>
+                            <MapLocationBox value={{ address: edit.address || '', placeId: edit.placeId || '', latitude: edit.latitude ?? null, longitude: edit.longitude ?? null }} onChange={(m) => setEdit({ ...edit, address: m.address || edit.address, placeId: m.placeId, latitude: m.latitude, longitude: m.longitude })} />
+                          </div>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
                             <button type="button" className="btn btn-primary" disabled={busy} onClick={saveAirport}>Save</button>
                             <button type="button" className="btn btn-outline" onClick={() => setEdit(null)}>Cancel</button>

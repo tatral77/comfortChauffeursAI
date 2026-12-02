@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, ServiceUnavailableException } 
 
 export interface PlaceSuggestion { placeId: string; description: string }
 export interface RouteResult { miles: number; minutes: number }
+export interface PlaceDetails { placeId: string; name: string | null; address: string | null; latitude: number; longitude: number }
 export interface Waypoint { placeId?: string; address?: string }
 
 /** Talks to Google Places (New) and Routes. The key stays on the server and is never sent to the browser. */
@@ -28,6 +29,32 @@ export class PlacesService {
       .filter((p: any) => p?.placeId && p?.text?.text)
       .slice(0, 6)
       .map((p: any) => ({ placeId: p.placeId, description: String(p.text.text) }));
+  }
+
+  /** The exact position and address of a place Google suggested, for storing an airport's location. */
+  async details(placeId: string): Promise<PlaceDetails> {
+    const id = String(placeId || '').trim();
+    if (!/^[\w-]{10,300}$/.test(id)) throw new BadRequestException('Choose a place from the suggestions.');
+    const key = process.env.GOOGLE_MAPS_API_KEY;
+    if (!key) throw new ServiceUnavailableException('Address lookup is not set up.');
+    let res: Response;
+    try {
+      res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}`, {
+        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'id,displayName.text,formattedAddress,location' },
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch (e: any) {
+      this.logger.warn(`Google request failed: ${e?.message}`);
+      throw new ServiceUnavailableException('Address lookup is temporarily unavailable.');
+    }
+    if (!res.ok) {
+      this.logger.warn(`Google ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+      throw new ServiceUnavailableException('Could not read that place from Google.');
+    }
+    const p: any = await res.json();
+    const lat = p?.location?.latitude, lng = p?.location?.longitude;
+    if (typeof lat !== 'number' || typeof lng !== 'number') throw new BadRequestException('Google has no exact position for that place.');
+    return { placeId: id, name: p?.displayName?.text || null, address: p?.formattedAddress || null, latitude: lat, longitude: lng };
   }
 
   async route(origin: Waypoint, destination: Waypoint): Promise<RouteResult> {

@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { PlacesService } from '../places/places.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -9,7 +10,12 @@ import { AirportsService } from './airports.service';
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AirportsAdminController {
-  constructor(private readonly airports: AirportsService) {}
+  constructor(private readonly airports: AirportsService, private readonly places: PlacesService) {}
+
+  /** The exact position and address of a Google place, for the map box when adding or editing an airport. */
+  @Get(['admin/airport-place', 'api/v1/admin/airport-place'])
+  @Roles('admin', 'operations')
+  place(@Query('placeId') placeId: string) { return this.places.details(placeId); }
 
   @Get(['admin/airports', 'api/v1/admin/airports'])
   @Roles('admin', 'operations')

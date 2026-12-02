@@ -118,6 +118,13 @@ export class QuotesController {
     return this.quotesService.getQuotesForBooking(id, user);
   }
 
+  /** The airport services offered at the booking's airport, for adding to a quotation (staff only). */
+  @Get(['admin/bookings/:id/airport-services', 'api/v1/admin/bookings/:id/airport-services'])
+  @Roles('admin', 'operations')
+  async airportServices(@Param('id') id: string) {
+    return this.quotesService.airportServicesForBooking(id);
+  }
+
   // Customer & Portal
   @Get(['quotes/:id', 'customer/quotes/:id', 'api/v1/customer/quotes/:id'])
   async getQuoteById(

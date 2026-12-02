@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
 import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
 import BookingRequestsPanel from '@/components/admin/BookingRequestsPanel';
+import StatusTimeline from '@/components/StatusTimeline';
 import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -320,6 +321,8 @@ export default function AdminBookingDetailPage() {
               )}
             </div>
           </div>
+
+          <StatusTimeline items={booking?.timeline || []} />
 
           {/* Internal Staff Notes */}
           <div

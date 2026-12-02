@@ -13,6 +13,16 @@ const text = (v: any, name: string, max: number, required = true): string | null
   if (s.length > max) throw new BadRequestException(`${name} is too long (up to ${max} characters).`);
   return s;
 };
+/** Latitude and longitude go together: both empty, or both a valid position. */
+const coords = (lat: any, lng: any): { latitude: number | null; longitude: number | null } => {
+  const empty = (v: any) => v === undefined || v === null || v === '';
+  if (empty(lat) && empty(lng)) return { latitude: null, longitude: null };
+  const la = Number(lat), lo = Number(lng);
+  if (empty(lat) || empty(lng) || !Number.isFinite(la) || !Number.isFinite(lo) || la < -90 || la > 90 || lo < -180 || lo > 180) {
+    throw new BadRequestException('Enter both the latitude (-90 to 90) and the longitude (-180 to 180), or choose the place on the map.');
+  }
+  return { latitude: Math.round(la * 1e6) / 1e6, longitude: Math.round(lo * 1e6) / 1e6 };
+};
 const order = (v: any) => (Number.isInteger(v) && v >= 0 && v <= 100000 ? v : 100);
 
 /** UK airports, their terminals, and where passengers are met (arrivals) or dropped (departures). */
@@ -27,7 +37,7 @@ export class AirportsService {
     const terminals = (await this.db.query(`SELECT * FROM airport_terminals WHERE TRUE ${flag} ORDER BY sort_order, name`)).rows;
     const points = (await this.db.query(`SELECT * FROM airport_points WHERE TRUE ${flag} ORDER BY sort_order, name`)).rows;
     return airports.map((a: any) => ({
-      id: a.id, code: a.code, name: a.name, city: a.city, region: a.region, postcode: a.postcode, address: a.address, placeId: a.place_id, active: a.active, sortOrder: a.sort_order,
+      id: a.id, code: a.code, name: a.name, city: a.city, region: a.region, postcode: a.postcode, address: a.address, placeId: a.place_id, latitude: a.latitude === null ? null : Number(a.latitude), longitude: a.longitude === null ? null : Number(a.longitude), active: a.active, sortOrder: a.sort_order,
       terminals: terminals.filter((t: any) => t.airport_id === a.id).map((t: any) => ({
         id: t.id, name: t.name, active: t.active, sortOrder: t.sort_order,
         points: points.filter((p: any) => p.terminal_id === t.id).map((p: any) => ({
@@ -55,10 +65,11 @@ export class AirportsService {
     if (!REGIONS.includes(b?.region)) throw new BadRequestException('Choose a region.');
     const name = text(b?.name, 'the airport name', 120)!;
     const postcode = text(b?.postcode, 'the postcode', 10, false);
+    const pos = coords(b?.latitude, b?.longitude);
     try {
       const r = await this.db.query(
-        `INSERT INTO airports (code, name, city, region, postcode, address, place_id, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [code, name, text(b?.city, 'the city', 80, false), b.region, postcode, text(b?.address, 'the address', 300, false) || `${name}${postcode ? ', ' + postcode : ''}`, text(b?.place_id, 'the place id', 300, false), order(b?.sort_order)]
+        `INSERT INTO airports (code, name, city, region, postcode, address, place_id, sort_order, latitude, longitude) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [code, name, text(b?.city, 'the city', 80, false), b.region, postcode, text(b?.address, 'the address', 300, false) || `${name}${postcode ? ', ' + postcode : ''}`, text(b?.place_id, 'the place id', 300, false), order(b?.sort_order), pos.latitude, pos.longitude]
       );
       await this.audit(user, 'airport', r.rows[0].id, 'create', null, b);
       return { success: true, id: r.rows[0].id };
@@ -72,12 +83,13 @@ export class AirportsService {
     const before = (await this.db.query(`SELECT * FROM airports WHERE id = $1`, [id])).rows[0];
     if (!before) throw new NotFoundException('Airport not found.');
     if (b?.region !== undefined && !REGIONS.includes(b.region)) throw new BadRequestException('Choose a region.');
+    const pos = b?.latitude !== undefined || b?.longitude !== undefined ? coords(b?.latitude, b?.longitude) : { latitude: before.latitude, longitude: before.longitude };
     await this.db.query(
-      `UPDATE airports SET name = $2, city = $3, region = $4, postcode = $5, address = $6, place_id = $7, active = $8, sort_order = $9, updated_at = NOW() WHERE id = $1`,
+      `UPDATE airports SET name = $2, city = $3, region = $4, postcode = $5, address = $6, place_id = $7, active = $8, sort_order = $9, latitude = $10, longitude = $11, updated_at = NOW() WHERE id = $1`,
       [id, b?.name !== undefined ? text(b.name, 'the airport name', 120) : before.name, b?.city !== undefined ? text(b.city, 'the city', 80, false) : before.city,
         b?.region ?? before.region, b?.postcode !== undefined ? text(b.postcode, 'the postcode', 10, false) : before.postcode,
         b?.address !== undefined ? text(b.address, 'the address', 300) : before.address, b?.place_id !== undefined ? text(b.place_id, 'the place id', 300, false) : before.place_id,
-        b?.active !== undefined ? !!b.active : before.active, b?.sort_order !== undefined ? order(b.sort_order) : before.sort_order]
+        b?.active !== undefined ? !!b.active : before.active, b?.sort_order !== undefined ? order(b.sort_order) : before.sort_order, pos.latitude, pos.longitude]
     );
     await this.audit(user, 'airport', id, 'update', before, b);
     return { success: true };

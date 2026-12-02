@@ -427,6 +427,15 @@ What the code supports, in plain words:
 - **IMPORTANT GAP**: the only card-payment adapter in the code is a **sandbox (test) adapter that refuses to start when the system is set to production**; it creates fake payment references, and the web payment page confirms the payment itself in test mode. The hosted page `/pay/[token]` says "This test version has no real provider connected yet". The web environment notes mention Stripe-style signed webhooks, but no real Stripe or other provider is connected. So **real online card payment does not work yet**. Cash, bank transfer and "customer paid the chauffeur" can be recorded. [apps/api/src/finance/sandbox-payment.adapter.ts, apps/web/src/app/pay/[token]/page.tsx]
 - Customers have no "Pay now" button on a normal (single) booking's detail page on the web; only event bookings link to payments. **GAP**. [apps/web/src/app/customer/bookings/[reference]/page.tsx, comprehensive/[reference]/page.tsx]
 
+### 3.4a Booking wizard payment step, status timeline, quotation airport services, airport map locations
+
+- **Payment step.** The website booking form has five steps: Journey, Vehicle & Load, Contact, Review, Payment. Review needs the terms ticked and goes on to Payment; the request is only sent from Payment. The customer picks card now (opens the secure card page straight after sending), emailed payment link, cash, or pay later. Nothing is charged by choosing.
+- **Departure flights** ask for the airline as well as the flight number (website and phone app).
+- **Status timeline.** Admin > booking detail shows a timeline, oldest first: request received, assigned (chauffeur and vehicle), acknowledged, declined or released, then every status the chauffeur sets (on the way, arrived, passenger on board, completed, no-show, incident) with date and time (London time).
+- **Quotation airport services.** In Admin > Quotations, a booking at an airport offers that airport's services (Windsor Suite, meet and greet, buggy, porter). Each added line has the customer price (starting from our usual rate before VAT) and the company price, which is what the supplier charges us (and optionally the supplier's name). The company price is internal: it is never in the customer's quotation, the email or the customer's view; staff see the margin per line and in total. VAT is added on the customer prices.
+- **Airport map location.** Admin > Airports: adding or editing an airport has a Map location box: search Google, paste a Google Maps link or type the latitude and longitude. The position is shown on an embedded Google map and stored with the address (`airports.latitude`, `airports.longitude`).
+- Tests: `tests/admin_additions.test.js`.
+
 ### 3.5 Dispatch: groups, eligibility, auto-join, opportunities, offers, quotations
 
 **Option A. Direct assignment to a company chauffeur** (Dispatch Console, or phone Dispatch). [apps/api/src/dispatch/dispatch.service.ts]

@@ -8,6 +8,7 @@ import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuo
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 import { useLiveTick } from '@/lib/useLiveTick';
+import { staffCall } from '@/lib/staffApi';
 
 const BASE_LINE = { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 };
 
@@ -28,6 +29,8 @@ export default function AdminQuotesPage() {
   const [exclusions, setExclusions] = useState('Additional wait time after complimentary allowance (£45/hr)\nUnscheduled route diversions');
   const [terms, setTerms] = useState('Payment terms: Commercial 14-day invoice or corporate card on file.');
   const [submitting, setSubmitting] = useState(false);
+  // Airport services offered at the chosen booking's airport, for adding to the quotation with the company's price and ours.
+  const [airportSvc, setAirportSvc] = useState<{ airportCode: string | null; services: any[] } | null>(null);
   const saving = useRef(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export default function AdminQuotesPage() {
   const resetForm = () => {
     setLines([BASE_LINE]);
     setBookingId('');
+    setAirportSvc(null);
   };
 
   // Extras are quoted only when the customer asked for them: parking and meet and greet on airport
@@ -75,7 +79,21 @@ export default function AdminQuotesPage() {
     if (j?.meetAndGreet) next.push({ lineType: 'airport_fee', description: 'Terminal meet & greet', unitPriceGbp: 25, quantity: 1 });
     if (j?.childSeats > 0) next.push({ lineType: 'other', description: j.childSeats === 1 ? 'Child seat' : 'Child seats', unitPriceGbp: 0, quantity: j.childSeats });
     setLines(next);
+    setAirportSvc(null);
+    if (id) staffCall('GET', `admin/bookings/${encodeURIComponent(id)}/airport-services`).then((d) => { if (d?.airportCode) setAirportSvc(d); }).catch(() => setAirportSvc(null));
   };
+
+  // An airport service line: the customer's price starts at our usual rate (before VAT); the company's price is entered by staff and stays internal.
+  const addAirportService = (code: string) => {
+    const svc = airportSvc?.services.find((x) => x.code === code);
+    if (!svc) return;
+    setLines((prev) => [...prev, {
+      lineType: 'airport_service', serviceCode: svc.code, description: `${svc.name}${airportSvc?.airportCode ? ` (${airportSvc.airportCode})` : ''}`,
+      unitPriceGbp: svc.suggestedNetPence != null ? (svc.suggestedNetPence / 100).toFixed(2) : '', unitCostGbp: '', supplierName: '', quantity: svc.suggestedQuantity || 1
+    }]);
+  };
+
+  const lineMargin = (l: any) => ((parseFloat(l.unitPriceGbp) || 0) - (parseFloat(l.unitCostGbp) || 0)) * (parseInt(l.quantity) || 1);
 
   const handleAddLine = () => {
     setLines([...lines, { lineType: 'custom', description: 'Additional Service Item', unitPriceGbp: 20, quantity: 1 }]);
@@ -102,6 +120,11 @@ export default function AdminQuotesPage() {
       dlg.notify('Please select a booking.', 'error');
       return;
     }
+    const missingCost = lines.find((l) => l.lineType === 'airport_service' && (l.unitCostGbp === '' || l.unitCostGbp === undefined || !(parseFloat(l.unitCostGbp) >= 0)));
+    if (missingCost) {
+      dlg.notify(`Enter the company price for ${missingCost.description} (what the supplier charges us).`, 'error');
+      return;
+    }
     saving.current = true;
     setSubmitting(true);
     try {
@@ -110,7 +133,8 @@ export default function AdminQuotesPage() {
         description: l.description,
         unitPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * 100),
         quantity: parseInt(l.quantity) || 1,
-        totalPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * (parseInt(l.quantity) || 1) * 100)
+        totalPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * (parseInt(l.quantity) || 1) * 100),
+        ...(l.lineType === 'airport_service' ? { serviceCode: l.serviceCode, unitCostPence: Math.round((parseFloat(l.unitCostGbp) || 0) * 100), supplierName: (l.supplierName || '').trim() || undefined } : {})
       }));
 
       await createDraftQuote({
@@ -404,7 +428,8 @@ export default function AdminQuotesPage() {
 
                 <div style={{ display: 'grid', gap: '8px' }}>
                   {lines.map((line, idx) => (
-                    <div key={idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div key={idx} style={line.lineType === 'airport_service' ? { border: '1px solid var(--color-gold-border)', padding: 8, background: 'rgba(215,182,93,0.04)' } : undefined}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <input
                         type="text"
                         placeholder="Description"
@@ -438,7 +463,38 @@ export default function AdminQuotesPage() {
                         </button>
                       )}
                     </div>
+                    {line.lineType === 'airport_service' && (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--color-gold)', textTransform: 'uppercase' }} title="Internal: never shown to the customer">Company price (£ each)</span>
+                        <input
+                          type="number" step="0.01" min={0} placeholder="What the supplier charges us" aria-label={`Company price for ${line.description}`}
+                          value={line.unitCostGbp}
+                          onChange={(e) => handleLineChange(idx, 'unitCostGbp', e.target.value)}
+                          style={{ width: 150, padding: '6px 8px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.85rem' }}
+                        />
+                        <input
+                          type="text" placeholder="Supplier (optional)" aria-label={`Supplier for ${line.description}`}
+                          value={line.supplierName}
+                          onChange={(e) => handleLineChange(idx, 'supplierName', e.target.value)}
+                          style={{ flex: 1, minWidth: 120, padding: '6px 8px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.85rem' }}
+                        />
+                        <span style={{ fontSize: '0.8rem', color: lineMargin(line) < 0 ? '#F87171' : '#4ADE80' }}>Margin £{lineMargin(line).toFixed(2)}</span>
+                      </div>
+                    )}
+                    </div>
                   ))}
+                  {airportSvc && airportSvc.services.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                      <label htmlFor="add-airport-service" style={{ fontSize: '0.8rem', color: '#CBD5E1' }}>Airport services at {airportSvc.airportCode}</label>
+                      <select
+                        id="add-airport-service" value="" onChange={(e) => { if (e.target.value) addAirportService(e.target.value); }}
+                        style={{ padding: '8px 10px', backgroundColor: '#141A1E', border: '1px solid var(--color-gold-border)', color: '#FFF', fontSize: '0.85rem' }}
+                      >
+                        <option value="">+ Add an airport service…</option>
+                        {airportSvc.services.map((x) => <option key={x.code} value={x.code} disabled={!!x.problem}>{x.name}{x.problem ? ` (${x.problem})` : ''}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -456,6 +512,12 @@ export default function AdminQuotesPage() {
                   <span>Calculated Total:</span>
                   <span>£{total.toFixed(2)}</span>
                 </div>
+                {lines.some((l) => l.lineType === 'airport_service') && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: '0.8rem', color: '#9AA4B2' }} title="Internal only">
+                    <span>Airport services margin (internal, before VAT):</span>
+                    <span>£{lines.filter((l) => l.lineType === 'airport_service').reduce((a, l) => a + lineMargin(l), 0).toFixed(2)}</span>
+                  </div>
+                )}
               </div>
 
               {/* Inclusions */}

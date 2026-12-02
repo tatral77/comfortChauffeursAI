@@ -10,6 +10,7 @@ import { percentOfPence } from '../common/money';
 import { DatabaseService } from '../database/database.service';
 import { EmailOutboxService } from '../outbox/email-outbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PricingService } from '../places/pricing.service';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   QuoteVersionDto,
@@ -26,10 +27,12 @@ export class QuotesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly emailOutboxService: EmailOutboxService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly pricing: PricingService
   ) {}
 
-  private mapQuote(row: any, lines: any[]): QuoteVersionDto {
+  /** staff = true adds what the airport services cost us and the margin; the customer's view never carries them. */
+  private mapQuote(row: any, lines: any[], staff = false): QuoteVersionDto {
     return {
       id: row.id,
       bookingId: row.booking_id,
@@ -54,7 +57,15 @@ export class QuotesService {
         description: l.description,
         unitPricePence: l.unit_price_pence,
         quantity: l.quantity,
-        totalPricePence: l.total_price_pence
+        totalPricePence: l.total_price_pence,
+        ...(l.service_code ? { serviceCode: l.service_code } : {}),
+        ...(staff && (l.unit_cost_pence ?? l.unitCostPence) != null
+          ? {
+              unitCostPence: l.unit_cost_pence ?? l.unitCostPence,
+              supplierName: l.supplier_name ?? l.supplierName ?? null,
+              marginPence: l.total_price_pence - (l.unit_cost_pence ?? l.unitCostPence) * l.quantity
+            }
+          : {})
       })),
       expiresAt: row.expires_at,
       issuedAt: row.issued_at,
@@ -112,7 +123,7 @@ export class QuotesService {
         `SELECT * FROM quote_lines WHERE quote_version_id = $1 ORDER BY created_at ASC`,
         [q.id]
       );
-      result.push(this.mapQuote(q, linesRes.rows));
+      result.push(this.mapQuote(q, linesRes.rows, isStaff));
     }
 
     return result;
@@ -146,7 +157,30 @@ export class QuotesService {
       [quote.id]
     );
 
-    return this.mapQuote(quote, linesRes.rows);
+    return this.mapQuote(quote, linesRes.rows, isStaff);
+  }
+
+  /**
+   * The airport services a booking's airport offers, with our usual customer price as a starting point, for adding to a quotation.
+   * The company price is not stored (it differs by supplier and airport): staff enter it on the line.
+   */
+  async airportServicesForBooking(bookingId: string) {
+    const r = (await this.db.query(
+      `SELECT j.service_type, j.passengers, j.airport_details FROM bookings b JOIN booking_jobs j ON j.booking_id = b.id WHERE b.id::text = $1 OR b.public_reference = $1 LIMIT 1`, [bookingId]
+    )).rows[0];
+    if (!r) throw new NotFoundException('Booking not found.');
+    const d = typeof r.airport_details === 'string' ? JSON.parse(r.airport_details || '{}') : (r.airport_details || {});
+    const airportCode = String(d.arrivalAirport || d.departureAirport || '').toUpperCase() || null;
+    if (!airportCode) return { airportCode: null, services: [] as any[] };
+    const vat = await this.pricing.vatConfig();
+    const offered = (await this.pricing.offeredServices(airportCode, r.service_type)).filter((s: any) => (s.airportCodes || []).includes(airportCode));
+    const services: any[] = [];
+    for (const s of offered) {
+      const priced = await this.pricing.priceServices([s.code], r.service_type, airportCode, Number(r.passengers) || 1, {}, vat);
+      const item = priced.items[0];
+      services.push({ code: s.code, name: s.name, unitLabel: s.unitLabel || null, perUnit: !!s.perUnit, maxQuantity: s.maxQuantity, summary: s.summary, suggestedNetPence: item ? item.netPence : null, suggestedQuantity: item ? item.quantity : 1, problem: priced.problems[0]?.message || null });
+    }
+    return { airportCode, services };
   }
 
   async createDraftQuote(dto: CreateQuoteDraftDto, staffUser: UserProfile): Promise<QuoteVersionDto> {
@@ -179,9 +213,19 @@ export class QuotesService {
     let subtotalPence = 0;
     let extrasPence = 0;
 
-    const computedLines = dto.lines.map((l) => {
+    const money = (v: any, what: string) => {
+      if (!Number.isInteger(v) || v < 0) throw new BadRequestException(`${what} must be a whole number of pence, zero or more.`);
+      return v as number;
+    };
+    const computedLines = dto.lines.map((l: any) => {
+      if (l.lineType === 'airport_service') {
+        if (!/^[a-z0-9_]{2,40}$/.test(String(l.serviceCode || ''))) throw new BadRequestException('Choose the airport service for that line.');
+        money(l.unitCostPence, `The company price for ${l.description || 'the airport service'}`);
+        money(l.unitPricePence, `The customer price for ${l.description || 'the airport service'}`);
+        if (!Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 50) throw new BadRequestException('The quantity of an airport service is 1 to 50.');
+      }
       const lineTotal = l.unitPricePence * l.quantity;
-      if (['airport_parking', 'dropoff_fee', 'extra_stop', 'other'].includes(l.lineType)) {
+      if (['airport_parking', 'dropoff_fee', 'extra_stop', 'airport_service', 'other'].includes(l.lineType)) {
         extrasPence += lineTotal;
       } else if (l.lineType !== 'discount') {
         subtotalPence += lineTotal;
@@ -258,9 +302,15 @@ export class QuotesService {
             description,
             unit_price_pence,
             quantity,
-            total_price_pence
-          ) VALUES ($1, $2, $3, $4, $5, $6)`,
-          [quote.id, line.lineType, line.description, line.unitPricePence, line.quantity, line.totalPricePence]
+            total_price_pence,
+            service_code,
+            unit_cost_pence,
+            supplier_name
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [quote.id, line.lineType, line.description, line.unitPricePence, line.quantity, line.totalPricePence,
+            line.lineType === 'airport_service' ? line.serviceCode : null,
+            line.lineType === 'airport_service' ? line.unitCostPence : null,
+            line.lineType === 'airport_service' ? String(line.supplierName || '').trim().slice(0, 120) || null : null]
         );
       }
 
@@ -270,7 +320,13 @@ export class QuotesService {
         [staffUser.id, quote.id, JSON.stringify({ versionNumber: nextVersion, totalPence })]
       );
 
-      return this.mapQuote(quote, computedLines);
+      // The saved lines, in the shape the database returns them, so the answer reads the same as a later fetch.
+      return this.mapQuote(quote, computedLines.map((l: any) => ({
+        line_type: l.lineType, description: l.description, unit_price_pence: l.unitPricePence, quantity: l.quantity, total_price_pence: l.totalPricePence,
+        service_code: l.lineType === 'airport_service' ? l.serviceCode : null,
+        unit_cost_pence: l.lineType === 'airport_service' ? l.unitCostPence : null,
+        supplier_name: l.lineType === 'airport_service' ? String(l.supplierName || '').trim().slice(0, 120) || null : null
+      })), true);
     });
   }
 
@@ -447,7 +503,7 @@ export class QuotesService {
         [staffUser.id, quote.id, JSON.stringify({ versionNumber: quote.version_number, expiresAt })]
       );
 
-      return this.mapQuote(updatedQuoteRes.rows[0], linesRes.rows);
+      return this.mapQuote(updatedQuoteRes.rows[0], linesRes.rows, true);
     });
 
     // Flush outbox delivery immediately in background

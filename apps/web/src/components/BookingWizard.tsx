@@ -30,7 +30,6 @@ import { FormField } from './FormField';
 import AddressInput from './AddressInput';
 import FareEstimate, { LaterChargesNotice, ServicesSummary, money } from './FareEstimate';
 import AirportSelect, { AirportPick } from './AirportSelect';
-import PaymentChoice from './PaymentChoice';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
@@ -50,6 +49,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
+  // The payment step: how the customer says they will pay. It is recorded as soon as the request is made; nothing is charged by choosing.
+  const [payChoice, setPayChoice] = useState<'card' | 'link' | 'cash' | 'later'>('card');
+  const [payOutcome, setPayOutcome] = useState<string>('');
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const draftReady = useRef(false);
   // A guest sets a password with the booking; that creates their portal account. Never kept in the saved draft.
@@ -359,7 +361,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((prev) => Math.min(prev + 1, 4));
+      setStep((prev) => Math.min(prev + 1, 5));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -372,7 +374,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateStep(4)) return;
+    // Pressing Enter on an earlier step just moves on; the request is only sent from the payment step.
+    if (step < 5) { handleNext(); return; }
+    if (!validateStep(4)) { setStep(4); return; }
 
     setSubmitting(true);
     setErrors([]);
@@ -394,6 +398,18 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       const result = await submitBookingRequest(payload, idempotencyKey);
       setGuestPassword('');
       setGuestPassword2('');
+      // Record how they chose to pay (card opens the secure card page, the link is emailed, cash is noted for the office).
+      if (result.paymentToken) {
+        const fallback = 'Your request is in. You can pay from the link in your confirmation email.';
+        try {
+          const res = await fetch(`/api/proxy/api/v1/pay/links/${encodeURIComponent(result.paymentToken)}/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice: payChoice }) });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && payChoice === 'card') { window.location.href = `/pay/${result.paymentToken}`; return; }
+          setPayOutcome(res.ok && data?.message ? data.message : fallback);
+        } catch {
+          setPayOutcome(fallback);
+        }
+      }
       setSubmissionResult(result);
     } catch (err: any) {
       setErrors([err.message || 'Submission failed. Please check your details and try again.']);
@@ -487,7 +503,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <ServicesSummary services={(submissionResult.fare.services || []).map((x) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={submissionResult.fare.totalPence} grandTotalPence={submissionResult.fare.grandTotalPence} />
             )}
             {submissionResult.paymentToken && (
-              <PaymentChoice token={submissionResult.paymentToken} amountPence={submissionResult.fare.totalPence} email={formData.bookerEmail} />
+              <div style={{ marginTop: 16 }} aria-live="polite">
+                <p style={{ color: '#FFFFFF', fontWeight: 600, margin: '0 0 6px' }}>Payment</p>
+                <p role="status" style={{ color: '#CBD5E1', margin: '0 0 10px' }}>{payOutcome}</p>
+                <a className="btn btn-outline" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} by card now</a>
+              </div>
             )}
             <LaterChargesNotice />
           </div>
@@ -586,7 +606,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
           { num: 1, title: 'Journey' },
           { num: 2, title: 'Vehicle & Load' },
           { num: 3, title: 'Contact' },
-          { num: 4, title: 'Review' }
+          { num: 4, title: 'Review' },
+          { num: 5, title: 'Payment' }
         ].map((s) => (
           <div
             key={s.num}
@@ -718,6 +739,17 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       placeholder="e.g. VS10"
                       value={formData.flightNumber || ''}
                       onChange={(e) => handleChange('flightNumber', e.target.value)}
+                    />
+                  </FormField>
+
+                  <FormField id="airline" label="Airline (Optional)">
+                    <input
+                      id="airline"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Virgin Atlantic"
+                      value={formData.airline || ''}
+                      onChange={(e) => handleChange('airline', e.target.value)}
                     />
                   </FormField>
                 </div>
@@ -1387,8 +1419,64 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <span>Back</span>
               </button>
 
+              <button type="button" className="btn btn-primary" onClick={handleNext}>
+                <span>Next: Payment</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>5. Payment</h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '24px' }}>
+              Choose how you would like to pay the fare. Nothing is charged until you pay: choosing only tells us what to expect. Waiting time, parking, tolls and other
+              charges that apply after your journey are added later, and you pay those afterwards.
+            </p>
+
+            <div style={{ marginBottom: '24px' }}>
+              <FareEstimate
+                vehicleSlug={formData.vehicleSlug}
+                serviceType={formData.serviceType}
+                hours={Number(formData.hourlyHours) || undefined}
+                pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+                dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+                returnJourney={!!formData.returnJourney}
+                returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+                pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+                extras={fareExtras}
+              />
+            </div>
+
+            <fieldset style={{ border: 'none', padding: 0, margin: '0 0 28px' }}>
+              <legend style={{ color: '#FFFFFF', fontWeight: 600, marginBottom: 12 }}>How would you like to pay?</legend>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {([
+                  ['card', 'Pay by card now', 'Visa, Mastercard or debit card on a secure Stripe page, opened as soon as you submit.'],
+                  ['link', 'Email me a payment link', `We email a secure payment link to ${formData.bookerEmail || 'you'}. Pay when ready, or forward it to whoever is paying.`],
+                  ['cash', 'I will pay cash', 'To your chauffeur or at our office. We record it when it is received.'],
+                  ['later', 'Pay later', 'Use the payment link in your confirmation email or pay from your customer account.']
+                ] as const).map(([value, title, hint]) => (
+                  <label key={value} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: '14px 16px', border: payChoice === value ? '1px solid var(--color-gold)' : '1px solid #232B32', backgroundColor: payChoice === value ? 'rgba(215, 182, 93, 0.08)' : '#0E1215' }}>
+                    <input type="radio" name="payChoice" value={value} checked={payChoice === value} onChange={() => setPayChoice(value)} style={{ marginTop: 3, accentColor: 'var(--color-gold)' }} />
+                    <span>
+                      <strong style={{ color: '#FFFFFF' }}>{title}</strong>
+                      <span style={{ display: 'block', color: '#94A3B8', fontSize: '0.85rem' }}>{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button type="button" onClick={handleBack} className="btn btn-outline" disabled={submitting}>
+                <ArrowLeft size={16} />
+                <span>Back</span>
+              </button>
+
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? 'Submitting Request...' : 'Submit Booking Request'}
+                {submitting ? 'Submitting Request...' : payChoice === 'card' ? 'Submit and pay by card' : 'Submit Booking Request'}
               </button>
             </div>
           </div>

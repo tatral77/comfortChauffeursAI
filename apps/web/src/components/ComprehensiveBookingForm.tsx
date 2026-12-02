@@ -3,7 +3,7 @@
 import AddressInput from './AddressInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle, Copy, Minus, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle, ChevronDown, ChevronUp, Copy, Minus, Plus, Save, Trash2 } from 'lucide-react';
 import { BUSINESS_INFO, Vehicle } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
@@ -93,6 +93,9 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState<null | { reference: string; message: string; signedIn: boolean }>(null);
   const [restored, setRestored] = useState(false);
+  // Movement cards the customer has folded away (their details stay in the form; only the display is hidden).
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleCard = (id: string) => setCollapsed((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const top = useRef<HTMLDivElement>(null);
 
   const vehicleBy = useMemo(() => new Map(vehicles.map((v) => [v.slug, v])), [vehicles]);
@@ -409,20 +412,36 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
         <h2 style={{ fontSize: '1.6rem', marginBottom: 8, color: '#fff' }}>3. Movements</h2>
         <p style={sub}>For each vehicle, say where and when it picks up and drops off. Times are London time. Use <strong>Copy to all vehicles</strong> when several vehicles do the same movement.</p>
         {jobs.length === 0 && <p style={{ color: '#FBBF24' }}>You have not chosen any vehicles yet. Go back to step 2.</p>}
+        {jobs.length > 1 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '0.78rem' }} onClick={() => setCollapsed(new Set())}><ChevronDown size={14} /> Expand all</button>
+            <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '0.78rem' }} onClick={() => setCollapsed(new Set(jobs.map((x) => x.id)))}><ChevronUp size={14} /> Collapse all</button>
+          </div>
+        )}
       </div>
       {jobs.map((j, i) => {
         const v = vehicleBy.get(j.vehicleSlug);
         const hourly = j.jobType !== 'transfer';
+        const folded = collapsed.has(j.id);
         return (
           <div key={j.id} style={{ ...card, borderLeft: '3px solid var(--color-gold)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '18px' }}>
-              <h3 style={{ color: 'var(--color-gold)', fontSize: '1.15rem', margin: 0 }}>Vehicle {i + 1}: {v?.displayName}</h3>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {jobs.length > 1 && <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '0.78rem' }} onClick={() => copyToAll(j)}><Copy size={14} /> Copy to all vehicles</button>}
-                <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '0.78rem' }} onClick={() => duplicate(j)}><Plus size={14} /> Another movement</button>
-                {jobs.length > 1 && <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '0.78rem' }} onClick={() => remove(j.id)} aria-label={`Remove vehicle ${i + 1}`}><Trash2 size={14} /> Remove</button>}
+            <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', flexWrap: 'wrap', gap: '8px 14px', marginBottom: folded ? 0 : '18px' }}>
+              <button type="button" onClick={() => toggleCard(j.id)} aria-expanded={!folded} aria-controls={`mv-${j.id}`} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'var(--color-gold)', font: 'inherit' }}>
+                {folded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+                <span style={{ fontSize: '1.15rem', fontWeight: 600 }}>Vehicle {i + 1}: {v?.displayName}</span>
+              </button>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {jobs.length > 1 && <button type="button" className="cb-chip" onClick={() => copyToAll(j)}><Copy size={12} /> Copy to all vehicles</button>}
+                <button type="button" className="cb-chip" onClick={() => duplicate(j)}><Plus size={12} /> Another movement</button>
+                {jobs.length > 1 && <button type="button" className="cb-chip cb-chip-danger" onClick={() => remove(j.id)} aria-label={`Remove vehicle ${i + 1}`}><Trash2 size={12} /> Remove</button>}
               </div>
             </div>
+            {folded && (
+              <p style={{ color: '#94A3B8', fontSize: '0.88rem', margin: '8px 0 0 26px' }}>
+                {JOB_TYPES.find((t) => t.value === j.jobType)?.label} · Day {j.dayNumber}{j.pickupAddress ? ` · ${j.pickupAddress}` : ' · pickup not set'}{j.pickupAt ? ` · ${fmtDateTime(j.pickupAt)}` : ''}{j.dropoffAddress ? ` to ${j.dropoffAddress}` : ''} · {j.passengers} pax
+              </p>
+            )}
+            <div id={`mv-${j.id}`} style={{ display: folded ? 'none' : 'block' }}>
             <div className="grid-2">
               <FormField id={`jt-${j.id}`} label="Kind of movement" required>
                 <select id={`jt-${j.id}`} className="form-select" value={j.jobType} onChange={(e) => setJ(j.id, 'jobType', e.target.value)}>{JOB_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
@@ -445,6 +464,7 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
               <FormField id={`fl-${j.id}`} label="Flight number (optional)"><input id={`fl-${j.id}`} className="form-input" value={j.flightNumber} onChange={(e) => setJ(j.id, 'flightNumber', e.target.value)} /></FormField>
             </div>
             <FormField id={`nt-${j.id}`} label="Notes for this vehicle (optional)"><textarea id={`nt-${j.id}`} className="form-textarea" rows={2} value={j.notes} onChange={(e) => setJ(j.id, 'notes', e.target.value)} /></FormField>
+            </div>
           </div>
         );
       })}
@@ -513,7 +533,7 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
           )}
         </div>
       </form>
-      <style>{`.cb-step-title{display:none}@media (min-width:700px){.cb-step-title{display:inline}}`}</style>
+      <style>{`.cb-step-title{display:none}@media (min-width:700px){.cb-step-title{display:inline}}.cb-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;line-height:1.2;color:var(--color-gold);background:var(--color-gold-muted);border:1px solid var(--color-gold-border);border-radius:3px;cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}.cb-chip:hover{background:var(--color-gold);border-color:var(--color-gold);color:#0B0F12}.cb-chip:focus-visible{outline:2px solid var(--color-gold);outline-offset:2px}.cb-chip-danger{color:#F0A3A3;background:rgba(220,38,38,.1);border-color:rgba(220,38,38,.35)}.cb-chip-danger:hover{background:#DC2626;border-color:#DC2626;color:#fff}`}</style>
     </div>
   );
 }
