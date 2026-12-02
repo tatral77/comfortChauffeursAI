@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'cc_auth_token';
+const REFRESH_TOKEN_KEY = 'cc_refresh_token';
 const ACTIVE_ROLE_KEY = 'cc_active_role';
 const USER_CACHE_KEY = 'cc_user_cache';
 
@@ -49,7 +50,34 @@ export const authStorage = {
     }
   },
 
+  async saveRefreshToken(token: string): Promise<void> {
+    if (await isSecureStoreAvailable()) {
+      await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK
+      });
+    } else {
+      memoryStorage.set(REFRESH_TOKEN_KEY, token);
+    }
+  },
+
+  async getRefreshToken(): Promise<string | null> {
+    if (await isSecureStoreAvailable()) {
+      try {
+        return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      } catch {
+        return null;
+      }
+    }
+    return memoryStorage.get(REFRESH_TOKEN_KEY) ?? null;
+  },
+
   async clearToken(): Promise<void> {
+    if (await isSecureStoreAvailable()) {
+      try {
+        await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+      } catch {}
+    }
+    memoryStorage.delete(REFRESH_TOKEN_KEY);
     if (await isSecureStoreAvailable()) {
       try {
         await SecureStore.deleteItemAsync(TOKEN_KEY);

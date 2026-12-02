@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult } from 'pg';
+import { readFileSync } from 'fs';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -8,13 +9,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private isConnected = false;
 
   constructor() {
-    const connectionString =
-      process.env.DATABASE_URL ||
-      'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres';
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error('DATABASE_URL is not set. Refusing to start without an explicit database.');
+    }
 
     this.pool = new Pool({
       connectionString,
-      ssl: { rejectUnauthorized: false },
+      ssl: DatabaseService.buildSsl(),
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000
@@ -25,13 +27,42 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * TLS to PostgreSQL.
+   *  - DATABASE_SSL=false           : no TLS (local development only)
+   *  - DATABASE_SSL_CA=<path|PEM>   : full certificate verification against that CA (recommended;
+   *                                   the CA certificate of your PostgreSQL server)
+   *  - otherwise                    : encrypted but UNVERIFIED (vulnerable to man-in-the-middle)
+   */
+  private static buildSsl(): false | { rejectUnauthorized: boolean; ca?: string } {
+    if (process.env.DATABASE_SSL === 'false') return false;
+    const ca = process.env.DATABASE_SSL_CA;
+    if (ca) {
+      const pem = ca.includes('BEGIN CERTIFICATE') ? ca : readFileSync(ca, 'utf8');
+      return { rejectUnauthorized: true, ca: pem };
+    }
+    if (process.env.NODE_ENV === 'production') {
+      new Logger(DatabaseService.name).warn(
+        'DATABASE_SSL_CA is not set: database TLS is encrypted but the server certificate is NOT verified.'
+      );
+    }
+    return { rejectUnauthorized: false };
+  }
+
   async onModuleInit() {
     try {
       const client = await this.pool.connect();
       const res = await client.query('SELECT NOW()');
       this.isConnected = true;
       client.release();
-      this.logger.log(`Database connected successfully at ${res.rows[0].now}`);
+      let target = '';
+      try {
+        const u = new URL(process.env.DATABASE_URL as string);
+        target = ` to ${u.host}${u.pathname}`;
+      } catch {
+        /* keep the plain message */
+      }
+      this.logger.log(`Database connected successfully${target} at ${res.rows[0].now}`);
     } catch (err: any) {
       this.logger.warn(`Could not connect to external database: ${err.message}. Running in resilient mode.`);
     }

@@ -15,7 +15,7 @@
 
 const assert = require('assert');
 
-const API_BASE = process.env.API_BASE || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE || 'http://localhost:4000';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
@@ -278,17 +278,28 @@ async function runPhase4Tests() {
     console.log("Test 2: Provider A cannot read Provider B's documents, signed URLs, or invoices");
 
     // Provider B uploads compliance document
-    const uploadRes = await request('/api/v1/providers/documents', {
+    // Secure two-step upload: metadata first, then the raw bytes (validated + scanned server-side)
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    const initRes = await request('/api/v1/providers/documents/uploads', {
       method: 'POST',
       headers: { Authorization: `Bearer ${providerBToken}` },
       body: JSON.stringify({
         documentType: 'tfl_operator_licence',
         documentName: 'Mayfair_Operator_Licence_2027.pdf',
-        fileUrl: 'https://storage.comfortchauffeurs.com/quarantine/tfl_op_b.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: pdf.length,
         expiryDate: '2028-12-31'
       })
     });
+    assert(initRes.ok, `Upload init failed: ${getErrorMessage(initRes.body)}`);
+    const putRes = await fetch(`${API_BASE}${initRes.body.upload.path}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${providerBToken}`, 'Content-Type': 'application/pdf' },
+      body: pdf
+    });
+    const uploadRes = { ok: putRes.ok, body: await putRes.json() };
     assert(uploadRes.ok, `Upload failed: ${getErrorMessage(uploadRes.body)}`);
+    assert.strictEqual(uploadRes.body.status, 'pending_review', 'Clean upload must await staff review');
     testDocumentId = uploadRes.body.id;
 
     // Provider A attempts to generate a download URL for Provider B's document
@@ -302,7 +313,7 @@ async function runPhase4Tests() {
       headers: { Authorization: `Bearer ${providerBToken}` }
     });
     assert.strictEqual(selfAccessRes.status, 200, 'Provider B should access their own document download URL');
-    assert(selfAccessRes.body.downloadUrl.includes('token=signed_'), 'Download URL must be signed short-lived payload');
+    assert(/\/storage\/local\/|token=/.test(selfAccessRes.body.downloadUrl), 'Download URL must be a signed short-lived link');
 
     console.log('✓ Criterion 2 passed: Strict cross-provider boundary isolation enforced.\n');
     passedCount++;

@@ -2,15 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import { getExternalJobs } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurJobs() {
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadJobs();
-  }, []);
+  }, [tick]);
 
   async function loadJobs() {
     try {
@@ -24,7 +27,7 @@ export default function ExternalChauffeurJobs() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading scheduled assignments...</div>;
+    return <LoadingState message="Loading scheduled assignments..." />;
   }
 
   return (

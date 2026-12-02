@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, KeyRound, ArrowRight, CheckCircle2, AlertCircle, Clock, MapPin, Car } from 'lucide-react';
 import { getCustomerBookings, claimBooking, requestClaimToken } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerDashboardPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -25,9 +27,10 @@ export default function CustomerDashboardPage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     fetchBookings();
-  }, []);
+  }, [tick]);
 
   const handleClaim = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,7 +151,7 @@ export default function CustomerDashboardPage() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               <button
                 type="submit"
                 disabled={claimLoading}
@@ -197,6 +200,9 @@ export default function CustomerDashboardPage() {
               <span>Book Luxury Vehicle</span>
               <ArrowRight size={16} />
             </Link>
+            <Link href="/book/comprehensive" className="btn btn-outline" style={{ padding: '10px 20px', fontSize: '0.85rem', marginLeft: '10px' }}>
+              <span>Plan an event booking</span>
+            </Link>
           </div>
         </div>
       </div>
@@ -213,7 +219,7 @@ export default function CustomerDashboardPage() {
         </div>
 
         {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+          <LoadingState message="Loading bookings..." />
         ) : bookings.length === 0 ? (
           <div
             style={{

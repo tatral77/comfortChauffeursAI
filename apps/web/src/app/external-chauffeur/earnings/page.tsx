@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyEarnings, updateBankDetails } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurEarnings() {
   const [earnings, setEarnings] = useState<any>(null);
@@ -16,9 +18,10 @@ export default function ExternalChauffeurEarnings() {
   const [accountNumber, setAccountNumber] = useState('');
   const [updatingBank, setUpdatingBank] = useState(false);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadEarnings();
-  }, []);
+  }, [tick]);
 
   async function loadEarnings() {
     try {
@@ -48,7 +51,7 @@ export default function ExternalChauffeurEarnings() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading earnings summary...</div>;
+    return <LoadingState message="Loading earnings summary..." />;
   }
 
   const summary = earnings?.summary || {};

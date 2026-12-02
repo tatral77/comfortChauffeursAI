@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,8 @@ import {
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
-  Platform
+  Platform,
+  ScrollViewInstance
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -26,7 +27,7 @@ const INITIAL_MESSAGES: DispatchMessage[] = [
   {
     id: 'm1',
     sender: 'dispatch',
-    senderName: 'Mayfair Operations Desk',
+    senderName: 'Operations Desk',
     body: 'Good day. Heathrow Flight BA49 has touched down 10 minutes early. First Wing VIP pickup ready on schedule.',
     timestamp: '14:15'
   },
@@ -43,6 +44,7 @@ export default function ChauffeurInboxScreen() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<DispatchMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const handleSend = () => {
     if (!inputText.trim()) return;
@@ -67,11 +69,8 @@ export default function ChauffeurInboxScreen() {
         showRoleBadge
       />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           {/* Dispatch Notice Card */}
           <View style={styles.noticeCard}>
             <Text style={styles.noticeTitle}>OPERATIONS DISPATCH DESK</Text>
@@ -107,6 +106,7 @@ export default function ChauffeurInboxScreen() {
             style={styles.textInput}
             value={inputText}
             onChangeText={setInputText}
+            onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300)}
             placeholder="Message operations dispatch..."
             placeholderTextColor={colors.textSecondary}
           />

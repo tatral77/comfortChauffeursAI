@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Heart, Check, Calendar, Phone } from 'lucide-react';
@@ -32,7 +34,7 @@ export default function WeddingsPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -67,19 +69,22 @@ export default function WeddingsPage() {
                   <span><strong>Multi-Vehicle Booking Enquiries:</strong> Send us your timetable and pickup locations for a bespoke quote.</span>
                 </li>
               </ul>
-              <div style={{ display: 'flex', gap: '16px' }}>
+              <div className="cta-row cta-stack">
                 <Link href="/book" className="btn btn-primary">
                   <Calendar size={16} />
                   <span>Book Single Vehicle</span>
                 </Link>
+                <Link href="/book/comprehensive" className="btn btn-outline-gold">
+                  <span>Plan a Multi-Car Wedding</span>
+                </Link>
                 <Link href="/contact-us" className="btn btn-outline">
-                  <span>Enquire for Multi-Car Wedding</span>
+                  <span>Contact Us</span>
                 </Link>
               </div>
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-4.jpg"
                 alt="Luxury Wedding Chauffeur Car"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
@@ -88,6 +93,7 @@ export default function WeddingsPage() {
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['weddings']} topic="Wedding chauffeur" />
     </>
   );
 }

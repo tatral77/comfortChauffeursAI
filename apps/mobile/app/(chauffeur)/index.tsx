@@ -276,13 +276,17 @@ export default function ChauffeurTodayScreen() {
         {/* Allocated Vehicle & Daily Checklist Card */}
         <View style={styles.vehicleCard}>
           <View style={styles.vehicleRow}>
-            <View>
+            <View style={styles.vehicleText}>
               <Text style={styles.vehiclePre}>ALLOCATED FLEET VEHICLE</Text>
-              <Text style={styles.vehicleReg}>
-                {activeJob?.vehicle_registration || 'CC26 LUX'} • {activeJob?.vehicle_model || 'Mercedes S-Class'}
+              <Text style={styles.vehicleReg} numberOfLines={2}>
+                {activeJob?.vehicle_registration
+                  ? `${activeJob.vehicle_registration}${activeJob.vehicle_model ? ` • ${activeJob.vehicle_model}` : ''}`
+                  : 'Shown with your next job'}
               </Text>
             </View>
-            <StatusChip status="active" label="IN SERVICE" />
+            <View style={styles.vehicleStatus}>
+              <StatusChip status="active" label="IN SERVICE" />
+            </View>
           </View>
           <View style={styles.vehicleActionsRow}>
             <TouchableOpacity
@@ -557,8 +561,11 @@ const styles = StyleSheet.create({
   vehicleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start'
+    alignItems: 'flex-start',
+    gap: spacing.sm
   },
+  vehicleText: { flex: 1, minWidth: 0 },
+  vehicleStatus: { flexShrink: 0 },
   vehiclePre: {
     color: colors.textSecondary,
     fontFamily: typography.fontFamily.sans,

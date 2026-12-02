@@ -2,20 +2,26 @@ import {
   Controller,
   Get,
   Post,
+  Put,
+  Headers,
+  ParseUUIDPipe,
   Param,
   Body,
   Query,
   UseGuards,
-  Request
+  Request,
+  BadRequestException
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ProvidersService } from './providers.service';
+import { DocumentsService } from './documents.service';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApplyPartnerDto,
   ReviewApplicationDto,
-  UploadDocumentDto,
+  InitiateDocumentUploadDto,
   ReviewDocumentDto,
   CreateOfferDto,
   DeclineOfferDto,
@@ -30,7 +36,10 @@ import {
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ProvidersController {
-  constructor(private readonly providersService: ProvidersService) {}
+  constructor(
+    private readonly providersService: ProvidersService,
+    private readonly documentsService: DocumentsService
+  ) {}
 
   // 1. APPLICATION JOURNEY
 
@@ -75,25 +84,38 @@ export class ProvidersController {
 
   // 3. COMPLIANCE DOCUMENTS & REVIEWS
 
-  @Post(['providers/documents', 'api/v1/providers/documents'])
-  async uploadDocument(@Body() dto: UploadDocumentDto, @Request() req: any) {
-    return this.providersService.uploadDocument(req.user.id, dto);
+  @Post(['providers/documents/uploads', 'api/v1/providers/documents/uploads'])
+  @Throttle({ default: { limit: 30, ttl: 3600000 } })
+  async initiateDocumentUpload(@Body() dto: InitiateDocumentUploadDto, @Request() req: any) {
+    return this.documentsService.initiateUpload(req.user.id, req.user.roles || [], dto);
+  }
+
+  /** Raw file bytes (application/pdf | image/jpeg | image/png). Validated and scanned before storage. */
+  @Put(['providers/documents/:id/content', 'api/v1/providers/documents/:id/content'])
+  @Throttle({ default: { limit: 30, ttl: 3600000 } })
+  async uploadDocumentContent(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Headers('content-type') contentType: string,
+    @Body() body: unknown,
+    @Request() req: any
+  ) {
+    return this.documentsService.receiveContent(req.user.id, req.user.roles || [], id, contentType, body);
   }
 
   @Get(['providers/documents', 'api/v1/providers/documents'])
   async getMyDocuments(@Request() req: any) {
-    return this.providersService.getMyDocuments(req.user.id);
+    return this.documentsService.listMine(req.user.id);
   }
 
   @Get(['providers/documents/:id/download', 'api/v1/providers/documents/:id/download'])
-  async getDocumentDownloadUrl(@Param('id') id: string, @Request() req: any) {
-    return this.providersService.getDocumentDownloadUrl(req.user.id, id, req.user.roles || []);
+  async getDocumentDownloadUrl(@Param('id', new ParseUUIDPipe()) id: string, @Request() req: any) {
+    return this.documentsService.getDownloadUrl(req.user.id, req.user.roles || [], id);
   }
 
   @Get(['admin/providers/documents', 'api/v1/admin/providers/documents'])
   @Roles('admin', 'operations')
   async getAllDocuments(@Query('status') status?: string) {
-    return this.providersService.getAllDocuments(status);
+    return this.documentsService.listAll(status);
   }
 
   @Post(['admin/providers/documents/:id/review', 'api/v1/admin/providers/documents/:id/review'])
@@ -103,7 +125,13 @@ export class ProvidersController {
     @Body() dto: ReviewDocumentDto,
     @Request() req: any
   ) {
-    return this.providersService.reviewDocument(req.user.id, id, dto);
+    return this.documentsService.review(req.user.id, req.user.roles || [], id, dto);
+  }
+
+  @Post(['admin/providers/documents/:id/rescan', 'api/v1/admin/providers/documents/:id/rescan'])
+  @Roles('admin', 'operations')
+  async rescanDocument(@Param('id', new ParseUUIDPipe()) id: string, @Request() req: any) {
+    return this.documentsService.rescan(req.user.id, req.user.roles || [], id);
   }
 
   // 4. OFFERS & CONCURRENCY-SAFE ATOMIC ACCEPTANCE
@@ -206,6 +234,24 @@ export class ProvidersController {
     @Request() req: any
   ) {
     return this.providersService.linkCompanyVehicle(req.user.id, vehicleId);
+  }
+
+  @Get(['admin/providers/resource-links', 'api/v1/admin/providers/resource-links'])
+  @Roles('admin', 'operations')
+  async listResourceLinks(@Query('status') status?: string) {
+    return this.providersService.listResourceLinks(status || 'pending_compliance');
+  }
+
+  @Post(['admin/providers/resource-links/:id/:decision', 'api/v1/admin/providers/resource-links/:id/:decision'])
+  @Roles('admin', 'operations')
+  async reviewResourceLink(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('decision') decision: string,
+    @Body() body: { reason?: string },
+    @Request() req: any
+  ) {
+    if (decision !== 'approve' && decision !== 'suspend' && decision !== 'reject') throw new BadRequestException('Decision must be approve, reject or suspend');
+    return this.providersService.reviewResourceLink(id, decision, req.user.id, body?.reason);
   }
 
   // 6. INVOICES, EARNINGS & SETTLEMENTS

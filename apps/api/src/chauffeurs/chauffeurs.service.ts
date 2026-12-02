@@ -5,6 +5,9 @@ import {
   ForbiddenException
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { WaitingService } from '../ride/waiting.service';
+import { LedgerService } from '../ledger/ledger.service';
 import {
   JobActionDto,
   VehicleCheckDto,
@@ -28,7 +31,12 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 
 @Injectable()
 export class ChauffeursService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService,
+    private readonly waiting: WaitingService,
+    private readonly ledger: LedgerService
+  ) {}
 
   private async getChauffeurByUserId(userId: string) {
     const res = await this.db.query(
@@ -61,6 +69,10 @@ export class ChauffeursService {
         COALESCE(b.passenger_name, b.booker_name) as passenger_name,
         COALESCE(b.passenger_phone, b.booker_phone) as passenger_phone,
         bj.airport_details,
+        bj.services,
+        bj.return_journey,
+        bj.return_address,
+        bj.return_at,
         bj.notes,
         pv.id as vehicle_id,
         pv.registration_plate as vehicle_registration,
@@ -97,6 +109,10 @@ export class ChauffeursService {
         COALESCE(b.passenger_name, b.booker_name) as passenger_name,
         COALESCE(b.passenger_phone, b.booker_phone) as passenger_phone,
         bj.airport_details,
+        bj.services,
+        bj.return_journey,
+        bj.return_address,
+        bj.return_at,
         bj.notes,
         pv.id as vehicle_id,
         pv.registration_plate as vehicle_registration,
@@ -143,6 +159,13 @@ export class ChauffeursService {
     }
 
     const job = jobRes.rows[0];
+    // The same tap or replayed offline event (same client_event_id) is recognised and changes nothing.
+    if (dto.client_event_id) {
+      const seen = await this.db.query(`SELECT event_type FROM service_events WHERE client_event_id = $1 AND job_id = $2`, [dto.client_event_id, jobId]);
+      if (seen.rows.length) {
+        return { id: job.id, service_status: job.service_status, duplicate: true, message: `Event already recorded ('${seen.rows[0].event_type}').` };
+      }
+    }
     const currentStatus = job.service_status;
 
     // Idempotent duplicate check: If same action already applied, return gracefully
@@ -162,30 +185,51 @@ export class ChauffeursService {
       );
     }
 
+    // The server checks the time the phone reports: not in the future, and flagged for review when it looks odd.
     const occurredAt = dto.occurred_at ? new Date(dto.occurred_at) : new Date();
+    if (Number.isNaN(occurredAt.getTime())) throw new BadRequestException('occurred_at is not a valid time.');
+    if (occurredAt.getTime() > Date.now() + 5 * 60 * 1000) throw new BadRequestException('occurred_at is in the future. Check the phone clock.');
+    const flags: string[] = [];
+    const lastEvent = await this.db.query(`SELECT MAX(occurred_at) AS last FROM service_events WHERE job_id = $1`, [jobId]);
+    if (lastEvent.rows[0].last && occurredAt.getTime() < new Date(lastEvent.rows[0].last).getTime()) flags.push('earlier_than_previous_event');
+    if (Date.now() - occurredAt.getTime() > 10 * 60 * 1000) flags.push('synced_late');
 
-    // Record service event
-    await this.db.query(
-      `INSERT INTO service_events (
-        job_id, chauffeur_id, event_type, occurred_at, received_at,
-        location_lat, location_lng, notes
-      ) VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7);`,
-      [
-        jobId,
-        chauffeur.id,
-        action,
-        occurredAt.toISOString(),
-        dto.location_lat || null,
-        dto.location_lng || null,
-        dto.notes || null
-      ]
-    );
+    // Finishing with a waiting session still open needs an explicit choice; nothing is decided automatically.
+    if (action === 'completed' || action === 'no_show') {
+      await this.waiting.resolveOpenForCompletion(userId, jobId, dto.waiting_resolution, occurredAt, dto.notes);
+    }
 
-    // Update job status
-    await this.db.query(
-      `UPDATE booking_jobs SET service_status = $1 WHERE id = $2;`,
-      [action, jobId]
-    );
+    // Check and change the status together, with the job locked, so two taps cannot both apply.
+    const applied = await this.db.transaction(async (client) => {
+      const locked = await client.query(`SELECT service_status FROM booking_jobs WHERE id = $1 FOR UPDATE`, [jobId]);
+      const now = locked.rows[0].service_status;
+      if (now !== currentStatus) {
+        if (now === action) return { already: true };
+        throw new BadRequestException(`Illegal transition: the job is now '${now}'.`);
+      }
+      await client.query(
+        `INSERT INTO service_events (
+          job_id, chauffeur_id, event_type, occurred_at, received_at,
+          location_lat, location_lng, notes, client_event_id, review_flag
+        ) VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9);`,
+        [
+          jobId,
+          chauffeur.id,
+          action,
+          occurredAt.toISOString(),
+          dto.location_lat || null,
+          dto.location_lng || null,
+          dto.notes || null,
+          dto.client_event_id || null,
+          flags.length ? flags.join(', ') : null
+        ]
+      );
+      await client.query(`UPDATE booking_jobs SET service_status = $1 WHERE id = $2;`, [action, jobId]);
+      return { already: false };
+    });
+    if (applied.already) {
+      return { id: job.id, service_status: action, message: `Job is already in '${action}' status (idempotent).` };
+    }
 
     // If acknowledged, update assignment status
     if (action === 'acknowledged') {
@@ -193,10 +237,15 @@ export class ChauffeursService {
         `UPDATE assignments SET status = 'acknowledged', acknowledged_at = NOW() WHERE job_id = $1 AND status = 'assigned';`,
         [jobId]
       );
+      await this.db.query(`UPDATE booking_jobs SET acknowledgement_due_at = NULL WHERE id = $1;`, [jobId]);
+      // The customer hears who is driving only now that the chauffeur has accepted the job.
+      this.notifications.notifyCustomerChauffeurAssigned(jobId).catch(() => undefined);
     }
 
     // If completed, release reservations and update parent booking if applicable
     if (action === 'completed') {
+      // A supplier's earnings become real when the journey is completed. Best effort: finance can also post them by hand.
+      this.ledger.recogniseJob(jobId, null).catch(() => undefined);
       await this.db.query(
         `UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1;`,
         [jobId]
@@ -226,6 +275,15 @@ export class ChauffeursService {
           `Chauffeur ${chauffeur.callsign} marked passenger as no-show. Reason/notes: ${dto.notes || 'None provided'}. Dispatcher review required before any financial consequence.`
         ]
       );
+      this.notifications
+        .notifyRoles({
+          title: 'Passenger no-show',
+          body: `${job.public_reference}: ${chauffeur.callsign} marked a no-show. Review needed.`,
+          category: 'alert',
+          reference: job.public_reference,
+          route: '/(admin)/dispatch'
+        })
+        .catch(() => undefined);
     }
 
     return {
@@ -271,15 +329,38 @@ export class ChauffeursService {
     );
 
     if (!passed) {
-      // Trigger dispatch alert
-      await this.db.query(
-        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
-         VALUES ('defect_reported', $1, 'Failed Pre-Service Vehicle Check', $2, 'open');`,
-        [dto.vehicle_id, `Vehicle failed pre-service check by ${chauffeur.callsign}. Notes: ${dto.notes || 'None'}`]
+      // Trigger dispatch alert (one open alert per identical failure, so repeats do not flood the desk)
+      await this.createEscalationOnce(
+        dto.vehicle_id,
+        'Failed Pre-Service Vehicle Check',
+        `Vehicle failed pre-service check by ${chauffeur.callsign}. Notes: ${dto.notes || 'None'}`
       );
     }
 
     return res.rows[0];
+  }
+
+  /**
+   * Files a dispatch escalation unless an identical one is still open for the same vehicle.
+   * The defect report itself is always stored (full audit trail); only the duplicate desk alert is suppressed.
+   */
+  private async createEscalationOnce(vehicleId: string, title: string, description: string) {
+    const existing = await this.db.query(
+      `SELECT id FROM operational_tasks
+       WHERE task_type = 'defect_reported' AND reference_id = $1
+         AND title = $2 AND description = $3 AND status <> 'resolved'
+       LIMIT 1;`,
+      [vehicleId, title, description]
+    );
+    if (existing.rows.length > 0) return existing.rows[0].id;
+
+    const created = await this.db.query(
+      `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
+       VALUES ('defect_reported', $1, $2, $3, 'open')
+       RETURNING id;`,
+      [vehicleId, title, description]
+    );
+    return created.rows[0].id;
   }
 
   async submitDefectReport(userId: string, dto: DefectReportDto) {
@@ -293,6 +374,15 @@ export class ChauffeursService {
       [dto.vehicle_id, chauffeur.id, dto.severity, dto.description]
     );
 
+    this.notifications
+      .notifyRoles({
+        title: dto.severity === 'critical' ? 'CRITICAL vehicle defect' : 'Vehicle defect reported',
+        body: `${chauffeur.callsign}: ${String(dto.description).slice(0, 160)}`,
+        category: 'alert',
+        route: '/(admin)/fleet'
+      })
+      .catch(() => undefined);
+
     // If critical defect, immediately place vehicle in maintenance and trigger escalation task
     if (dto.severity === 'critical') {
       await this.db.query(
@@ -300,18 +390,10 @@ export class ChauffeursService {
         [dto.vehicle_id]
       );
 
-      await this.db.query(
-        `INSERT INTO operational_tasks (task_type, reference_id, title, description, status)
-         VALUES (
-           'defect_reported', $1,
-           'CRITICAL Vehicle Defect Reported - Vehicle Placed in Maintenance',
-           $2,
-           'open'
-         );`,
-        [
-          dto.vehicle_id,
-          `Critical defect reported by ${chauffeur.callsign}: "${dto.description}". Vehicle automatically blocked from new assignments.`
-        ]
+      await this.createEscalationOnce(
+        dto.vehicle_id,
+        'CRITICAL Vehicle Defect Reported - Vehicle Placed in Maintenance',
+        `Critical defect reported by ${chauffeur.callsign}: "${dto.description}". Vehicle automatically blocked from new assignments.`
       );
     }
 
@@ -347,7 +429,13 @@ export class ChauffeursService {
 
     return {
       shifts: shiftsRes.rows,
-      leave_requests: leaveRes.rows
+      leave_requests: leaveRes.rows,
+      status: {
+        availability_status: chauffeur.availability_status || 'available',
+        availability_note: chauffeur.availability_note || null,
+        unavailable_until: chauffeur.unavailable_until || null,
+        service_areas: chauffeur.service_areas || []
+      }
     };
   }
 
@@ -362,12 +450,25 @@ export class ChauffeursService {
       [chauffeur.id, dto.start_date, dto.end_date, dto.reason]
     );
 
+    this.notifications
+      .notifyRoles({
+        title: 'Leave request',
+        body: `${chauffeur.callsign}: ${dto.start_date} to ${dto.end_date}`,
+        category: 'alert',
+        route: '/(admin)/fleet'
+      })
+      .catch(() => undefined);
+
     return res.rows[0];
   }
 
   async getProfile(userId: string) {
     const chauffeur = await this.getChauffeurByUserId(userId);
-    return chauffeur;
+    const r = await this.db.query(
+      `SELECT COUNT(*)::int AS reviews, ROUND(AVG(rating)::numeric, 2) AS average FROM customer_reviews WHERE chauffeur_id = $1 AND status IN ('published', 'reported')`,
+      [chauffeur.id]
+    );
+    return { ...chauffeur, rating: { average: r.rows[0].reviews ? Number(r.rows[0].average) : null, reviews: r.rows[0].reviews } };
   }
 
   async getVehicles() {

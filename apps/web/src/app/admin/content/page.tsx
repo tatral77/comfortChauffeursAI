@@ -4,8 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { FileCode, Edit, Save, CheckCircle2 } from 'lucide-react';
 import { getAdminCmsPages, updateAdminCmsPage } from '@/lib/api';
 import { CmsPageDto } from '@comfort-chauffeurs/contracts';
+import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function AdminContentPage() {
+  const dlg = useDialogs();
   const [pages, setPages] = useState<CmsPageDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPage, setSelectedPage] = useState<CmsPageDto | null>(null);
@@ -56,7 +59,7 @@ export default function AdminContentPage() {
       await fetchPages();
       setSelectedPage(updated);
     } catch (err: any) {
-      alert(err.message || 'Failed to update CMS page.');
+      dlg.notify(err.message || 'Failed to update CMS page.', 'error');
     } finally {
       setSaving(false);
     }
@@ -87,7 +90,7 @@ export default function AdminContentPage() {
           </div>
 
           {loading ? (
-            <div style={{ color: '#888', fontSize: '0.85rem' }}>Loading pages...</div>
+            <LoadingState message="Loading pages..." />
           ) : (
             <div style={{ display: 'grid', gap: '6px' }}>
               {pages.map((p) => {
@@ -135,7 +138,7 @@ export default function AdminContentPage() {
                 </h2>
                 {savedSuccess && (
                   <div style={{ color: '#4ADE80', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }}>
-                    <CheckCircle2 size={16} /> Saved & Published
+                    <CheckCircle2 size={16} /> {status === 'published' ? 'Saved & published' : 'Saved as a draft (not on the website)'}
                   </div>
                 )}
               </div>
@@ -178,6 +181,11 @@ export default function AdminContentPage() {
                   onChange={(e) => setContent(e.target.value)}
                   style={{ width: '100%', padding: '12px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.88rem', lineHeight: 1.6, fontFamily: 'monospace' }}
                 />
+                <p style={{ fontSize: '0.78rem', color: '#9CA3AF', marginTop: '8px', lineHeight: 1.6 }}>
+                  Formatting: <code>## Heading</code>, <code>### Sub-heading</code>, <code>- list item</code>, <code>**bold**</code>,{' '}
+                  <code>[link text](https://example.com)</code>. Leave a blank line between paragraphs. No HTML is needed or allowed.
+                  {selectedPage.slug === 'terms' && ' The Terms page on the website shows this text once the page is Published; until then it shows the built-in baseline terms.'}
+                </p>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

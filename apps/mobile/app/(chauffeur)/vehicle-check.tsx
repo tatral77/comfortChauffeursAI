@@ -18,6 +18,7 @@ import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
 import { getCachedJobs } from '../../src/storage/chauffeurOffline';
+import { API_BASE_URL } from '../../src/api/client';
 
 interface VehicleOption {
   id: string;
@@ -51,7 +52,7 @@ export default function ChauffeurVehicleCheckScreen() {
     async function loadVehicles() {
       if (!token) return;
       try {
-        const res = await fetch('http://localhost:4000/api/v1/chauffeur/vehicles', {
+        const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/vehicles`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json'
@@ -86,7 +87,7 @@ export default function ChauffeurVehicleCheckScreen() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('http://localhost:4000/api/v1/chauffeur/vehicle-checks', {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/vehicle-checks`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

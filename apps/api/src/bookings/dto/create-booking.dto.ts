@@ -6,10 +6,16 @@ import {
   Min,
   Max,
   IsOptional,
+  IsArray,
+  ArrayMaxSize,
   IsBoolean,
+  IsObject,
   IsIn,
-  MaxLength
+  Matches,
+  MaxLength,
+  MinLength
 } from 'class-validator';
+import { ID_PATTERN } from '../../vehicles/id.pipe';
 import { ServiceType, SERVICE_TYPES } from '@comfort-chauffeurs/contracts';
 
 export class CreateBookingDto {
@@ -144,6 +150,67 @@ export class CreateBookingDto {
   @IsOptional()
   @IsBoolean()
   meetAndGreetRequested?: boolean;
+
+  /** Airport transfers only: the customer wants airport parking arranged. */
+  @IsOptional()
+  @IsBoolean()
+  airportParkingRequested?: boolean;
+
+  /** A guest's chosen password: creates their portal account, which stays disabled until the email is confirmed. */
+  @IsOptional()
+  @IsString()
+  @MinLength(10, { message: 'Password must be at least 10 characters' })
+  @MaxLength(128)
+  password?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  confirmPassword?: string;
+
+  /** Child seats needed, 0 to 2, on any booking. */
+  @IsOptional()
+  @IsInt({ message: 'Child seats must be a whole number' })
+  @Min(0)
+  @Max(2, { message: 'You can request at most 2 child seats' })
+  childSeats?: number;
+
+  /** Return journey: the passenger travels back too. The return leg starts at the drop-off and ends at returnAddress (default: the pickup). */
+  @IsOptional()
+  @IsBoolean()
+  returnJourney?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  returnAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  returnDateTime?: string;
+
+  /** Optional services chosen (codes from the list the form shows), for example windsor_suite and meet_and_greet. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @Matches(/^[a-z][a-z0-9_]{1,38}$/, { each: true, message: 'Each service must be a service code' })
+  services?: string[];
+
+  /** How many of a service (for example porters), by service code. */
+  @IsOptional()
+  @IsObject()
+  serviceQuantities?: Record<string, number>;
+
+  /** Airport pickup: the arrivals point where the passenger is met. Airport drop-off: the departures point where they are dropped.
+   *  It replaces the pickup (or drop-off) address, so the fare and the chauffeur's directions use the exact place. */
+  @IsOptional()
+  @Matches(ID_PATTERN, { message: 'airportPointId must be an id' })
+  airportPointId?: string;
+
+  /** Google place ids chosen from address suggestions, so the fare is worked out on the exact places. */
+  @IsOptional() @IsString() @MaxLength(300) pickupPlaceId?: string;
+  @IsOptional() @IsString() @MaxLength(300) dropoffPlaceId?: string;
+  @IsOptional() @IsString() @MaxLength(300) returnPlaceId?: string;
 
   @IsOptional()
   @IsString()

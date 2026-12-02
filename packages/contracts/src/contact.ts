@@ -6,6 +6,9 @@ export interface CreateContactEnquiryDto {
   message: string;
   privacyAccepted: boolean;
   honeypot?: string;
+  /** Token and characters from GET /api/v1/contact-enquiries/captcha. */
+  captchaToken?: string;
+  captchaAnswer?: string;
 }
 
 export interface ContactEnquiryResponseDto {

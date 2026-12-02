@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getChauffeurJobs, getChauffeurAvailability } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ChauffeurDashboardPage() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -10,6 +12,7 @@ export default function ChauffeurDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function loadData() {
       try {
@@ -26,10 +29,10 @@ export default function ChauffeurDashboardPage() {
       }
     }
     loadData();
-  }, []);
+  }, [tick]);
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading your assigned duties...</div>;
+    return <LoadingState message="Loading your assigned duties..." />;
   }
 
   const activeJob = jobs.find((j) => ['acknowledged', 'en_route', 'arrived', 'passenger_onboard', 'in_progress'].includes(j.service_status));

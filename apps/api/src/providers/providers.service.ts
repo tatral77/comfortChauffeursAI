@@ -6,12 +6,15 @@ import {
   ConflictException,
   Logger
 } from '@nestjs/common';
+import { approximateLocation } from '../common/location';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { documentGaps } from './partner-requirements';
+import { PartnerGroupsService } from './partner-groups.service';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   ApplyPartnerDto,
   ReviewApplicationDto,
-  UploadDocumentDto,
-  ReviewDocumentDto,
   CreateOfferDto,
   DeclineOfferDto,
   AllocateResourcesDto,
@@ -26,7 +29,11 @@ import {
 export class ProvidersService {
   private readonly logger = new Logger(ProvidersService.name);
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly notifications: NotificationsService,
+    private readonly groups: PartnerGroupsService
+  ) {}
 
   // 1. PUBLIC / APPLICANT JOURNEY
 
@@ -49,6 +56,7 @@ export class ProvidersService {
          RETURNING *;`,
         [dto.applicantType, status, JSON.stringify(dto), submittedAt, appId]
       );
+      this.notifySubmitted(status);
       return res.rows[0];
     }
 
@@ -59,7 +67,15 @@ export class ProvidersService {
       [userId, dto.applicantType, status, JSON.stringify(dto), submittedAt]
     );
 
+    this.notifySubmitted(status);
     return res.rows[0];
+  }
+
+  private notifySubmitted(status: string) {
+    if (status !== 'submitted') return;
+    this.notifications
+      .notifyRoles({ title: 'New partner application', body: 'A chauffeur or company has applied to work with us.', category: 'alert', route: '/(admin)/partners' })
+      .catch(() => undefined);
   }
 
   async getMyApplications(userId: string) {
@@ -91,6 +107,16 @@ export class ProvidersService {
        RETURNING *;`,
       [applicationId]
     );
+    // Staff are told when an applicant sends an application back in (for example after we asked for more information).
+    const again = app.status !== 'draft' && app.status !== 'submitted';
+    this.notifications
+      .notifyRoles({
+        title: again ? 'Partner application updated' : 'New partner application',
+        body: again ? 'An applicant has sent their application back in for review.' : 'A chauffeur or company has applied to work with us.',
+        category: 'alert',
+        route: '/(admin)/partners'
+      })
+      .catch(() => undefined);
     return res.rows[0];
   }
 
@@ -213,6 +239,12 @@ export class ProvidersService {
           [app.user_id, appRole]
         );
 
+        // 3b. Documents uploaded while applying now belong to the new provider
+        await client.query(
+          `UPDATE compliance_documents SET provider_id = $1, updated_at = NOW() WHERE application_id = $2;`,
+          [createdProviderId, applicationId]
+        );
+
         // 4. Update Partner Application with Provider ID
         await client.query(
           `UPDATE partner_applications
@@ -248,8 +280,111 @@ export class ProvidersService {
       return {
         applicationId,
         status: newStatus,
-        providerId: createdProviderId
+        providerId: createdProviderId,
+        _decision: { userId: app.user_id, applicantType: app.applicant_type, formData: typeof app.form_data === 'string' ? JSON.parse(app.form_data) : app.form_data || {}, notes: dto.notes || dto.rejectionReason || '' }
       };
+    }).then((result: any) => {
+      // Told after the decision is saved, so a failed email never undoes it.
+      const { _decision, ...clean } = result;
+      this.notifyApplicantOfDecision(applicationId, clean.status, _decision).catch(() => undefined);
+      return clean;
+    });
+  }
+
+  /** In-app notice and email to the applicant for approve, reject and "more information": one email per decision. */
+  private async notifyApplicantOfDecision(
+    applicationId: string,
+    status: string,
+    d: { userId: string; applicantType: string; formData: any; notes: string }
+  ) {
+    const user = (await this.db.query(`SELECT email, full_name FROM profiles WHERE id = $1`, [d.userId])).rows[0];
+    if (!user) return;
+    const web = process.env.WEB_BASE_URL || 'https://comfortchauffeur.com';
+    const isCompany = d.applicantType === 'company';
+    const consolePath = isCompany ? '/partner-company/dashboard' : '/external-chauffeur/dashboard';
+    const name = String(d.formData?.contactName || user.full_name || '').trim().split(/\s+/)[0] || 'there';
+    const note = String(d.notes || '').trim();
+    const ref = applicationId.slice(0, 8);
+
+    let subject = '';
+    let heading = '';
+    let badge = 'Partner application';
+    let text = '';
+    let ctaLabel = '';
+    let ctaUrl = '';
+    let title = '';
+    let body = '';
+    let route: string | undefined;
+
+    if (status === 'approved') {
+      title = 'Your application is approved';
+      body = 'Welcome to Comfort Chauffeurs. Sign in to add your vehicle details.';
+      subject = 'Welcome to Comfort Chauffeurs: your application is approved';
+      heading = 'Your application is approved';
+      badge = 'Accepted';
+      ctaLabel = 'Log in to your console';
+      ctaUrl = `${web}/auth/login?redirect=${encodeURIComponent(consolePath)}`;
+      route = isCompany ? '/(partner-company)' : '/(external-chauffeur)';
+      text = `Dear ${name},
+
+We are pleased to tell you that your application to work with Comfort Chauffeurs has been approved. Welcome to the network.
+
+What to do next:
+1. Log in to your console: ${ctaUrl}
+2. Add your vehicle details: type, make, model, registration, MOT, insurance and PHV licence dates, with the supporting documents.
+3. Our team will check them. Once your vehicle is approved you become eligible to join our supplier groups and receive job opportunities.
+
+If anything is unclear, call us on ${BUSINESS_INFO.phone} or reply to this email.
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else if (status === 'information_required') {
+      title = 'We need more information';
+      body = note ? `${note}`.slice(0, 200) : 'Please review your application and send us the details we asked for.';
+      subject = 'Comfort Chauffeurs: we need a little more information';
+      heading = 'We need more information';
+      badge = 'Action needed';
+      ctaLabel = 'Update your application';
+      ctaUrl = `${web}/work-with-us`;
+      text = `Dear ${name},
+
+Thank you for applying to work with Comfort Chauffeurs. Before we can decide, we need a little more information:
+
+${note || 'Please check your application and documents and send us anything that is missing.'}
+
+You can update your application here: ${ctaUrl}
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else if (status === 'rejected') {
+      title = 'Update on your application';
+      body = 'We are sorry: we cannot take your application forward at this time.';
+      subject = 'Comfort Chauffeurs: an update on your application';
+      heading = 'An update on your application';
+      badge = 'Decision';
+      text = `Dear ${name},
+
+Thank you for your interest in working with Comfort Chauffeurs and for the time you took to apply.
+
+After reviewing your application we are not able to take it forward at this time.${note ? `\n\nReviewer's note: ${note}` : ''}
+
+You are welcome to apply again in future if your circumstances change.
+
+Warm regards,
+Comfort Chauffeurs Operations`;
+    } else {
+      return;
+    }
+
+    await this.notifications.createNotification({ userId: d.userId, title, body, category: 'booking_update', reference: ref, route, data: { applicationId, decision: status } });
+    await this.notifications.queueEmail({
+      eventKey: `partner-decision-${applicationId}-${status}-${Date.now().toString(36)}`,
+      recordType: 'partner_application',
+      recordId: applicationId,
+      template: 'partner_decision',
+      to: user.email,
+      subject,
+      payload: { type: 'partner_decision', reference: ref, heading, badge, ctaLabel, ctaUrl, rawContent: text, plainText: text }
     });
   }
 
@@ -281,122 +416,19 @@ export class ProvidersService {
     };
   }
 
-  // 4. COMPLIANCE DOCUMENTS WORKFLOW (Upload -> Quarantine -> Review -> Verified short-lived access)
-
-  async uploadDocument(userId: string, dto: UploadDocumentDto) {
-    const { providerId } = await this.getProviderForUser(userId);
-
-    const res = await this.db.query(
-      `INSERT INTO compliance_documents (
-         provider_id, chauffeur_id, vehicle_id, document_type, document_name,
-         file_url, file_size_bytes, mime_type, status, expiry_date, uploaded_by
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'quarantined', $9, $10)
-       RETURNING *;`,
-      [
-        providerId,
-        dto.chauffeurId || null,
-        dto.vehicleId || null,
-        dto.documentType,
-        dto.documentName,
-        dto.fileUrl,
-        dto.fileSizeBytes || 1024,
-        dto.mimeType || 'application/pdf',
-        dto.expiryDate || null,
-        userId
-      ]
-    );
-
-    return res.rows[0];
-  }
-
-  async getMyDocuments(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
-
-    const res = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE provider_id = $1 ORDER BY created_at DESC;`,
-      [providerId]
-    );
-    return res.rows;
-  }
-
-  async getDocumentDownloadUrl(userId: string, documentId: string, userRoles: string[]) {
-    const docRes = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE id = $1;`,
-      [documentId]
-    );
-    if (docRes.rows.length === 0) {
-      throw new NotFoundException('Compliance document not found');
+  /**
+   * Fleet, driver and named-resource management belongs to the coordinator of an external COMPANY. A freelance chauffeur
+   * (even with an approved account) and a company's ordinary drivers cannot do it.
+   */
+  async requireCompanyCoordinator(userId: string): Promise<{ providerId: string; providerType: string; role: string }> {
+    const p = await this.getProviderForUser(userId);
+    if (p.providerType !== 'company' || p.role !== 'coordinator') {
+      throw new ForbiddenException('Only the coordinator of an external company can manage its drivers, vehicles and job allocations.');
     }
-
-    const doc = docRes.rows[0];
-
-    // Admin/Ops bypass
-    const isStaff = userRoles.includes('admin') || userRoles.includes('operations');
-    if (!isStaff) {
-      const { providerId } = await this.getProviderForUser(userId);
-      if (doc.provider_id !== providerId) {
-        throw new ForbiddenException('Provider boundary isolation: Cannot access documents belonging to another provider.');
-      }
-    }
-
-    // Return short-lived signed access payload
-    const expiryTimestamp = Date.now() + 15 * 60 * 1000; // 15 mins
-    return {
-      documentId: doc.id,
-      documentName: doc.document_name,
-      status: doc.status,
-      downloadUrl: `${doc.file_url}?expires=${expiryTimestamp}&token=signed_${doc.id.slice(0, 8)}`,
-      expiresAt: new Date(expiryTimestamp).toISOString()
-    };
+    return p;
   }
 
-  async getAllDocuments(statusFilter?: string) {
-    let query = `
-      SELECT d.*, p.business_name, p.type as provider_type, u.email as uploader_email
-      FROM compliance_documents d
-      LEFT JOIN providers p ON d.provider_id = p.id
-      LEFT JOIN profiles u ON d.uploaded_by = u.id
-    `;
-    const params: any[] = [];
-    if (statusFilter) {
-      query += ` WHERE d.status = $1`;
-      params.push(statusFilter);
-    }
-    query += ` ORDER BY d.created_at DESC;`;
-
-    const res = await this.db.query(query, params);
-    return res.rows;
-  }
-
-  async reviewDocument(reviewerId: string, documentId: string, dto: ReviewDocumentDto) {
-    const docRes = await this.db.query(
-      `SELECT * FROM compliance_documents WHERE id = $1;`,
-      [documentId]
-    );
-    if (docRes.rows.length === 0) {
-      throw new NotFoundException('Document not found');
-    }
-
-    const doc = docRes.rows[0];
-    const newStatus = dto.action === 'approved' ? 'approved' : 'rejected';
-
-    const res = await this.db.query(
-      `UPDATE compliance_documents
-       SET status = $1, verified_by = $2, verified_at = NOW(), rejection_reason = $3, updated_at = NOW()
-       WHERE id = $4
-       RETURNING *;`,
-      [newStatus, reviewerId, dto.action === 'rejected' ? dto.notes || 'Document rejected during compliance audit' : null, documentId]
-    );
-
-    await this.db.query(
-      `INSERT INTO document_reviews (document_id, reviewer_id, action, notes)
-       VALUES ($1, $2, $3, $4);`,
-      [documentId, reviewerId, dto.action, dto.notes || `Document marked ${newStatus}`]
-    );
-
-    return res.rows[0];
-  }
+  // 4. COMPLIANCE DOCUMENTS: see DocumentsService (secure storage, scanning, signed downloads)
 
   // 5. OFFERS & CONCURRENCY-SAFE ATOMIC ACCEPTANCE
 
@@ -420,8 +452,9 @@ export class ProvidersService {
     // Snapshot terms WITHOUT leaking customer selling price or customer contact details!
     const termsSnapshot = {
       serviceType: job.service_type,
-      pickupAddress: job.pickup_address,
-      dropoffAddress: job.dropoff_address,
+      // Approximate areas only until the job is awarded: suppliers must not see a private street address beforehand.
+      pickupAddress: approximateLocation(job.pickup_address),
+      dropoffAddress: approximateLocation(job.dropoff_address),
       pickupAt: job.pickup_at,
       requestedDropoffAt: job.requested_dropoff_at,
       passengers: job.passengers,
@@ -681,7 +714,8 @@ export class ProvidersService {
     const res = await this.db.query(
       `SELECT j.id, j.booking_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases, j.cabin_bags,
-              j.provider_commitment_status,
+              j.provider_commitment_status, j.service_status, j.nomination_due_at, j.agreed_supplier_price_pence,
+              j.is_cancelled, ch.callsign AS driver_callsign, pv.registration_plate AS vehicle_registration,
               b.booker_name, b.booker_phone, b.is_passenger_booker, b.passenger_name, b.passenger_phone,
               v.category as vehicle_category, v.display_name as vehicle_name,
               o.supplier_fee_pence
@@ -689,6 +723,8 @@ export class ProvidersService {
        JOIN bookings b ON j.booking_id = b.id
        JOIN vehicles v ON j.vehicle_id = v.id
        LEFT JOIN offers o ON j.accepted_offer_id = o.id
+       LEFT JOIN chauffeurs ch ON ch.id = j.assigned_chauffeur_id
+       LEFT JOIN physical_vehicles pv ON pv.id = j.assigned_vehicle_id
        WHERE j.assigned_provider_id = $1
        ORDER BY j.pickup_at ASC;`,
       [providerId]
@@ -713,29 +749,18 @@ export class ProvidersService {
       },
       vehicleCategory: row.vehicle_category,
       vehicleName: row.vehicle_name,
-      agreedSupplierFeePence: row.supplier_fee_pence
+      agreedSupplierFeePence: row.agreed_supplier_price_pence ?? row.supplier_fee_pence,
+      rideStatus: row.service_status,
+      nominationDueAt: row.nomination_due_at,
+      driver: row.driver_callsign || null,
+      vehicleRegistration: row.vehicle_registration || null,
+      cancelled: row.is_cancelled
     }));
   }
 
-  async allocateCompanyResources(userId: string, jobId: string, dto: AllocateResourcesDto) {
-    const { providerId, providerType } = await this.getProviderForUser(userId);
-
-    if (providerType !== 'company') {
-      throw new BadRequestException('Named resource allocation is managed by company coordinators.');
-    }
-
-    return this.db.transaction(async (client) => {
-      // 1. Verify job is assigned to this provider
-      const jobRes = await client.query(
-        `SELECT * FROM booking_jobs WHERE id = $1 AND assigned_provider_id = $2 FOR UPDATE;`,
-        [jobId, providerId]
-      );
-      if (jobRes.rows.length === 0) {
-        throw new NotFoundException('Committed job not found for your company.');
-      }
-      const job = jobRes.rows[0];
-
-      // 2. Verify chauffeur compliance
+  /** The named chauffeur and vehicle must belong to the company's approved fleet and be in date for the job. */
+  private async assertNamedResources(client: any, providerId: string, job: any, dto: { chauffeurId: string; vehicleId: string }) {
+      // Chauffeur compliance
       const chRes = await client.query(
         `SELECT c.* FROM chauffeurs c
          JOIN provider_resource_links prl ON prl.chauffeur_id = c.id
@@ -757,7 +782,7 @@ export class ProvidersService {
         throw new BadRequestException('Chauffeur PHV driver licence expires before or on the scheduled service date.');
       }
 
-      // 3. Verify vehicle compliance
+      // Vehicle compliance
       const vehRes = await client.query(
         `SELECT v.* FROM physical_vehicles v
          JOIN provider_resource_links prl ON prl.vehicle_id = v.id
@@ -783,11 +808,30 @@ export class ProvidersService {
         throw new BadRequestException('Vehicle PHV licence expires before or on the scheduled service date.');
       }
 
+      return { chauffeur, vehicle };
+  }
+
+  async allocateCompanyResources(userId: string, jobId: string, dto: AllocateResourcesDto) {
+    const { providerId } = await this.requireCompanyCoordinator(userId);
+
+    return this.db.transaction(async (client) => {
+      // 1. Verify job is assigned to this provider
+      const jobRes = await client.query(
+        `SELECT * FROM booking_jobs WHERE id = $1 AND assigned_provider_id = $2 FOR UPDATE;`,
+        [jobId, providerId]
+      );
+      if (jobRes.rows.length === 0) {
+        throw new NotFoundException('Committed job not found for your company.');
+      }
+      const job = jobRes.rows[0];
+
+      await this.assertNamedResources(client, providerId, job, dto);
+
       // 4. Create or update assignment
       await client.query(
         `INSERT INTO assignments (job_id, vehicle_id, chauffeur_id, status, assigned_by, provider_id)
          VALUES ($1, $2, $3, 'assigned', $4, $5)
-         ON CONFLICT (job_id, status) DO UPDATE
+         ON CONFLICT (job_id) WHERE status IN ('assigned', 'acknowledged') DO UPDATE
          SET vehicle_id = $2, chauffeur_id = $3, assigned_by = $4, provider_id = $5, updated_at = NOW();`,
         [jobId, dto.vehicleId, dto.chauffeurId, userId, providerId]
       );
@@ -795,9 +839,9 @@ export class ProvidersService {
       // 5. Update job status to resources_allocated
       await client.query(
         `UPDATE booking_jobs
-         SET provider_commitment_status = 'resources_allocated'
+         SET provider_commitment_status = 'resources_allocated', assigned_chauffeur_id = $2, assigned_vehicle_id = $3, nomination_due_at = NULL
          WHERE id = $1;`,
-        [jobId]
+        [jobId, dto.chauffeurId, dto.vehicleId]
       );
 
       // 6. Record reservation to avoid double booking
@@ -829,7 +873,7 @@ export class ProvidersService {
   }
 
   async substituteCompanyResources(userId: string, jobId: string, dto: SubstituteResourcesDto) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     return this.db.transaction(async (client) => {
       const assignRes = await client.query(
@@ -840,6 +884,8 @@ export class ProvidersService {
         throw new NotFoundException('Active assignment not found for this job.');
       }
       const existing = assignRes.rows[0];
+      const jobRow = (await client.query(`SELECT * FROM booking_jobs WHERE id = $1 FOR UPDATE`, [jobId])).rows[0];
+      await this.assertNamedResources(client, providerId, jobRow, { chauffeurId: dto.newChauffeurId, vehicleId: dto.newVehicleId });
 
       // Record substitution in assignment history
       await client.query(
@@ -868,6 +914,14 @@ export class ProvidersService {
         [dto.newVehicleId, dto.newChauffeurId, dto.reason, existing.id]
       );
 
+      // The job and the calendar follow the substitution, so the new driver can work the job and the old one is freed.
+      await client.query(`UPDATE booking_jobs SET assigned_chauffeur_id = $2, assigned_vehicle_id = $3 WHERE id = $1`, [jobId, dto.newChauffeurId, dto.newVehicleId]);
+      await client.query(`UPDATE resource_reservations SET status = 'released', updated_at = NOW() WHERE job_id = $1 AND status <> 'released'`, [jobId]);
+      const start = new Date(new Date(jobRow.pickup_at).getTime() - 45 * 60 * 1000).toISOString();
+      const end = new Date(new Date(jobRow.requested_dropoff_at).getTime() + 45 * 60 * 1000).toISOString();
+      for (const [type, rid] of [['chauffeur', dto.newChauffeurId], ['vehicle', dto.newVehicleId]] as const) {
+        await client.query(`INSERT INTO resource_reservations (resource_type, resource_id, job_id, start_time, end_time, status) VALUES ($1, $2, $3, $4, $5, 'committed') ON CONFLICT DO NOTHING`, [type, rid, jobId, start, end]);
+      }
       return updated.rows[0];
     });
   }
@@ -875,7 +929,7 @@ export class ProvidersService {
   // 7. COMPANY FLEET & DRIVER MEMBERSHIPS MANAGEMENT
 
   async getCompanyChauffeurs(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `SELECT c.*, prl.status as link_status
@@ -888,20 +942,21 @@ export class ProvidersService {
   }
 
   async linkCompanyChauffeur(userId: string, chauffeurId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
+    // A company can only request a link; staff approve it after checking compliance documents.
+    // (The table's unique key does not catch NULL columns, so look for an existing link first.)
+    const existing = await this.db.query(`SELECT * FROM provider_resource_links WHERE provider_id = $1 AND chauffeur_id = $2 LIMIT 1;`, [providerId, chauffeurId]);
+    if (existing.rows[0]) return existing.rows[0];
     const res = await this.db.query(
-      `INSERT INTO provider_resource_links (provider_id, chauffeur_id, status)
-       VALUES ($1, $2, 'approved')
-       ON CONFLICT (provider_id, chauffeur_id, vehicle_id) DO UPDATE SET status = 'approved'
-       RETURNING *;`,
+      `INSERT INTO provider_resource_links (provider_id, chauffeur_id, status) VALUES ($1, $2, 'pending_compliance') RETURNING *;`,
       [providerId, chauffeurId]
     );
     return res.rows[0];
   }
 
   async getCompanyVehicles(userId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
     const res = await this.db.query(
       `SELECT v.*, prl.status as link_status
@@ -914,15 +969,82 @@ export class ProvidersService {
   }
 
   async linkCompanyVehicle(userId: string, vehicleId: string) {
-    const { providerId } = await this.getProviderForUser(userId);
+    const { providerId } = await this.requireCompanyCoordinator(userId);
 
+    // A company can only request a link; staff approve it after checking compliance documents.
+    // (The table's unique key does not catch NULL columns, so look for an existing link first.)
+    const existing = await this.db.query(`SELECT * FROM provider_resource_links WHERE provider_id = $1 AND vehicle_id = $2 LIMIT 1;`, [providerId, vehicleId]);
+    if (existing.rows[0]) return existing.rows[0];
     const res = await this.db.query(
-      `INSERT INTO provider_resource_links (provider_id, vehicle_id, status)
-       VALUES ($1, $2, 'approved')
-       ON CONFLICT (provider_id, chauffeur_id, vehicle_id) DO UPDATE SET status = 'approved'
-       RETURNING *;`,
+      `INSERT INTO provider_resource_links (provider_id, vehicle_id, status) VALUES ($1, $2, 'pending_compliance') RETURNING *;`,
       [providerId, vehicleId]
     );
+    return res.rows[0];
+  }
+
+  /** Staff view of company chauffeur/vehicle links waiting for approval (or all links for one status). */
+  async listResourceLinks(status = 'pending_compliance') {
+    const res = await this.db.query(
+      `SELECT l.id, l.status, l.created_at, l.provider_id, p.business_name AS provider_name,
+              l.chauffeur_id, c.full_name AS chauffeur_name, l.vehicle_id, v.registration_plate, v.make, v.model
+       FROM provider_resource_links l
+       JOIN providers p ON p.id = l.provider_id
+       LEFT JOIN chauffeurs c ON c.id = l.chauffeur_id
+       LEFT JOIN physical_vehicles v ON v.id = l.vehicle_id
+       WHERE l.status = $1
+       ORDER BY l.created_at DESC LIMIT 200;`,
+      [status]
+    );
+    return res.rows;
+  }
+
+  /**
+   * Staff decision on a chauffeur or vehicle link: approve, reject (with a reason) or suspend. A VEHICLE can only be approved once
+   * its own documents and the partner's documents are approved and in date, so nobody can be in a supplier group on paper alone.
+   */
+  async reviewResourceLink(linkId: string, decision: 'approve' | 'suspend' | 'reject', reviewerId?: string, reason?: string) {
+    const link = (
+      await this.db.query(
+        `SELECT l.*, p.type AS provider_type, p.status AS provider_status, p.business_name, v.registration_plate
+         FROM provider_resource_links l JOIN providers p ON p.id = l.provider_id LEFT JOIN physical_vehicles v ON v.id = l.vehicle_id WHERE l.id = $1`, [linkId]
+      )
+    ).rows[0];
+    if (!link) throw new NotFoundException('Link not found');
+    const note = String(reason || '').trim();
+    if ((decision === 'reject' || decision === 'suspend') && link.vehicle_id && note.length < 5) {
+      throw new BadRequestException('Give the partner a reason (at least 5 characters).');
+    }
+    if (decision === 'approve' && link.vehicle_id) {
+      const vehicleGaps = await documentGaps(this.db, link.provider_id, link.provider_type, link.vehicle_id);
+      const partnerGaps = await documentGaps(this.db, link.provider_id, link.provider_type);
+      const gaps = [...vehicleGaps, ...partnerGaps.map((g) => `Partner: ${g}`)];
+      if (gaps.length) throw new BadRequestException(`Cannot approve yet. ${gaps.join('; ')}.`);
+      if (link.provider_status !== 'active') throw new BadRequestException(`The partner account is ${link.provider_status}, so the vehicle cannot be approved.`);
+    }
+    const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'suspended';
+    const res = await this.db.query(
+      `UPDATE provider_resource_links SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = NOW() WHERE id = $1 RETURNING *;`,
+      [linkId, status, decision === 'approve' ? null : note || null, reviewerId || null]
+    );
+
+    if (link.vehicle_id) {
+      // The partner is told what staff decided about the vehicle.
+      const plate = link.registration_plate || 'your vehicle';
+      const copy = {
+        approve: { title: `Vehicle approved: ${plate}`, body: 'Staff approved your vehicle. You can now be added to supplier groups.' },
+        reject: { title: `Vehicle needs attention: ${plate}`, body: note.slice(0, 180) },
+        suspend: { title: `Vehicle suspended: ${plate}`, body: note.slice(0, 180) }
+      }[decision];
+      const users = await this.db.query(`SELECT DISTINCT user_id FROM provider_memberships WHERE provider_id = $1 AND status = 'active'`, [link.provider_id]);
+      for (const u of users.rows) {
+        await this.notifications.createNotification({ userId: u.user_id, title: copy.title, body: copy.body, category: 'alert', route: link.provider_type === 'company' ? '/(partner-company)' : '/(external-chauffeur)', data: { vehicleId: link.vehicle_id, decision } });
+      }
+    }
+    // An approved vehicle may make the partner eligible for supplier groups: tell staff, or join them if auto-join is on.
+    if (decision === 'approve' && link.vehicle_id) {
+      const autoJoin = await this.groups.afterVehicleApproved(link.provider_id, reviewerId);
+      return { ...res.rows[0], autoJoin };
+    }
     return res.rows[0];
   }
 

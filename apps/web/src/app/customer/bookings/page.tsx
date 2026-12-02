@@ -4,31 +4,40 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { getCustomerBookings } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     getCustomerBookings()
       .then((data) => setBookings(data))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [tick]);
 
   return (
     <div>
-      <div style={{ marginBottom: '28px' }}>
-        <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: '#FFFFFF', marginBottom: '8px' }}>
-          My Bookings
-        </h1>
-        <p style={{ color: 'var(--color-text-muted)', fontSize: '0.95rem' }}>
-          Complete history of all reservations and chauffeur services booked under your account.
-        </p>
+      <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '16px' }}>
+        <div>
+          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: '#FFFFFF', marginBottom: '8px' }}>
+            My Bookings
+          </h1>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.95rem', margin: 0 }}>
+            Complete history of all reservations and chauffeur services booked under your account.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <Link href="/book" className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '0.85rem' }}>Book a chauffeur</Link>
+          <Link href="/book/comprehensive" className="btn btn-outline" style={{ padding: '10px 20px', fontSize: '0.85rem' }}>Plan an event or multi-vehicle booking</Link>
+        </div>
       </div>
 
       {loading ? (
-        <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+        <LoadingState message="Loading bookings..." />
       ) : bookings.length === 0 ? (
         <div
           style={{
@@ -68,6 +77,9 @@ export default function CustomerBookingsPage() {
                   <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.2rem', color: 'var(--color-gold)', fontWeight: 600 }}>
                     {b.publicReference}
                   </span>
+                  {b.bookingType === 'comprehensive' && (
+                    <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '3px 8px', color: 'var(--color-gold)', border: '1px solid var(--color-gold-border)' }}>Event booking</span>
+                  )}
                   <span
                     style={{
                       fontSize: '0.75rem',
@@ -122,11 +134,11 @@ export default function CustomerBookingsPage() {
 
               <div>
                 <Link
-                  href={`/customer/bookings/${b.publicReference}`}
+                  href={b.bookingType === 'comprehensive' ? `/customer/comprehensive/${b.publicReference}` : `/customer/bookings/${b.publicReference}`}
                   className="btn btn-outline"
                   style={{ padding: '10px 22px', fontSize: '0.85rem' }}
                 >
-                  Manage Reservation &rarr;
+                  {b.bookingType === 'comprehensive' ? 'Manage Event Booking' : 'Manage Reservation'} &rarr;
                 </Link>
               </div>
             </div>

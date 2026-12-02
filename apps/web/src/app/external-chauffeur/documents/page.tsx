@@ -1,9 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl } from '../../../lib/api';
+import { getMyComplianceDocuments, uploadComplianceDocument, getDocumentDownloadUrl, DOCUMENT_ACCEPT } from '../../../lib/api';
+import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurDocuments() {
+  const dlg = useDialogs();
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -12,12 +16,13 @@ export default function ExternalChauffeurDocuments() {
 
   const [docType, setDocType] = useState('phv_driver_licence');
   const [docName, setDocName] = useState('');
-  const [docUrl, setDocUrl] = useState('');
+  const [docFile, setDocFile] = useState<File | null>(null);
   const [docExpiry, setDocExpiry] = useState('');
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadDocs();
-  }, []);
+  }, [tick]);
 
   async function loadDocs() {
     try {
@@ -36,16 +41,16 @@ export default function ExternalChauffeurDocuments() {
     setError(null);
     setMessage(null);
     try {
+      if (!docFile) throw new Error('Choose a PDF, JPEG or PNG file (max 10 MB).');
       await uploadComplianceDocument({
         documentType: docType,
         documentName: docName || `${docType}.pdf`,
-        fileUrl: docUrl || 'https://storage.comfortchauffeurs.com/quarantine/mock.pdf',
-        fileSizeBytes: 1048576,
+        file: docFile as File,
         expiryDate: docExpiry || undefined
       });
       setMessage('Document uploaded to quarantine vault for audit.');
       setDocName('');
-      setDocUrl('');
+      setDocFile(null);
       setDocExpiry('');
       await loadDocs();
     } catch (err: any) {
@@ -60,12 +65,12 @@ export default function ExternalChauffeurDocuments() {
       const res = await getDocumentDownloadUrl(docId);
       window.open(res.downloadUrl, '_blank');
     } catch (err: any) {
-      alert(err.message || 'Cannot access document');
+      dlg.notify(err.message || 'Cannot access document', 'error');
     }
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading compliance vault...</div>;
+    return <LoadingState message="Loading compliance vault..." />;
   }
 
   return (
@@ -124,12 +129,11 @@ export default function ExternalChauffeurDocuments() {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>File URL / Cloud Object Path</label>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>Document file (PDF, JPEG or PNG, max 10 MB)</label>
             <input
-              type="text"
-              placeholder="https://storage.comfortchauffeurs.com/..."
-              value={docUrl}
-              onChange={(e) => setDocUrl(e.target.value)}
+              type="file"
+              accept={DOCUMENT_ACCEPT}
+              onChange={(e) => setDocFile(e.target.files?.[0] || null)}
               style={{ width: '100%', padding: '8px 12px', background: '#0F1318', border: '1px solid #374151', borderRadius: '4px', color: '#FFF' }}
             />
           </div>
@@ -150,7 +154,7 @@ export default function ExternalChauffeurDocuments() {
               disabled={uploading}
               style={{ padding: '8px 20px', background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: '4px', fontWeight: 700, cursor: 'pointer', height: '38px', width: '100%' }}
             >
-              {uploading ? 'Uploading...' : 'Submit to Quarantine'}
+              {uploading ? 'Uploading...' : 'Upload securely'}
             </button>
           </div>
         </form>

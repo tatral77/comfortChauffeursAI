@@ -27,6 +27,9 @@ export default function IndexScreen() {
         case 'external_chauffeur':
           router.replace('/(external-chauffeur)');
           break;
+        case 'partner_company':
+          router.replace('/(partner-company)' as any);
+          break;
         default:
           router.replace('/(public)');
       }

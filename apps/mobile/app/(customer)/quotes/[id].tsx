@@ -80,7 +80,7 @@ export default function CustomerQuoteDetailsScreen() {
     try {
       await api.declineCustomerQuote(quote.id, declineReason.trim() || undefined);
       setShowDeclineModal(false);
-      Alert.alert('Quotation Declined', 'Quotation marked as declined. Operations has been notified.');
+      Alert.alert('Quotation Declined', 'Quotation declined. Your booking stays open and operations can send you a revised quotation. To cancel the journey, request a cancellation from your trip.');
       await loadQuote();
     } catch (err: any) {
       Alert.alert('Action Failed', err.message || 'Could not decline quotation.');

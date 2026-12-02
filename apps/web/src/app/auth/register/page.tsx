@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import PasswordInput from '@/components/PasswordInput';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, User, Mail, Phone, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { UserPlus, User, Mail, Phone, ArrowRight, AlertCircle } from 'lucide-react';
 import { registerUser } from '@/lib/auth';
+import { PASSWORD_MIN_LENGTH } from '@/lib/authRecovery';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -18,6 +20,10 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      setError(`Choose a password of at least ${PASSWORD_MIN_LENGTH} characters.`);
+      return;
+    }
     setLoading(true);
 
     try {
@@ -31,7 +37,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
+    <div className="public-light" style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
       <div
         style={{
           width: '100%',
@@ -86,11 +92,13 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-full-name" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Full Name *
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-full-name"
+                autoComplete="name"
                 type="text"
                 required
                 value={fullName}
@@ -114,11 +122,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-email-address" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Email Address *
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-email-address"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -142,11 +152,13 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+            <label htmlFor="auth-contact-phone-optional" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
               Contact Phone (optional)
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-contact-phone-optional"
+                autoComplete="tel"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -169,32 +181,17 @@ export default function RegisterPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
-              Password (min. 8 characters) *
+            <label htmlFor="auth-password-min-10-characters" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '6px' }}>
+              Password (min. {PASSWORD_MIN_LENGTH} characters) *
             </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type="password"
-                required
-                minLength={8}
+            <PasswordInput
+                id="auth-password-min-10-characters"
+                autoComplete="new-password"
+                required minLength={PASSWORD_MIN_LENGTH}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px 12px 40px',
-                  backgroundColor: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--color-border)',
-                  color: '#FFFFFF',
-                  fontSize: '0.95rem'
-                }}
               />
-              <Lock
-                size={18}
-                color="var(--color-gold)"
-                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
-              />
-            </div>
           </div>
 
           <button

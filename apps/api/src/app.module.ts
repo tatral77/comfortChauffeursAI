@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from './database/database.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { EmailOutboxModule } from './outbox/email-outbox.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { PlacesModule } from './places/places.module';
+import { TripsModule } from './trips/trips.module';
+import { AirportsModule } from './airports/airports.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { ContactModule } from './contact/contact.module';
 import { HealthController } from './health/health.controller';
@@ -16,22 +21,40 @@ import { AdminModule } from './admin/admin.module';
 import { CmsModule } from './cms/cms.module';
 import { ResourcesModule } from './resources/resources.module';
 import { DispatchModule } from './dispatch/dispatch.module';
+import { OpportunitiesModule } from './opportunities/opportunities.module';
+import { RideModule } from './ride/ride.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { ReportsModule } from './reports/reports.module';
+import { FeaturesModule } from './features/features.module';
+import { LedgerModule } from './ledger/ledger.module';
+import { StaffBookingsModule } from './staff-bookings/staff-bookings.module';
 import { ChauffeursModule } from './chauffeurs/chauffeurs.module';
 import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
 import { FinanceModule } from './finance/finance.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { StorageModule } from './storage/storage.module';
+import { SiteContentModule } from './site-content/site-content.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env.local', '.env']
+      envFilePath: [process.env.ENV_FILE, '.env.local', '.env'].filter(Boolean) as string[]
+    }),
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60000, limit: 120 }],
+      // Local/CI acceptance suites hammer one IP; never allowed in production (see env validation).
+      skipIf: () => process.env.THROTTLE_DISABLED === 'true'
     }),
     DatabaseModule,
+    StorageModule,
     IdempotencyModule,
     EmailOutboxModule,
     VehiclesModule,
+    PlacesModule,
+    TripsModule,
+    AirportsModule,
     BookingsModule,
     ContactModule,
     AuthModule,
@@ -43,12 +66,21 @@ import { NotificationsModule } from './notifications/notifications.module';
     CmsModule,
     ResourcesModule,
     DispatchModule,
+    OpportunitiesModule,
+    RideModule,
+    ReviewsModule,
+    ReportsModule,
+    FeaturesModule,
+    LedgerModule,
+    StaffBookingsModule,
     ChauffeursModule,
     ProvidersModule,
     ComprehensiveModule,
     FinanceModule,
-    NotificationsModule
+    NotificationsModule,
+    SiteContentModule
   ],
-  controllers: [HealthController]
+  controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
 })
 export class AppModule {}

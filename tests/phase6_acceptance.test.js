@@ -5,6 +5,7 @@
  */
 
 const assert = require('assert');
+const crypto = require('crypto');
 
 const API_BASE = process.env.API_URL || 'http://localhost:4000';
 
@@ -14,6 +15,14 @@ async function request(path, options = {}) {
     'Content-Type': 'application/json',
     ...(options.headers || {})
   };
+  // Webhook helper: sign the exact body with STRIPE_WEBHOOK_SECRET (must match the API's env).
+  if (path.endsWith('/payments/webhooks') && headers['stripe-signature'] === 'test_valid_signature') {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!secret) throw new Error('Set STRIPE_WEBHOOK_SECRET (same value as the API) to run webhook tests.');
+    const t = Math.floor(Date.now() / 1000);
+    const sig = crypto.createHmac('sha256', secret).update(`${t}.${options.body}`).digest('hex');
+    headers['stripe-signature'] = `t=${t},v1=${sig}`;
+  }
   const res = await fetch(url, { ...options, headers });
   let body = null;
   const text = await res.text();
@@ -371,6 +380,16 @@ async function runPhase6AcceptanceTests() {
     });
     assert.strictEqual(forgedWebhook.status, 400, 'Forged signature must be rejected with 400 Bad Request');
 
+    // The old sandbox shortcuts and a missing header must no longer be accepted
+    for (const headers of [{ 'stripe-signature': 'test_valid_signature' }, { 'stripe-signature': 'mock_signed_stripe_sig' }, {}]) {
+      const res = await fetch(`${API_BASE}/api/v1/finance/payments/webhooks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ id: `evt_bypass_${Date.now()}`, type: 'payment_intent.succeeded', data: { object: { id: 'pi_fake' } } })
+      });
+      assert.strictEqual(res.status, 400, 'Webhook bypass signature must be rejected');
+    }
+
     console.log('✓ Criterion 3 passed: Raw webhook signature verification strictly enforces authenticity.\n');
     passedCount++;
   } catch (err) {
@@ -459,6 +478,23 @@ async function runPhase6AcceptanceTests() {
       })
     });
     assert(excessRefund.status === 400 || excessRefund.status === 404, 'Excessive refund must be rejected');
+
+    // A customer refund request must only be recorded as pending, never executed
+    if (paymentsExport.body.data[0].id) {
+      const custRefund = await request('/api/v1/finance/refunds', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${custToken}` },
+        body: JSON.stringify({
+          bookingId: testBookingId,
+          transactionId: paymentsExport.body.data[0].id,
+          amountPence: 100,
+          reason: 'Customer-initiated request'
+        })
+      });
+      assert(custRefund.ok, `Customer refund request failed: ${getErrorMessage(custRefund.body)}`);
+      assert.strictEqual(custRefund.body.status, 'pending', 'Customer refund must stay pending until staff approval');
+      assert(!custRefund.body.externalRefundId, 'No provider refund may be executed for a customer request');
+    }
 
     console.log('✓ Criterion 5 passed: Refund amounts strictly validated against captured refundable balance.\n');
     passedCount++;

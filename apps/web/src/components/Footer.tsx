@@ -1,7 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
-import { Phone, Mail, MapPin, Clock, Shield } from 'lucide-react';
+import Image from 'next/image';
+import { Phone, Mail, MapPin, Clock, Shield, MessageCircle } from 'lucide-react';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { CookieSettingsLink } from './CookieConsent';
+import { AppBadges } from './AppBadges';
+import { LEGAL_DETAILS, SOCIAL_LINKS, whatsappUrl } from '../lib/siteConfig';
 
 export const Footer: React.FC = () => {
   return (
@@ -26,9 +30,11 @@ export const Footer: React.FC = () => {
           {/* Col 1: About & Logo */}
           <div>
             <Link href="/" style={{ display: 'inline-block', marginBottom: '20px' }}>
-              <img
+              <Image
                 src="/images/logo.png"
                 alt="Comfort Chauffeurs"
+                width={192}
+                height={44}
                 style={{ height: '44px', width: 'auto' }}
               />
             </Link>
@@ -38,7 +44,7 @@ export const Footer: React.FC = () => {
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-gold)', fontSize: '0.85rem' }}>
               <Shield size={16} />
-              <span>Fully Licensed & Insured Chauffeur Service</span>
+              <span>Insured vehicles</span>
             </div>
           </div>
 
@@ -52,6 +58,12 @@ export const Footer: React.FC = () => {
                 <Link href="/services/airport-transfers">Airport Transfers (Heathrow, Gatwick, Luton, Stansted)</Link>
               </li>
               <li>
+                <Link href="/airports">Airports: Heathrow, Gatwick, Stansted, Luton</Link>
+              </li>
+              <li>
+                <Link href="/services/hourly-hire">Hourly & Daily Hire</Link>
+              </li>
+              <li>
                 <Link href="/services/business-travel">Corporate & Business Travel</Link>
               </li>
               <li>
@@ -59,6 +71,15 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link href="/services/events">VIP & Event Chauffeuring</Link>
+              </li>
+              <li>
+                <Link href="/services/airport-meet-and-greet">Airport Meet & Greet</Link>
+              </li>
+              <li>
+                <Link href="/services/executive-chauffeur">Executive Chauffeur</Link>
+              </li>
+              <li>
+                <Link href="/services/corporate-accounts">Corporate Accounts</Link>
               </li>
               <li>
                 <Link href="/services">All Services Overview</Link>
@@ -82,7 +103,16 @@ export const Footer: React.FC = () => {
                 <Link href="/gallery">Gallery</Link>
               </li>
               <li>
+                <Link href="/blog">Journal</Link>
+              </li>
+              <li>
                 <Link href="/book">Book a Journey</Link>
+              </li>
+              <li>
+                <Link href="/book/comprehensive">Event &amp; Multi-Vehicle Booking</Link>
+              </li>
+              <li>
+                <Link href="/work-with-us">Work With Us</Link>
               </li>
               <li>
                 <Link href="/contact-us">Contact Us</Link>
@@ -114,13 +144,44 @@ export const Footer: React.FC = () => {
                 <Mail size={18} color="var(--color-gold)" style={{ flexShrink: 0 }} />
                 <a href={BUSINESS_INFO.emailMailto} style={{ color: '#FFFFFF' }}>{BUSINESS_INFO.email}</a>
               </li>
+              {whatsappUrl() && (
+                <li style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <MessageCircle size={18} color="var(--color-gold)" style={{ flexShrink: 0 }} aria-hidden="true" />
+                  <a href={whatsappUrl() as string} target="_blank" rel="noopener noreferrer" style={{ color: '#FFFFFF' }}>
+                    Message us on WhatsApp
+                  </a>
+                </li>
+              )}
               <li style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                 <Clock size={18} color="var(--color-gold)" style={{ flexShrink: 0, marginTop: '4px' }} />
                 <span>{BUSINESS_INFO.operatingHours}</span>
               </li>
             </ul>
+            <div style={{ marginTop: '22px' }}>
+              <div style={{ color: '#FFFFFF', fontSize: '0.95rem', marginBottom: '10px' }}>Get the Comfort Chauffeurs app</div>
+              <AppBadges />
+            </div>
           </div>
         </div>
+
+        {(LEGAL_DETAILS.companyNumber || LEGAL_DETAILS.vatNumber || LEGAL_DETAILS.tflOperatorLicence || SOCIAL_LINKS.length > 0) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '12px 24px', fontSize: '0.82rem', marginBottom: '24px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
+              {LEGAL_DETAILS.companyNumber && <span>Company no. {LEGAL_DETAILS.companyNumber}</span>}
+              {LEGAL_DETAILS.vatNumber && <span>VAT no. {LEGAL_DETAILS.vatNumber}</span>}
+              {LEGAL_DETAILS.tflOperatorLicence && <span>TfL private hire operator licence {LEGAL_DETAILS.tflOperatorLicence}</span>}
+            </div>
+            {SOCIAL_LINKS.length > 0 && (
+              <ul style={{ listStyle: 'none', display: 'flex', gap: '16px' }} aria-label="Social media">
+                {SOCIAL_LINKS.map((l) => (
+                  <li key={l.label}>
+                    <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Bottom Bar */}
         <div
@@ -139,7 +200,7 @@ export const Footer: React.FC = () => {
             <Link href="/" style={{ color: '#FFFFFF', fontWeight: 600 }}>
               {BUSINESS_INFO.name}
             </Link>{' '}
-            © All Rights Reserved - 2026.
+            © All Rights Reserved - {new Date().getFullYear()}.
           </div>
           <div style={{ display: 'flex', gap: '20px' }}>
             <Link href="/terms" style={{ color: '#94A3B8' }}>
@@ -148,6 +209,7 @@ export const Footer: React.FC = () => {
             <Link href="/privacy" style={{ color: '#94A3B8' }}>
               Privacy Notice
             </Link>
+            <CookieSettingsLink />
           </div>
         </div>
       </div>

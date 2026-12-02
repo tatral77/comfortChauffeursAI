@@ -37,7 +37,7 @@ export class ChauffeursController {
   }
 
   @Post(['chauffeur/jobs/:id/actions/:action', 'api/v1/chauffeur/jobs/:id/actions/:action'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async progressJob(
     @Param('id') id: string,
     @Param('action') action: string,

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { getMyOffers, acceptOffer, declineOffer } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurOffers() {
   const [offers, setOffers] = useState<any[]>([]);
@@ -12,9 +14,10 @@ export default function ExternalChauffeurOffers() {
   const [declineReason, setDeclineReason] = useState<string>('');
   const [activeDeclineId, setActiveDeclineId] = useState<string | null>(null);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadOffers();
-  }, []);
+  }, [tick]);
 
   async function loadOffers() {
     try {
@@ -60,7 +63,7 @@ export default function ExternalChauffeurOffers() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading job offers...</div>;
+    return <LoadingState message="Loading job offers..." />;
   }
 
   return (

@@ -1,4 +1,5 @@
 import React from 'react';
+import { SERVICE_PAGES } from '../../lib/servicePages';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ServiceCard } from '../../components/ServiceCard';
@@ -27,13 +28,13 @@ export default function ServicesPage() {
             Bespoke Transportation
           </span>
           <h1 style={{ marginBottom: '16px' }}>Our Chauffeuring Services</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1.1rem' }}>
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1.1rem' }}>
             Comprehensive chauffeured transport across London and the UK, tailored to your exact schedule, comfort, and group requirements.
           </p>
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-gray">
         <div className="container">
           <div className="grid-2" style={{ gap: '36px', marginBottom: '56px' }}>
             <ServiceCard
@@ -69,18 +70,31 @@ export default function ServicesPage() {
             />
           </div>
 
+          <div style={{ marginBottom: '48px' }}>
+            <span className="eyebrow">More ways we can help</span>
+            <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '20px' }}>Arranged with our team</h2>
+            <ul className="included-grid">
+              {SERVICE_PAGES.map((p) => (
+                <li key={p.slug} className="luxury-card">
+                  <h3><Link href={`/services/${p.slug}`}>{p.title}</Link></h3>
+                  <p>{p.metaDescription}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <div
             style={{
-              backgroundColor: '#141A1F',
+              backgroundColor: 'var(--t-card-bg)',
               border: '1px solid var(--color-gold-border)',
               padding: '40px',
               textAlign: 'center'
             }}
           >
-            <h3 style={{ fontSize: '1.6rem', color: '#FFFFFF', marginBottom: '12px' }}>
+            <h3 style={{ fontSize: '1.6rem', color: 'var(--t-heading)', marginBottom: '12px' }}>
               Have Custom or Multi-Vehicle Requirements?
             </h3>
-            <p style={{ maxWidth: '640px', margin: '0 auto 24px auto', color: '#94A3B8' }}>
+            <p style={{ maxWidth: '640px', margin: '0 auto 24px auto', color: 'var(--t-muted)' }}>
               For complex itineraries, multi-car delegations, or bespoke all-day tours, our office team
               will prepare a customised quotation.
             </p>

@@ -89,6 +89,15 @@ class ApiClient {
   async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const baseUrl = this.getBaseUrl();
     const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+
+    // Release builds must never send credentials over cleartext HTTP (development builds may use LAN http).
+    if (!__DEV__ && !url.startsWith('https://')) {
+      throw {
+        statusCode: 0,
+        message: 'Insecure API endpoint blocked. This build requires an https:// server URL.',
+        error: 'InsecureTransport'
+      } as ApiError;
+    }
     const token = await authStorage.getToken();
 
     const headers: Record<string, string> = {
@@ -138,8 +147,9 @@ class ApiClient {
       if (!this.isRefreshing) {
         this.isRefreshing = true;
         try {
-          const refreshed = await this.refreshToken(token);
+          const refreshed = await this.refreshSession();
           await authStorage.saveToken(refreshed.token);
+          if (refreshed.refreshToken) await authStorage.saveRefreshToken(refreshed.refreshToken);
           this.onTokenRefreshed(refreshed.token);
         } catch (refreshErr) {
           await authStorage.clearAll();
@@ -218,11 +228,29 @@ class ApiClient {
     });
   }
 
-  async refreshToken(currentToken: string): Promise<AuthResponseDto> {
+  /** Asks the server to email a password reset link. Always succeeds from the caller's view so account existence is not revealed. */
+  async requestPasswordReset(email: string): Promise<{ success: boolean; message?: string }> {
+    return this.request<{ success: boolean; message?: string }>('/api/v1/auth/password/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim() })
+    });
+  }
+
+  /** Exchanges the stored single-use refresh token for a new token pair (rotation). */
+  async refreshSession(): Promise<AuthResponseDto> {
+    const refreshToken = await authStorage.getRefreshToken();
+    if (!refreshToken) {
+      throw { statusCode: 401, message: 'No refresh token available.', error: 'SessionExpired' } as ApiError;
+    }
     return this.request<AuthResponseDto>('/api/v1/auth/refresh', {
       method: 'POST',
-      body: JSON.stringify({ token: currentToken })
+      body: JSON.stringify({ refreshToken })
     });
+  }
+
+  /** Revokes every session of this account on the server. */
+  async logout(): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/auth/logout', { method: 'POST' });
   }
 
   async getMe(): Promise<UserProfile> {
@@ -237,7 +265,7 @@ class ApiClient {
   }
 
   async unregisterDevice(deviceToken: string): Promise<{ success: boolean }> {
-    return this.request<{ success: boolean }>(`/api/v1/auth/devices/${deviceToken}`, {
+    return this.request<{ success: boolean }>(`/api/v1/auth/devices/${encodeURIComponent(deviceToken)}`, {
       method: 'DELETE'
     });
   }
@@ -258,6 +286,39 @@ class ApiClient {
       headers,
       body: JSON.stringify(dto)
     });
+  }
+
+  /** The optional services a booking can add (Windsor Suite, meet and greet, ...), with prices before VAT. */
+  async getServiceOptions(airport?: string, serviceType?: string): Promise<any[]> {
+    const qs = new URLSearchParams();
+    if (airport) qs.set('airport', airport);
+    if (serviceType) qs.set('serviceType', serviceType);
+    return this.request<any[]>(`/api/v1/places/services${qs.toString() ? `?${qs.toString()}` : ''}`);
+  }
+
+  /** Every UK airport with its terminals and arrivals / departures points. */
+  async getAirports(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/airports');
+  }
+
+  /** The fare for a journey (by miles, both ways, or by hours), with VAT on its own line. */
+  async quoteFare(body: any): Promise<any> {
+    return this.request<any>('/api/v1/places/quote', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Charges added after a trip (waiting, parking, tolls, extra time or miles) and what is still to pay. */
+  async getBookingCharges(reference: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges`);
+  }
+
+  /** How the customer will pay after booking: card now, an emailed link, cash, or later. Marks nothing paid. */
+  async choosePayment(token: string, choice: 'card' | 'link' | 'cash' | 'later'): Promise<{ choice: string; message: string }> {
+    return this.request<any>(`/api/v1/pay/links/${encodeURIComponent(token)}/choose`, { method: 'POST', body: JSON.stringify({ choice }) });
+  }
+
+  /** A payment link for what is still unpaid on the customer's booking. */
+  async payBookingCharges(reference: string): Promise<{ token: string; url: string; amountPence: number }> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges/pay`, { method: 'POST', body: JSON.stringify({}) });
   }
 
   async getCustomerBookings(): Promise<any[]> {
@@ -329,6 +390,55 @@ class ApiClient {
     });
   }
 
+  // Event and multi-vehicle bookings
+  async createEventBooking(payload: any): Promise<{ reference: string; bookingId: string; message: string }> {
+    return this.request<any>('/api/v1/comprehensive-bookings', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async getEventBooking(referenceOrId: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${encodeURIComponent(referenceOrId)}`);
+  }
+
+  async acceptEventItinerary(bookingId: string, expectedRevisionNumber: number): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/accept`, { method: 'POST', body: JSON.stringify({ expectedRevisionNumber }) });
+  }
+
+  async requestEventChange(bookingId: string, baseRevisionId: string, text: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/variations`, {
+      method: 'POST',
+      body: JSON.stringify({ baseRevisionId, customerReason: text, diffSummary: { note: text } })
+    });
+  }
+
+  async cancelEventJourneys(bookingId: string, cancelledJobIds: string[], reason: string): Promise<any> {
+    return this.request<any>(`/api/v1/comprehensive-bookings/${bookingId}/cancel-partial`, { method: 'POST', body: JSON.stringify({ cancelledJobIds, reason }) });
+  }
+
+  // Own account
+  async updateMyProfile(dto: { fullName?: string; phone?: string }): Promise<UserProfile> {
+    return this.request<UserProfile>('/api/v1/me/profile', { method: 'PATCH', body: JSON.stringify(dto) });
+  }
+
+  async changeMyPassword(currentPassword: string, newPassword: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('/api/v1/me/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+  }
+
+  async exportMyData(): Promise<any> {
+    return this.request<any>('/api/v1/me/export');
+  }
+
+  async getMyClosureRequest(): Promise<{ id: string; status: string } | null> {
+    return this.request<any>('/api/v1/me/deletion-request');
+  }
+
+  async requestAccountClosure(reason?: string): Promise<any> {
+    return this.request<any>('/api/v1/me/deletion-request', { method: 'POST', body: JSON.stringify({ reason }) });
+  }
+
+  async withdrawAccountClosure(): Promise<any> {
+    return this.request<any>('/api/v1/me/deletion-request', { method: 'DELETE' });
+  }
+
   // Notifications
   async getNotifications(limit = 50): Promise<{ notifications: any[]; unreadCount: number }> {
     return this.request<{ notifications: any[]; unreadCount: number }>(`/api/v1/notifications?limit=${limit}`);
@@ -338,6 +448,18 @@ class ApiClient {
     return this.request<{ success: boolean }>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
       method: 'PATCH'
     });
+  }
+
+  async getNotificationPreferences(): Promise<{ pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/preferences');
+  }
+
+  async setNotificationPreferences(pushEnabled: boolean): Promise<{ pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/preferences', { method: 'PUT', body: JSON.stringify({ pushEnabled }) });
+  }
+
+  async sendTestNotification(): Promise<{ sent: boolean; pushEnabled: boolean; registeredDevices: number }> {
+    return this.request('/api/v1/notifications/test', { method: 'POST' });
   }
 
   async markAllNotificationsAsRead(): Promise<{ success: boolean }> {

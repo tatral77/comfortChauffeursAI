@@ -5,8 +5,11 @@ import {
   ForbiddenException,
   ConflictException
 } from '@nestjs/common';
+import { percentOfPence, percentToBasisPoints, allocatePence } from '../common/money';
+import { PaymentLinksService } from './payment-links.service';
+import { RefundsService } from './refunds.service';
 import { DatabaseService } from '../database/database.service';
-import { SandboxPaymentAdapter } from './sandbox-payment.adapter';
+import { PaymentAdapter } from './payment-adapter';
 import {
   PricingCalculationDto,
   CreatePaymentIntentDto,
@@ -22,7 +25,9 @@ import {
 export class FinanceService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly paymentAdapter: SandboxPaymentAdapter
+    private readonly paymentAdapter: PaymentAdapter,
+    private readonly links: PaymentLinksService,
+    private readonly refundsV2: RefundsService
   ) {}
 
   // 1. PRICING RULES & SERVER-SIDE CALCULATION
@@ -73,12 +78,12 @@ export class FinanceService {
 
     let nightSurchargePence = 0;
     if (dto.isNightService) {
-      nightSurchargePence = Math.round((subtotalPence * Number(rule.night_surcharge_percent)) / 100);
+      nightSurchargePence = percentOfPence(subtotalPence, percentToBasisPoints(String(rule.night_surcharge_percent)));
       subtotalPence += nightSurchargePence;
     }
 
     // Standard UK VAT (20%)
-    const estimatedTaxPence = Math.round(subtotalPence * 0.20);
+    const estimatedTaxPence = percentOfPence(subtotalPence, 2000);
     const totalPence = subtotalPence + estimatedTaxPence;
 
     return {
@@ -116,7 +121,7 @@ export class FinanceService {
     const roles: string[] = user?.roles || [];
     const isStaff = roles.some((r) => ['admin', 'operations', 'finance'].includes(r));
 
-    if (!isStaff && booking.customer_user_id && booking.customer_user_id !== user?.id) {
+    if (!isStaff && booking.customer_user_id !== user?.id) {
       throw new ForbiddenException('Access denied to this booking payment.');
     }
 
@@ -143,7 +148,7 @@ export class FinanceService {
         [booking.id]
       );
       if (qvRes.rows.length > 0) {
-        totalGrossPence = Number(qvRes.rows[0].total_amount_pence);
+        totalGrossPence = Number(qvRes.rows[0].total_pence ?? qvRes.rows[0].total_amount_pence);
         revisionId = qvRes.rows[0].id;
       }
     }
@@ -165,7 +170,7 @@ export class FinanceService {
 
     if (paymentType === 'deposit') {
       // 25% deposit minimum
-      const depositTarget = Math.round(totalGrossPence * 0.25);
+      const depositTarget = percentOfPence(totalGrossPence, 2500);
       payableAmountPence = Math.min(remainingBalancePence, Math.max(depositTarget, 5000));
     }
 
@@ -194,10 +199,11 @@ export class FinanceService {
     }
 
     // 5. Create Payment Intent via Adapter
-    const intentResult = this.paymentAdapter.createPaymentIntent(
+    const intentResult = await this.paymentAdapter.createPaymentIntent(
       payableAmountPence,
       'GBP',
-      { bookingId: booking.id, reference: booking.public_reference }
+      { bookingId: booking.id, reference: booking.public_reference },
+      dto.idempotencyKey ? `intent_${dto.idempotencyKey}` : undefined
     );
 
     const attRes = await this.db.query(
@@ -242,7 +248,52 @@ export class FinanceService {
     if (!isValidSig) {
       throw new BadRequestException('Invalid webhook signature');
     }
+    const result = await this.processPaymentEvent(payload);
+    await this.links.afterEvent(payload).catch(() => undefined);
+    return result;
+  }
 
+  /**
+   * SANDBOX ONLY: stands in for the provider's server-to-server webhook so the demo checkout can
+   * complete without a real PSP. The browser never supplies amounts or signatures; the event is
+   * built from our own payment_attempts row and only the booking owner (or staff) may trigger it.
+   */
+  async confirmSandboxPayment(user: any, externalReference: string) {
+    if (process.env.NODE_ENV === 'production' || this.paymentAdapter.provider !== 'sandbox') {
+      throw new NotFoundException('Not found');
+    }
+    const res = await this.db.query(
+      `SELECT pa.external_reference, pa.amount_pence, b.customer_user_id
+       FROM payment_attempts pa JOIN bookings b ON b.id = pa.booking_id
+       WHERE pa.external_reference = $1;`,
+      [externalReference]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundException('Payment attempt not found');
+    }
+    const row = res.rows[0];
+    const isStaff = (user?.roles || []).some((r: string) => ['admin', 'finance'].includes(r));
+    if (!isStaff && row.customer_user_id !== user?.id) {
+      throw new ForbiddenException('Access denied to this payment.');
+    }
+    const event = {
+      id: `evt_sandbox_${externalReference}`,
+      type: 'payment_intent.succeeded',
+      data: {
+        object: {
+          id: row.external_reference,
+          amount: Number(row.amount_pence),
+          currency: 'gbp',
+          status: 'succeeded'
+        }
+      }
+    };
+    const result = await this.processPaymentEvent(event);
+    await this.links.afterEvent(event).catch(() => undefined);
+    return result;
+  }
+
+  async processPaymentEvent(payload: any) {
     const eventId = payload.id || `evt_sim_${Date.now()}`;
     const eventType = payload.type || 'payment_intent.succeeded';
 
@@ -264,10 +315,32 @@ export class FinanceService {
       );
     }
 
+    // Refunds that finish later at the provider
+    if (eventType === 'refund.updated' || eventType === 'charge.refund.updated') {
+      const r = await this.refundsV2.handleProviderRefundEvent(payload);
+      await this.db.query(`UPDATE payment_webhook_events SET processed = true, processed_at = NOW() WHERE event_id = $1;`, [eventId]);
+      return { received: true, status: r.handled ? 'processed' : 'ignored' };
+    }
+
+    // Failed or cancelled payments. A late "failed" never undoes a payment that already succeeded.
+    if (eventType === 'payment_intent.payment_failed' || eventType === 'payment_intent.canceled') {
+      const obj = payload.data?.object || {};
+      const failedStatus = eventType === 'payment_intent.canceled' ? 'cancelled' : 'failed';
+      const upd = await this.db.query(
+        `UPDATE payment_attempts SET status = $2, failure_reason = $3, last_event_at = NOW(), updated_at = NOW()
+         WHERE external_reference = $1 AND status NOT IN ('succeeded', 'requires_reconciliation') RETURNING id;`,
+        [obj.id, failedStatus, obj.last_payment_error?.message || obj.cancellation_reason || (failedStatus === 'failed' ? 'The payment did not go through.' : 'The payment was cancelled.')]
+      );
+      await this.db.query(`UPDATE payment_webhook_events SET processed = true, processed_at = NOW() WHERE event_id = $1;`, [eventId]);
+      return { received: true, status: upd.rows.length ? 'processed' : 'ignored' };
+    }
+
     // 3. Process payment_intent.succeeded
     if (eventType === 'payment_intent.succeeded') {
       const intentObj = payload.data?.object || payload;
       const externalRef = intentObj.id;
+      // The card that paid (brand and last four digits), when the provider can say; read before the database transaction starts.
+      const card = await this.paymentAdapter.cardDetails(intentObj).catch(() => null);
 
       await this.db.transaction(async (client) => {
         // Find matching payment attempt
@@ -282,6 +355,9 @@ export class FinanceService {
         }
 
         const attempt = attRes.rows[0];
+        // Out-of-order protection: a duplicate or older success for an attempt that is already settled changes nothing.
+        if (attempt.status === 'succeeded') return;
+        const linkRow = (await client.query(`SELECT id, status FROM payment_links WHERE attempt_id = $1`, [attempt.id])).rows[0];
 
         // Fetch parent booking FOR UPDATE
         const bkRes = await client.query(
@@ -314,9 +390,10 @@ export class FinanceService {
         const txnRes = await client.query(
           `INSERT INTO payment_transactions (
              attempt_id, booking_id, transaction_reference, amount_pence, currency,
-             status, card_brand, card_last4, captured_at, raw_response
+             status, card_brand, card_last4, captured_at, raw_response, method, provider, receipt_number, link_id, needs_review
            )
-           VALUES ($1, $2, $3, $4, $5, 'succeeded', 'visa', '4242', NOW(), $6)
+           VALUES ($1, $2, $3, $4, $5, 'succeeded', $9, $10, NOW(), $6, 'card', $11,
+                   'RCT-' || to_char(NOW(), 'YYYY') || '-' || nextval('receipt_number_seq'), $7, $8)
            ON CONFLICT (transaction_reference) DO UPDATE SET status = 'succeeded'
            RETURNING *;`,
           [
@@ -325,7 +402,12 @@ export class FinanceService {
             txnRef,
             attempt.amount_pence,
             attempt.currency,
-            JSON.stringify(payload)
+            JSON.stringify(payload),
+            linkRow?.id || null,
+            linkRow && ['expired', 'cancelled'].includes(linkRow.status) ? `Money arrived on a payment link that was already ${linkRow.status}. Check with the customer.` : null,
+            card?.brand || null,
+            card?.last4 || null,
+            this.paymentAdapter.provider
           ]
         );
         const transaction = txnRes.rows[0];
@@ -336,26 +418,24 @@ export class FinanceService {
           [booking.id]
         );
         const activeJobs = jobsRes.rows;
-        const jobAllocation = activeJobs.length > 0 ? Math.round(attempt.amount_pence / activeJobs.length) : attempt.amount_pence;
+        // Whole pence, shared so the parts always add up to the payment.
+        const shares = activeJobs.length > 0 ? allocatePence(Number(attempt.amount_pence), activeJobs.map(() => 1)) : [];
 
-        for (const job of activeJobs) {
+        for (let i = 0; i < activeJobs.length; i++) {
           await client.query(
             `INSERT INTO payment_allocations (transaction_id, booking_id, job_id, allocated_amount_pence, allocation_type)
              VALUES ($1, $2, $3, $4, $5);`,
-            [transaction.id, booking.id, job.id, jobAllocation, attempt.payment_type]
+            [transaction.id, booking.id, activeJobs[i].id, shares[i], attempt.payment_type]
           );
         }
 
         // Update booking totals and status
         const newTotalPaid = Number(booking.total_paid_pence || 0) + attempt.amount_pence;
 
-        // Fetch expected total gross
-        const revRes = await client.query(
-          `SELECT total_gross_pence FROM itinerary_revisions WHERE booking_id = $1 AND status = 'accepted' ORDER BY revision_number DESC LIMIT 1;`,
-          [booking.id]
-        );
-        const expectedTotal = revRes.rows.length > 0 ? Number(revRes.rows[0].total_gross_pence) : newTotalPaid;
-        const newBalanceDue = Math.max(0, expectedTotal - newTotalPaid);
+        // The agreed fare (accepted revision, accepted quote or invoice) decides whether this payment settles the booking.
+        const owed = await this.links.outstanding(client, booking.id);
+        const expectedTotal = owed.farePence != null ? owed.farePence : newTotalPaid;
+        const newBalanceDue = Math.max(0, expectedTotal - newTotalPaid - (owed.farePence != null ? owed.heldBySupplierPence : 0));
         const paymentStatus = newBalanceDue === 0 ? 'paid' : 'part_paid';
 
         // Auto-transition to confirmed if quoted/under_review
@@ -368,6 +448,11 @@ export class FinanceService {
            WHERE id = $5;`,
           [newTotalPaid, newBalanceDue, paymentStatus, nextStatus, booking.id]
         );
+
+        // Charges added after the trip are settled once nothing is left to pay.
+        if (newBalanceDue === 0) {
+          await client.query(`UPDATE booking_charges SET status = 'paid', updated_at = NOW() WHERE booking_id = $1 AND status = 'approved';`, [booking.id]);
+        }
 
         // Mark attempt as succeeded
         await client.query(
@@ -571,15 +656,16 @@ export class FinanceService {
   }
 
   // 5. REFUNDS (Concurrency Safe & Strict Limit Checks)
+  // Customers can only create a PENDING request. Money moves only when finance/admin
+  // staff request or approve it, and the refund row is written from the adapter result.
   async requestRefund(user: any, dto: RequestRefundDto) {
     return this.db.transaction(async (client) => {
-      // 1. Lock payment transaction row FOR UPDATE
       const txRes = await client.query(
         `SELECT pt.*, b.total_paid_pence, b.total_refunded_pence, b.customer_user_id
          FROM payment_transactions pt
          JOIN bookings b ON b.id = pt.booking_id
-         WHERE pt.id = $1 FOR UPDATE;`,
-        [dto.transactionId]
+         WHERE pt.id = $1 AND pt.booking_id = $2 FOR UPDATE OF pt;`,
+        [dto.transactionId, dto.bookingId]
       );
 
       if (txRes.rows.length === 0) {
@@ -587,77 +673,130 @@ export class FinanceService {
       }
 
       const tx = txRes.rows[0];
-
-      // Access control: customer can only request for own booking
       const roles: string[] = user?.roles || [];
       const isStaff = roles.some((r) => ['admin', 'finance'].includes(r));
       if (!isStaff && tx.customer_user_id !== user.id) {
         throw new ForbiddenException('Access denied to refund this transaction.');
       }
+      if (tx.method && tx.method !== 'card') {
+        throw new BadRequestException('Only card payments can be refunded this way. Use the refund workflow, which handles cash and money held by a supplier.');
+      }
 
-      // 2. Query prior refunds for this transaction
-      const priorRefundsRes = await client.query(
-        `SELECT COALESCE(SUM(amount_pence), 0) as total_prior
-         FROM refunds
-         WHERE transaction_id = $1 AND status = 'succeeded';`,
-        [tx.id]
-      );
-
-      const totalPriorRefunded = Number(priorRefundsRes.rows[0].total_prior);
-      const refundableBalance = Number(tx.amount_pence) - totalPriorRefunded;
-
+      const refundableBalance = await this.getRefundableBalance(client, tx);
       if (dto.amountPence > refundableBalance) {
         throw new BadRequestException(
           `Refund amount (£${(dto.amountPence / 100).toFixed(2)}) exceeds captured refundable balance (£${(refundableBalance / 100).toFixed(2)}).`
         );
       }
 
-      // 3. Execute refund via payment adapter
-      const refundResult = this.paymentAdapter.executeRefund(
-        tx.transaction_reference,
-        dto.amountPence,
-        dto.reason
-      );
-
-      // 4. Record refund request and execution
       const reqRes = await client.query(
-        `INSERT INTO refund_requests (booking_id, transaction_id, amount_pence, reason, status, requested_by, reviewed_by)
-         VALUES ($1, $2, $3, $4, 'processed', $5, $6)
+        `INSERT INTO refund_requests (booking_id, transaction_id, amount_pence, reason, status, requested_by)
+         VALUES ($1, $2, $3, $4, 'pending', $5)
          RETURNING *;`,
-        [tx.booking_id, tx.id, dto.amountPence, dto.reason, user.id, isStaff ? user.id : null]
+        [tx.booking_id, tx.id, dto.amountPence, dto.reason, user.id]
       );
 
-      const refRes = await client.query(
-        `INSERT INTO refunds (
-           refund_request_id, transaction_id, booking_id, external_refund_id,
-           amount_pence, currency, status, processed_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'GBP', 'succeeded', NOW())
-         RETURNING *;`,
-        [reqRes.rows[0].id, tx.id, tx.booking_id, refundResult.externalRefundId, dto.amountPence]
-      );
+      if (!isStaff) {
+        return {
+          refundRequestId: reqRes.rows[0].id,
+          amountPence: dto.amountPence,
+          status: 'pending',
+          message: 'Your refund request has been received and is subject to review by Comfort Chauffeurs.'
+        };
+      }
 
-      // 5. Update parent booking totals
-      const updatedTotalRefunded = Number(tx.total_refunded_pence || 0) + dto.amountPence;
+      return this.executeRefundRequest(client, tx, reqRes.rows[0], user);
+    });
+  }
+
+  async approveRefund(user: any, refundRequestId: string) {
+    return this.db.transaction(async (client) => {
+      const reqRes = await client.query(
+        `SELECT * FROM refund_requests WHERE id = $1 FOR UPDATE;`,
+        [refundRequestId]
+      );
+      if (reqRes.rows.length === 0) {
+        throw new NotFoundException('Refund request not found');
+      }
+      const request = reqRes.rows[0];
+      if (request.status !== 'pending') {
+        throw new ConflictException(`Refund request is already ${request.status}.`);
+      }
+
+      const txRes = await client.query(
+        `SELECT pt.*, b.total_paid_pence, b.total_refunded_pence, b.customer_user_id
+         FROM payment_transactions pt
+         JOIN bookings b ON b.id = pt.booking_id
+         WHERE pt.id = $1 FOR UPDATE OF pt;`,
+        [request.transaction_id]
+      );
+      const tx = txRes.rows[0];
+
+      // Re-check the cap excluding this request itself (it is still 'pending').
+      const refundable = await this.getRefundableBalance(client, tx, request.id);
+      if (request.amount_pence > refundable) {
+        throw new BadRequestException('Refund amount now exceeds the refundable balance.');
+      }
+
+      return this.executeRefundRequest(client, tx, request, user);
+    });
+  }
+
+  /** Captured amount minus succeeded refunds minus other still-pending requests. */
+  private async getRefundableBalance(client: any, tx: any, excludeRequestId?: string): Promise<number> {
+    const refunded = await client.query(
+      `SELECT COALESCE(SUM(amount_pence), 0) AS total FROM refunds
+       WHERE transaction_id = $1 AND status = 'succeeded';`,
+      [tx.id]
+    );
+    const pending = await client.query(
+      `SELECT COALESCE(SUM(amount_pence), 0) AS total FROM refund_requests
+       WHERE transaction_id = $1 AND status = 'pending' AND ($2::uuid IS NULL OR id <> $2::uuid);`,
+      [tx.id, excludeRequestId || null]
+    );
+    return Number(tx.amount_pence) - Number(refunded.rows[0].total) - Number(pending.rows[0].total);
+  }
+
+  private async executeRefundRequest(client: any, tx: any, request: any, reviewer: any) {
+    const amountPence = Number(request.amount_pence);
+    const refundResult = await this.paymentAdapter.executeRefund(tx.transaction_reference, amountPence, request.reason);
+
+    const refStatus = refundResult.status;
+    await client.query(
+      `UPDATE refund_requests SET status = $1, reviewed_by = $2 WHERE id = $3;`,
+      [refStatus === 'succeeded' ? 'processed' : refStatus === 'pending' ? 'approved' : 'failed', reviewer.id, request.id]
+    );
+
+    const refRes = await client.query(
+      `INSERT INTO refunds (
+         refund_request_id, transaction_id, booking_id, external_refund_id,
+         amount_pence, currency, status, processed_at
+       )
+       VALUES ($1, $2, $3, $4, $5, 'GBP', $6, NOW())
+       RETURNING *;`,
+      [request.id, tx.id, tx.booking_id, refundResult.externalRefundId, amountPence, refStatus]
+    );
+
+    let paymentStatus: string | undefined;
+    if (refStatus === 'succeeded') {
+      const updatedTotalRefunded = Number(tx.total_refunded_pence || 0) + amountPence;
       const totalPaid = Number(tx.total_paid_pence || 0);
-      const paymentStatus = updatedTotalRefunded >= totalPaid ? 'refunded' : 'part_refunded';
-
+      paymentStatus = updatedTotalRefunded >= totalPaid ? 'refunded' : 'part_refunded';
       await client.query(
         `UPDATE bookings
          SET total_refunded_pence = $1, payment_status = $2, updated_at = NOW()
          WHERE id = $3;`,
         [updatedTotalRefunded, paymentStatus, tx.booking_id]
       );
+    }
 
-      return {
-        refundId: refRes.rows[0].id,
-        externalRefundId: refundResult.externalRefundId,
-        amountPence: dto.amountPence,
-        refundableRemainingPence: refundableBalance - dto.amountPence,
-        status: 'succeeded',
-        bookingPaymentStatus: paymentStatus
-      };
-    });
+    return {
+      refundId: refRes.rows[0].id,
+      externalRefundId: refundResult.externalRefundId,
+      amountPence,
+      status: refStatus,
+      bookingPaymentStatus: paymentStatus
+    };
   }
 
   // 6. SUPPLIER SETTLEMENT BATCHES & AUDITED PAYOUTS (No Duplicate Allocations)
@@ -778,7 +917,7 @@ export class FinanceService {
 
       // 3. Record payout attempt and execution for each provider
       for (const [providerId, amountPence] of providerTotals.entries()) {
-        const payoutRes = this.paymentAdapter.executePayout(providerId, amountPence, 'GBP');
+        const payoutRes = await this.paymentAdapter.executePayout(providerId, amountPence, 'GBP');
 
         await client.query(
           `INSERT INTO payout_attempts (

@@ -1,11 +1,13 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
+import { api } from '../../src/api/client';
+import { FareBreakdown, LaterChargesNotice, ServicesSummary, WEB_BASE_URL, gbp } from '../../src/components/FareCard';
 
 export default function BookingReceiptScreen() {
   const router = useRouter();
@@ -17,6 +19,29 @@ export default function BookingReceiptScreen() {
   const pickupAddress = (params.pickupAddress as string) || 'Central London';
   const dropoffAddress = (params.dropoffAddress as string) || 'London Airport';
   const pickupDateTime = (params.pickupDateTime as string) || new Date().toISOString();
+  // The fare worked out when the booking was made, and a link to pay it now (optional).
+  let fare: any = null;
+  try { fare = params.fare ? JSON.parse(params.fare as string) : null; } catch { fare = null; }
+  const paymentToken = (params.paymentToken as string) || '';
+  // Chosen already in the booking flow (card, link, cash or later), or already paid: then the fare is not asked about again.
+  const chosenInFlow = ((params.payChoice as string) || '') as '' | 'card' | 'link' | 'cash' | 'later';
+  const alreadyPaid = params.paid === 'true';
+  // How the customer chooses to pay: card now (Stripe's page), an emailed link, cash, or later.
+  const [payBusy, setPayBusy] = useState<string | null>(null);
+  const [payMessage, setPayMessage] = useState<string | null>((params.payMessage as string) || null);
+  const [chosenHere, setChosenHere] = useState<string>('');
+  const choosePay = async (choice: 'card' | 'link' | 'cash' | 'later') => {
+    setPayBusy(choice);
+    try {
+      const r = await api.choosePayment(paymentToken, choice);
+      if (choice === 'card') await Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined);
+      else { setPayMessage(r.message); setChosenHere(choice); }
+    } catch (e: any) {
+      setPayMessage(e?.message || 'Could not save your choice. Please try again.');
+    } finally {
+      setPayBusy(null);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -72,6 +97,46 @@ export default function BookingReceiptScreen() {
           </View>
         </View>
 
+        {fare && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>YOUR FARE</Text>
+            <FareBreakdown fare={fare} />
+            {Array.isArray(fare.services) && fare.services.length > 0 && (
+              <ServicesSummary services={fare.services.map((x: any) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={fare.totalPence} grandTotalPence={fare.grandTotalPence} />
+            )}
+            {!!paymentToken && alreadyPaid && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
+                <Text style={styles.payNote}>Paid. Thank you.</Text>
+              </View>
+            )}
+            {!!paymentToken && !alreadyPaid && (chosenInFlow !== '' || chosenHere !== '') && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
+                {!!payMessage && <Text style={styles.payNote}>{payMessage}</Text>}
+                <SecondaryButton title={`PAY ${gbp(fare.totalPence)} BY CARD NOW`} onPress={() => Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined)} style={styles.secondaryBtn} />
+              </View>
+            )}
+            {!!paymentToken && !alreadyPaid && chosenInFlow === '' && chosenHere === '' && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
+                {payMessage ? (
+                  <Text style={styles.payNote}>{payMessage}</Text>
+                ) : (
+                  <>
+                    <PrimaryButton title={payBusy === 'card' ? 'OPENING...' : `PAY ${gbp(fare.totalPence)} BY CARD NOW`} onPress={() => choosePay('card')} disabled={payBusy !== null} style={styles.actionBtn} />
+                    <Text style={styles.payNote}>Visa, Mastercard or debit card, on a secure Stripe page.</Text>
+                    <SecondaryButton title={payBusy === 'link' ? 'SENDING...' : 'EMAIL ME A PAYMENT LINK'} onPress={() => choosePay('link')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                    <SecondaryButton title="I WILL PAY CASH" onPress={() => choosePay('cash')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                    <SecondaryButton title="PAY LATER" onPress={() => choosePay('later')} disabled={payBusy !== null} style={styles.secondaryBtn} />
+                  </>
+                )}
+              </View>
+            )}
+            <LaterChargesNotice />
+          </View>
+        )}
+
         {/* What Happens Next Card */}
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>📋 WHAT HAPPENS NEXT?</Text>
@@ -79,10 +144,10 @@ export default function BookingReceiptScreen() {
             <Text style={styles.bold}>1. Itinerary Review:</Text> Operations validates route, vehicle availability, and schedule buffers.
           </Text>
           <Text style={styles.infoStep}>
-            <Text style={styles.bold}>2. Official Quotation:</Text> An itemised quote with transparent fixed pricing will be issued to your account.
+            <Text style={styles.bold}>2. Your Fare:</Text> The fare is shown above with VAT on its own line. You can pay it now or from My Journeys.
           </Text>
           <Text style={styles.infoStep}>
-            <Text style={styles.bold}>3. Online Acceptance:</Text> You can review and accept the quotation in your Trips workspace to confirm the booking.
+            <Text style={styles.bold}>3. Confirmation:</Text> We confirm your booking and send your itinerary by email.
           </Text>
           <Text style={styles.infoStep}>
             <Text style={styles.bold}>4. Chauffeur Release:</Text> Chauffeur name, phone, and vehicle registration are released prior to departure.
@@ -214,5 +279,11 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     width: '100%'
+  },
+  payNote: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center'
   }
 });

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Users, Briefcase, Clock, ChevronRight } from 'lucide-react';
 import { Vehicle } from '@comfort-chauffeurs/contracts';
 
@@ -18,21 +19,19 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
         flexDirection: 'column',
         justifyContent: 'space-between',
         height: '100%',
-        backgroundColor: '#141A1F'
+        backgroundColor: 'var(--t-card-bg)'
       }}
     >
       <div>
         {/* Vehicle Image */}
         <div style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#0E1215', aspectRatio: '800/402' }}>
-          <img
+          <Image
             src={vehicle.publicImagePath}
             alt={vehicle.displayName}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transition: 'transform 0.4s ease'
-            }}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 300px"
+            quality={75}
+            style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
           />
           <div
             style={{
@@ -62,16 +61,16 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
                 fontFamily: 'var(--font-serif)',
                 fontSize: '1.75rem',
                 fontWeight: 600,
-                color: 'var(--color-gold)'
+                color: 'var(--t-accent)'
               }}
             >
               {hourlyRateFormatted}
             </span>
-            <span style={{ fontSize: '0.88rem', color: '#94A3B8' }}>per hour</span>
+            <span style={{ fontSize: '0.88rem', color: 'var(--t-muted)' }}>per hour</span>
           </div>
 
           {/* Title */}
-          <h3 style={{ fontSize: '1.25rem', marginBottom: '10px', color: '#FFFFFF' }}>
+          <h3 style={{ fontSize: '1.25rem', marginBottom: '10px', color: 'var(--t-heading)' }}>
             {vehicle.displayName}
           </h3>
 
@@ -83,7 +82,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
               gap: '6px',
               fontFamily: 'var(--font-serif)',
               fontSize: '0.95rem',
-              color: 'var(--color-gold)',
+              color: 'var(--t-accent)',
               marginBottom: '16px'
             }}
           >
@@ -91,7 +90,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
             <span>Min {vehicle.publishedMinHours} Hours Booking</span>
           </div>
 
-          <p style={{ fontSize: '0.88rem', color: '#94A3B8', marginBottom: '20px', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '0.88rem', color: 'var(--t-muted)', marginBottom: '20px', lineHeight: 1.6 }}>
             {vehicle.shortDescription}
           </p>
 
@@ -101,17 +100,17 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
               display: 'flex',
               flexWrap: 'wrap',
               gap: '12px',
-              borderTop: '1px solid #232B32',
+              borderTop: '1px solid var(--t-card-line)',
               paddingTop: '16px',
               marginBottom: '20px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#CBD5E1' }}>
-              <Users size={16} color="var(--color-gold)" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--t-text)' }}>
+              <Users size={16} color="var(--t-accent)" />
               <span>{vehicle.publishedSeatLabel}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#CBD5E1' }}>
-              <Briefcase size={16} color="var(--color-gold)" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--t-text)' }}>
+              <Briefcase size={16} color="var(--t-accent)" />
               <span>{vehicle.publishedBagLabel}</span>
             </div>
           </div>
@@ -142,7 +141,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
             justifyContent: 'center',
             gap: '6px',
             fontSize: '0.88rem',
-            color: '#94A3B8',
+            color: 'var(--t-muted)',
             padding: '6px 0',
             textAlign: 'center'
           }}

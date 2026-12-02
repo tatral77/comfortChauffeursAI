@@ -8,11 +8,6 @@
     "scheme": "comfortchauffeurs",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#192026",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#192026"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.comfortchauffeurs.app"
@@ -41,7 +36,21 @@
         }
       ],
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#D7B65D"
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Comfort Chauffeurs uses your location only to fill in your pickup address when you ask it to."
+        }
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

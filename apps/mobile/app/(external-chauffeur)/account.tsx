@@ -6,6 +6,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 
 export default function ExternalAccountScreen() {
@@ -37,6 +38,13 @@ export default function ExternalAccountScreen() {
           <Text style={styles.status}>Status: Verified Fleet Partner</Text>
         </View>
 
+        <SecondaryButton title="MY VEHICLES AND GROUPS" onPress={() => router.push('/(external-chauffeur)/vehicles' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="MY DOCUMENTS" onPress={() => router.push('/(external-chauffeur)/documents' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="BANK DETAILS" onPress={() => router.push('/(external-chauffeur)/bank' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="INVOICES" onPress={() => router.push('/(external-chauffeur)/invoices' as any)} style={styles.logoutBtn} />
+        <SecondaryButton title="MY DETAILS (REQUEST A CHANGE)" onPress={() => router.push('/(external-chauffeur)/details' as any)} style={styles.logoutBtn} />
+
+        <NotificationSettingsCard />
         <RoleSwitcher />
 
         <SecondaryButton

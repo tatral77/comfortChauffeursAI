@@ -36,7 +36,7 @@ export default function CustomerInboxScreen() {
               publicReference: b.publicReference,
               serviceType: b.serviceType || b.job?.serviceType,
               status: b.status,
-              lastMessage: lastMsg?.message || 'Chat thread open with Mayfair concierge',
+              lastMessage: lastMsg?.message || 'Conversation open with our operations team',
               lastSender: lastMsg?.senderName || 'Concierge',
               lastTime: lastMsg?.createdAt || b.submittedAt || b.created_at,
               messageCount: Array.isArray(msgs) ? msgs.length : 0
@@ -92,7 +92,7 @@ export default function CustomerInboxScreen() {
         ) : threads.length === 0 ? (
           <EmptyState
             title="No Active Message Threads"
-            description="When you reserve a journey or receive a quotation, your private conversation with our Mayfair operations team will appear here."
+            description="When you reserve a journey or receive a quotation, your private conversation with our operations team will appear here."
             actionTitle="RESERVE A TRANSFER"
             onAction={() => router.push('/(customer)/book')}
           />

@@ -1,20 +1,24 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { getCustomerInvoices } from '@/lib/api';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerInvoicesPage() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const seen = useRef(false);
+  const tick = useLiveTick();
   useEffect(() => {
     loadInvoices();
-  }, []);
+  }, [tick]);
 
   async function loadInvoices() {
-    setLoading(true);
+    if (!seen.current) setLoading(true);
+    seen.current = true;
     setError(null);
     try {
       const data = await getCustomerInvoices();

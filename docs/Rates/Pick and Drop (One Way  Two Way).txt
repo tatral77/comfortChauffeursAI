@@ -1,0 +1,14 @@
+Pick and Drop (One Way / Two Way)
+
+Fixed charges  + (Per Mile Charges * One Way Miles) + ((Per Mile Charges / 2) * Return Journey Miles) + Waiting + Tolls + VAT
+
+
+Hourly Booking
+
+Fixed charges  + No of Hours * Hourly Rate + VAT
+
+
+Airport Transfers
+
+Fixed charges  + (Per Mile Charges * One Way Miles) + ((Per Mile Charges / 2) * Return Journey Miles) + Waiting + Tolls + Parking Fee + VAT
+

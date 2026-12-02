@@ -38,4 +38,14 @@ export class CreateContactDto {
   @IsOptional()
   @IsString()
   honeypot?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  captchaToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  captchaAnswer?: string;
 }

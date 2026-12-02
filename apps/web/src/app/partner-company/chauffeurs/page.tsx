@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { getCompanyChauffeurs, linkCompanyChauffeur } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function PartnerCompanyChauffeurs() {
   const [chauffeurs, setChauffeurs] = useState<any[]>([]);
@@ -12,9 +14,10 @@ export default function PartnerCompanyChauffeurs() {
   const [chauffeurId, setChauffeurId] = useState('');
   const [linking, setLinking] = useState(false);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadChauffeurs();
-  }, []);
+  }, [tick]);
 
   async function loadChauffeurs() {
     try {
@@ -46,7 +49,7 @@ export default function PartnerCompanyChauffeurs() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D' }}>Loading company chauffeur fleet...</div>;
+    return <LoadingState message="Loading company chauffeur fleet..." />;
   }
 
   return (

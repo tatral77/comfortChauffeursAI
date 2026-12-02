@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Briefcase, Check, Calendar, Phone, ArrowRight } from 'lucide-react';
@@ -32,7 +34,7 @@ export default function BusinessTravelPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -67,10 +69,13 @@ export default function BusinessTravelPage() {
                   <span><strong>Airport to Boardroom:</strong> Immediate pickup from London City, Heathrow, or private aviation terminals directly to meetings.</span>
                 </li>
               </ul>
-              <div style={{ display: 'flex', gap: '16px' }}>
+              <div className="cta-row cta-stack">
                 <Link href="/book" className="btn btn-primary">
                   <Calendar size={16} />
                   <span>Book Business Travel</span>
+                </Link>
+                <Link href="/book/comprehensive" className="btn btn-outline-gold">
+                  <span>Plan a Multi-Vehicle Corporate Booking</span>
                 </Link>
                 <Link href="/contact-us" className="btn btn-outline">
                   <span>Corporate Enquiries</span>
@@ -79,7 +84,7 @@ export default function BusinessTravelPage() {
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-1.jpg"
                 alt="Executive Business Travel Chauffeur"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
@@ -88,6 +93,7 @@ export default function BusinessTravelPage() {
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['business-travel']} topic="Business travel" />
     </>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -21,18 +22,24 @@ import {
   Vehicle,
   ServiceType,
   SERVICE_TYPES,
-  SUPPORTED_AIRPORTS,
   CreateBookingRequestDto,
   BookingResponseDto,
   HOURLY_HIRE_MINIMUM_HOURS
 } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
+import AddressInput from './AddressInput';
+import FareEstimate, { LaterChargesNotice, ServicesSummary, money } from './FareEstimate';
+import AirportSelect, { AirportPick } from './AirportSelect';
+import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
+import { getStoredUser } from '../lib/auth';
 
 interface BookingWizardProps {
   vehicles: Vehicle[];
 }
+
+const DRAFT_KEY = 'cc_booking_draft';
 
 export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const searchParams = useSearchParams();
@@ -42,7 +49,28 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
+  // The payment step: how the customer says they will pay. It is recorded as soon as the request is made; nothing is charged by choosing.
+  const [payChoice, setPayChoice] = useState<'card' | 'link' | 'cash' | 'later'>('card');
+  const [payOutcome, setPayOutcome] = useState<string>('');
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const draftReady = useRef(false);
+  // A guest sets a password with the booking; that creates their portal account. Never kept in the saved draft.
+  const [signedIn, setSignedIn] = useState(true);
+  const [createAccount, setCreateAccount] = useState(false);
+  // Google place ids of the addresses picked from the suggestions, used to measure the driving distance.
+  const [pickupPlaceId, setPickupPlaceId] = useState<string | undefined>();
+  const [dropoffPlaceId, setDropoffPlaceId] = useState<string | undefined>();
+  // The return leg ends at the pickup unless the customer changes it; once they do, it stops following the pickup.
+  const [returnPlaceId, setReturnPlaceId] = useState<string | undefined>();
+  const [returnTouched, setReturnTouched] = useState(false);
+  // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
+  const [serviceOptions, setServiceOptions] = useState<any[]>([]);
+  // The airport point chosen for an airport pickup (arrivals) or drop-off (departures). It becomes that end of the journey.
+  const [airportPoint, setAirportPoint] = useState<AirportPick | null>(null);
+  const [guestPassword, setGuestPassword] = useState('');
+  const [guestPassword2, setGuestPassword2] = useState('');
+  useEffect(() => { setSignedIn(!!getStoredUser()); }, []);
+  const prefillRef = useRef<any>(undefined);
 
   // Form State
   const [formData, setFormData] = useState<CreateBookingRequestDto>({
@@ -63,7 +91,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     passengerName: '',
     passengerPhone: '',
     journeyNotes: '',
-    hourlyHours: 6,
+    hourlyHours: 3,
     termsAccepted: false,
     arrivalAirport: 'LHR',
     departureAirport: 'LHR',
@@ -73,7 +101,14 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     flightDate: '',
     scheduledFlightArrivalDateTime: '',
     requestedChauffeurPickupDateTime: '',
-    meetAndGreetRequested: true,
+    meetAndGreetRequested: false,
+    airportParkingRequested: false,
+    childSeats: 0,
+    services: [],
+    serviceQuantities: {},
+    returnJourney: false,
+    returnAddress: '',
+    returnDateTime: '',
     signboardName: '',
     scheduledFlightDepartureDateTime: '',
     desiredAirportArrivalDateTime: ''
@@ -100,7 +135,150 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       requestedDropoffDateTime: toIsoLocal(later),
       flightDate: tomorrow.toISOString().split('T')[0]
     }));
+
+    // Hand-off from the home page quick-quote card (read once, then removed; never in the URL). The value is kept in a ref so
+    // React's development double-run of this effect still sees it after the first run has removed it from storage.
+    let prefilled = false;
+    try {
+      if (prefillRef.current === undefined) {
+        const raw = sessionStorage.getItem('cc_quote_prefill');
+        sessionStorage.removeItem('cc_quote_prefill');
+        prefillRef.current = raw ? JSON.parse(raw) : null;
+      }
+      const q = prefillRef.current;
+      if (q) {
+        prefilled = true;
+        const allowed = ['point-to-point', 'airport-pickup', 'airport-dropoff', 'hourly-hire'];
+        const when = typeof q.pickupDateTime === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q.pickupDateTime) ? q.pickupDateTime : null;
+        const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
+        setFormData((prev) => {
+          const next = { ...prev };
+          if (allowed.includes(q.serviceType)) next.serviceType = q.serviceType;
+          if (text(q.pickupAddress)) next.pickupAddress = text(q.pickupAddress);
+          if (text(q.dropoffAddress)) next.dropoffAddress = text(q.dropoffAddress);
+          if (when) {
+            const start = new Date(when);
+            const end = new Date(start);
+            end.setHours(end.getHours() + (next.serviceType === 'hourly-hire' ? Number(prev.hourlyHours) || 3 : 2));
+            next.pickupDateTime = when;
+            next.requestedDropoffDateTime = toIsoLocal(end);
+            next.flightDate = when.split('T')[0];
+          }
+          return next;
+        });
+      }
+    } catch {
+      /* ignore: the visitor just fills in the form */
+    }
+
+    // Unfinished booking from this browser tab (refresh or accidental back). Past dates are dropped so the defaults stay.
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      // Details just entered on the home page always win over an older unfinished booking.
+      if (raw && !prefilled) {
+        const d = JSON.parse(raw);
+        if (d && typeof d.formData === 'object') {
+          const saved = d.formData as Partial<CreateBookingRequestDto>;
+          const stillFuture = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+          setFormData((prev) => {
+            const next = { ...prev, ...saved, termsAccepted: false } as CreateBookingRequestDto;
+            if (!stillFuture(saved.pickupDateTime)) {
+              next.pickupDateTime = prev.pickupDateTime;
+              next.requestedDropoffDateTime = prev.requestedDropoffDateTime;
+              next.flightDate = prev.flightDate;
+            }
+            return next;
+          });
+          if (d.airportPoint && typeof d.airportPoint.pointId === 'string') setAirportPoint(d.airportPoint);
+          if (Number.isInteger(d.step) && d.step >= 1 && d.step <= 3) setStep(d.step);
+        }
+      }
+    } catch {
+      /* ignore: no draft */
+    }
+    draftReady.current = true;
   }, []);
+
+  // Point-to-point and hourly bookings have no drop-off time to enter: it is worked out from the pickup (a 2 hour estimate, or the hire duration).
+  const derivesEnd = formData.serviceType === SERVICE_TYPES.POINT_TO_POINT || formData.serviceType === SERVICE_TYPES.HOURLY_HIRE;
+  useEffect(() => {
+    if (!derivesEnd || !formData.pickupDateTime) return;
+    const start = new Date(formData.pickupDateTime);
+    if (Number.isNaN(start.getTime())) return;
+    const hours = formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? Math.max(Number(formData.hourlyHours) || 3, 1) : 2;
+    const end = new Date(start.getTime() + hours * 3600000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const iso = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`;
+    setFormData((prev) => (prev.requestedDropoffDateTime === iso ? prev : { ...prev, requestedDropoffDateTime: iso }));
+  }, [derivesEnd, formData.serviceType, formData.pickupDateTime, formData.hourlyHours]);
+
+  // Keep the draft up to date while the visitor fills the form; it never leaves this tab.
+  useEffect(() => {
+    if (!draftReady.current) return;
+    try {
+      if (submissionResult) sessionStorage.removeItem(DRAFT_KEY);
+      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ formData: { ...formData, termsAccepted: false }, step, airportPoint }));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [formData, step, submissionResult, airportPoint]);
+
+  // The number of passenger seats is set per vehicle in the fleet admin; a booking cannot exceed it.
+  const selectedVehicle = vehicles.find((v) => v.slug === formData.vehicleSlug);
+  const selectedVehicleSeats: number | null = selectedVehicle?.verifiedPassengerCapacity || null;
+  const seatLimit = selectedVehicleSeats || 16;
+
+  // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
+  const airportCodeForServices = airportPoint?.airportCode;
+  useEffect(() => {
+    const qs = new URLSearchParams({ serviceType: formData.serviceType });
+    if (airportCodeForServices) qs.set('airport', airportCodeForServices);
+    fetch(`/api/proxy/api/v1/places/services?${qs.toString()}`).then((r) => (r.ok ? r.json() : [])).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, [airportCodeForServices, formData.serviceType]);
+  // A choice that no longer fits (the airport changed) is dropped.
+  const availableServices = serviceOptions.filter((o: any) => (o.serviceTypes.length === 0 || o.serviceTypes.includes(formData.serviceType)) && (o.airportCodes.length === 0 || (!!airportPoint && o.airportCodes.includes(airportPoint.airportCode))));
+  const availableKey = availableServices.map((o) => o.code).join(',');
+  useEffect(() => {
+    setFormData((prev) => {
+      const keep = (prev.services || []).filter((c) => availableKey.split(',').includes(c));
+      return keep.length === (prev.services || []).length ? prev : { ...prev, services: keep };
+    });
+  }, [availableKey]);
+  const toggleService = (code: string, on: boolean) =>
+    setFormData((prev) => ({ ...prev, services: on ? Array.from(new Set([...(prev.services || []), code])) : (prev.services || []).filter((c) => c !== code) }));
+  const setServiceQuantity = (code: string, n: number) => setFormData((prev) => ({ ...prev, serviceQuantities: { ...(prev.serviceQuantities || {}), [code]: Math.max(1, n || 1) } }));
+  const fareExtras = { childSeats: formData.childSeats || 0, services: formData.services || [], serviceQuantities: formData.serviceQuantities || {}, passengers: Number(formData.passengers) || 1, airportCode: airportPoint?.airportCode };
+  const isAirportPickup = formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP;
+  const isAirportDropoff = formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
+
+  const pickAirport = (pick: AirportPick | null) => {
+    setAirportPoint(pick);
+    if (isAirportPickup) {
+      setFormData((prev) => ({ ...prev, pickupAddress: pick ? pick.address : '', arrivalAirport: pick ? pick.airportCode : prev.arrivalAirport, terminal: pick ? pick.terminalName : '', ...(prev.returnJourney && !returnTouched ? { returnAddress: pick ? pick.address : '' } : {}) }));
+      setPickupPlaceId(pick?.placeId || undefined);
+    } else if (isAirportDropoff) {
+      setFormData((prev) => ({ ...prev, dropoffAddress: pick ? pick.address : '', departureAirport: pick ? pick.airportCode : prev.departureAirport, terminal: pick ? pick.terminalName : '' }));
+      setDropoffPlaceId(pick?.placeId || undefined);
+    }
+  };
+
+  // Changing the kind of journey drops an airport point that no longer fits, and the address it filled in.
+  const lastService = useRef(formData.serviceType);
+  useEffect(() => {
+    if (lastService.current === formData.serviceType) return;
+    lastService.current = formData.serviceType;
+    if (!airportPoint) return;
+    setAirportPoint(null);
+    setFormData((prev) => ({
+      ...prev,
+      pickupAddress: prev.pickupAddress === airportPoint.address ? '' : prev.pickupAddress,
+      dropoffAddress: prev.dropoffAddress === airportPoint.address ? '' : prev.dropoffAddress,
+      terminal: ''
+    }));
+    if (pickupPlaceId === airportPoint.placeId) setPickupPlaceId(undefined);
+    if (dropoffPlaceId === airportPoint.placeId) setDropoffPlaceId(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.serviceType]);
 
   const handleChange = (
     field: keyof CreateBookingRequestDto,
@@ -116,7 +294,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       if (!formData.pickupAddress.trim()) errs.push('Pickup address is required.');
       if (!formData.dropoffAddress.trim()) errs.push('Drop-off address is required.');
       if (!formData.pickupDateTime) errs.push('Pickup date and time is required.');
-      if (!formData.requestedDropoffDateTime) errs.push('Requested drop-off date and time is required.');
+      if (!derivesEnd && !formData.requestedDropoffDateTime) errs.push('Requested drop-off date and time is required.');
 
       const pickup = new Date(formData.pickupDateTime);
       const dropoff = new Date(formData.requestedDropoffDateTime);
@@ -124,7 +302,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       if (pickup < new Date(Date.now() - 5 * 60 * 1000)) {
         errs.push('Pickup date and time cannot be in the past.');
       }
-      if (dropoff <= pickup) {
+      if (!derivesEnd && dropoff <= pickup) {
         errs.push('Requested drop-off time must be strictly after pickup time.');
       }
 
@@ -134,17 +312,23 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         }
       }
 
-      if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !formData.arrivalAirport) {
-        errs.push('Arrival airport is required.');
+      if (formData.returnJourney && formData.serviceType !== SERVICE_TYPES.HOURLY_HIRE) {
+        if (!formData.returnDateTime) errs.push('Enter the date and time for your return journey.');
+        else if (new Date(formData.returnDateTime) <= pickup) errs.push('The return journey must be after your pickup.');
       }
-      if (formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && !formData.departureAirport) {
-        errs.push('Departure airport is required.');
+
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP && !airportPoint) {
+        errs.push('Choose the arrival airport and terminal.');
+      }
+      if (formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF && !airportPoint) {
+        errs.push('Choose the departure airport and terminal.');
       }
     }
 
     if (s === 2) {
       if (!formData.vehicleSlug) errs.push('Please select a vehicle.');
       if (formData.passengers < 1) errs.push('At least 1 passenger is required.');
+      if (selectedVehicleSeats && formData.passengers > selectedVehicleSeats) errs.push(`The ${selectedVehicle?.displayName} seats up to ${selectedVehicleSeats} passengers. Choose a larger vehicle or fewer passengers.`);
       if (formData.largeSuitcases < 0) errs.push('Large suitcase count cannot be negative.');
       if (formData.cabinBags < 0) errs.push('Cabin bag count cannot be negative.');
     }
@@ -155,6 +339,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         errs.push('A valid booker email address is required.');
       }
       if (!formData.bookerPhone.trim()) errs.push('Booker telephone number is required.');
+      if (!signedIn && createAccount) {
+        if (guestPassword.length < 10) errs.push('Choose a password of at least 10 characters for your customer account.');
+        else if (guestPassword !== guestPassword2) errs.push('The two passwords do not match.');
+      }
 
       if (!formData.isPassengerBooker) {
         if (!formData.passengerName?.trim()) errs.push('Lead passenger name is required.');
@@ -173,7 +361,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((prev) => Math.min(prev + 1, 4));
+      setStep((prev) => Math.min(prev + 1, 5));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -186,13 +374,42 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateStep(4)) return;
+    // Pressing Enter on an earlier step just moves on; the request is only sent from the payment step.
+    if (step < 5) { handleNext(); return; }
+    if (!validateStep(4)) { setStep(4); return; }
 
     setSubmitting(true);
     setErrors([]);
 
     try {
-      const result = await submitBookingRequest(formData, idempotencyKey);
+      const withPlaces: CreateBookingRequestDto = {
+        ...formData,
+        returnJourney: formData.serviceType === SERVICE_TYPES.HOURLY_HIRE ? false : !!formData.returnJourney,
+        returnAddress: formData.returnJourney ? formData.returnAddress || formData.pickupAddress : undefined,
+        returnDateTime: formData.returnJourney ? formData.returnDateTime : undefined,
+        airportPointId: (isAirportPickup || isAirportDropoff) && airportPoint ? airportPoint.pointId : undefined,
+        services: availableServices.length ? (formData.services || []).filter((c) => availableServices.some((o: any) => o.code === c && !(o.minPassengers != null && (Number(formData.passengers) < o.minPassengers || Number(formData.passengers) > o.maxPassengers)))) : [],
+        serviceQuantities: formData.serviceQuantities || {},
+        pickupPlaceId,
+        dropoffPlaceId,
+        returnPlaceId: formData.returnJourney ? returnPlaceId : undefined
+      };
+      const payload = signedIn || !createAccount ? withPlaces : { ...withPlaces, password: guestPassword, confirmPassword: guestPassword2 };
+      const result = await submitBookingRequest(payload, idempotencyKey);
+      setGuestPassword('');
+      setGuestPassword2('');
+      // Record how they chose to pay (card opens the secure card page, the link is emailed, cash is noted for the office).
+      if (result.paymentToken) {
+        const fallback = 'Your request is in. You can pay from the link in your confirmation email.';
+        try {
+          const res = await fetch(`/api/proxy/api/v1/pay/links/${encodeURIComponent(result.paymentToken)}/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice: payChoice }) });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && payChoice === 'card') { window.location.href = `/pay/${result.paymentToken}`; return; }
+          setPayOutcome(res.ok && data?.message ? data.message : fallback);
+        } catch {
+          setPayOutcome(fallback);
+        }
+      }
       setSubmissionResult(result);
     } catch (err: any) {
       setErrors([err.message || 'Submission failed. Please check your details and try again.']);
@@ -271,6 +488,47 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
           </p>
         </div>
 
+        {submissionResult.fare && (
+          <div role="note" style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', textAlign: 'left', marginBottom: '32px' }}>
+            <p style={{ color: '#FFFFFF', fontWeight: 600, margin: '0 0 10px' }}>Your fare</p>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '0.92rem', color: '#CBD5E1' }}>
+              {submissionResult.fare.lines.map((l, i) => (
+                <li key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}><span>{l.label}</span><span>{money(l.amountPence)}</span></li>
+              ))}
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0 2px', borderTop: '1px solid #232B32', marginTop: 6 }}><span>Subtotal before VAT</span><span>{money(submissionResult.fare.netPence)}</span></li>
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}><span>VAT at {submissionResult.fare.vatRatePercent}%</span><span>{money(submissionResult.fare.vatPence)}</span></li>
+              <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', color: '#FFFFFF', fontWeight: 700 }}><span>Total</span><span>{money(submissionResult.fare.totalPence)}</span></li>
+            </ul>
+            {(submissionResult.fare.services || []).length > 0 && (
+              <ServicesSummary services={(submissionResult.fare.services || []).map((x) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={submissionResult.fare.totalPence} grandTotalPence={submissionResult.fare.grandTotalPence} />
+            )}
+            {submissionResult.paymentToken && (
+              <div style={{ marginTop: 16 }} aria-live="polite">
+                <p style={{ color: '#FFFFFF', fontWeight: 600, margin: '0 0 6px' }}>Payment</p>
+                <p role="status" style={{ color: '#CBD5E1', margin: '0 0 10px' }}>{payOutcome}</p>
+                <a className="btn btn-outline" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} by card now</a>
+              </div>
+            )}
+            <LaterChargesNotice />
+          </div>
+        )}
+
+        {submissionResult.existingAccount && (
+          <div
+            role="note"
+            style={{ backgroundColor: 'rgba(215, 182, 93, 0.08)', border: '1px solid var(--color-gold)', padding: '20px', textAlign: 'left', marginBottom: '32px' }}
+          >
+            <p style={{ color: '#FFFFFF', fontWeight: 600, marginBottom: '8px' }}>You already have a Comfort Chauffeurs account</p>
+            <p style={{ fontSize: '0.9rem', color: '#CBD5E1', marginBottom: '16px' }}>
+              {formData.bookerEmail} is already registered, so this booking has been added to your account. Sign in to your customer portal to follow it, manage your trips and pay.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              <a className="btn btn-primary" href={`/auth/login?email=${encodeURIComponent(formData.bookerEmail)}&next=${encodeURIComponent('/customer/dashboard')}`}>Go to customer portal</a>
+              <a className="btn btn-outline" href={`/auth/forgot-password?email=${encodeURIComponent(formData.bookerEmail)}`}>Forgot your password? Reset it</a>
+            </div>
+          </div>
+        )}
+
         {/* Summary Details */}
         <div
           style={{
@@ -348,7 +606,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
           { num: 1, title: 'Journey' },
           { num: 2, title: 'Vehicle & Load' },
           { num: 3, title: 'Contact' },
-          { num: 4, title: 'Review' }
+          { num: 4, title: 'Review' },
+          { num: 5, title: 'Payment' }
         ].map((s) => (
           <div
             key={s.num}
@@ -356,7 +615,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              opacity: step >= s.num ? 1 : 0.4
+              // Future steps are dimmed with colour, not opacity, so text keeps WCAG AA contrast.
+              opacity: 1
             }}
           >
             <div
@@ -365,7 +625,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 height: '32px',
                 borderRadius: '0px',
                 backgroundColor: step >= s.num ? 'var(--color-gold)' : '#232B32',
-                color: step >= s.num ? 'var(--color-charcoal)' : '#FFFFFF',
+                color: step >= s.num ? 'var(--color-charcoal)' : '#CBD5E1',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
@@ -380,7 +640,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 fontSize: '0.9rem',
                 fontFamily: 'var(--font-serif)',
                 display: 'none',
-                color: step === s.num ? 'var(--color-gold)' : '#FFFFFF'
+                color: step === s.num ? 'var(--color-gold)' : step > s.num ? '#FFFFFF' : '#A8B3C0'
               }}
               className="step-title-desktop"
             >
@@ -428,36 +688,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 }}
               >
                 <h4 style={{ color: 'var(--color-gold)', fontSize: '1.1rem', marginBottom: '16px' }}>
-                  Airport Landing & Meet-and-Greet
+                  Flight details
                 </h4>
-                <div className="grid-2">
-                  <FormField id="arrivalAirport" label="Arrival Airport" required>
-                    <select
-                      id="arrivalAirport"
-                      className="form-select"
-                      value={formData.arrivalAirport}
-                      onChange={(e) => handleChange('arrivalAirport', e.target.value)}
-                    >
-                      {SUPPORTED_AIRPORTS.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField id="terminal" label="Terminal (if known)">
-                    <input
-                      id="terminal"
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Terminal 5"
-                      value={formData.terminal || ''}
-                      onChange={(e) => handleChange('terminal', e.target.value)}
-                    />
-                  </FormField>
-                </div>
-
                 <div className="grid-2">
                   <FormField id="flightNumber" label="Flight Number">
                     <input
@@ -482,34 +714,6 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   </FormField>
                 </div>
 
-                <div style={{ marginTop: '12px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={formData.meetAndGreetRequested || false}
-                      onChange={(e) => handleChange('meetAndGreetRequested', e.target.checked)}
-                      style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)' }}
-                    />
-                    <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
-                      Request Chauffeur Inside Terminal (Meet & Greet)
-                    </span>
-                  </label>
-                </div>
-
-                {formData.meetAndGreetRequested && (
-                  <div style={{ marginTop: '16px' }}>
-                    <FormField id="signboardName" label="Signboard Name (Chauffeur Display)">
-                      <input
-                        id="signboardName"
-                        type="text"
-                        className="form-input"
-                        placeholder="e.g. Mr. Smith / ACME Corp"
-                        value={formData.signboardName || ''}
-                        onChange={(e) => handleChange('signboardName', e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-                )}
               </div>
             )}
 
@@ -527,21 +731,6 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   Departure Flight Information
                 </h4>
                 <div className="grid-2">
-                  <FormField id="departureAirport" label="Departure Airport" required>
-                    <select
-                      id="departureAirport"
-                      className="form-select"
-                      value={formData.departureAirport}
-                      onChange={(e) => handleChange('departureAirport', e.target.value)}
-                    >
-                      {SUPPORTED_AIRPORTS.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
                   <FormField id="flightNumber" label="Outbound Flight Number">
                     <input
                       id="flightNumber"
@@ -550,6 +739,17 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       placeholder="e.g. VS10"
                       value={formData.flightNumber || ''}
                       onChange={(e) => handleChange('flightNumber', e.target.value)}
+                    />
+                  </FormField>
+
+                  <FormField id="airline" label="Airline (Optional)">
+                    <input
+                      id="airline"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Virgin Atlantic"
+                      value={formData.airline || ''}
+                      onChange={(e) => handleChange('airline', e.target.value)}
                     />
                   </FormField>
                 </div>
@@ -568,17 +768,17 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               >
                 <FormField
                   id="hourlyHours"
-                  label="Hire Duration (Minimum 6 Hours)"
-                  hint="Our published luxury chauffeuring requires a minimum 6-hour continuous booking."
+                  label="Hire Duration (Minimum 3 Hours)"
+                  hint="Minimum 3 hours. Each hour includes 10 miles; extra time or miles are charged after the journey."
                   required
                 >
                   <input
                     id="hourlyHours"
                     type="number"
-                    min={6}
+                    min={3}
                     max={72}
                     className="form-input"
-                    value={formData.hourlyHours || 6}
+                    value={formData.hourlyHours || 3}
                     onChange={(e) => handleChange('hourlyHours', parseInt(e.target.value, 10))}
                   />
                 </FormField>
@@ -587,41 +787,102 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
             {/* Addresses */}
             <div className="grid-2">
+              {isAirportPickup ? (
+                <FormField id="arrivalAirportSelect" label="Arrival airport and terminal" hint="Search by airport name, code (LHR) or terminal. This is where your chauffeur meets you." required>
+                  <AirportSelect id="arrivalAirportSelect" kind="arrival_pickup" className="form-input" value={airportPoint} onChange={pickAirport} />
+                </FormField>
+              ) : (
               <FormField
                 id="pickupAddress"
                 label="Pickup Address / Postcode"
-                hint="Manual address entry supported without third-party autocomplete requirement."
+                hint="Start typing for suggestions, or enter the full address."
                 required
               >
-                <input
+                <AddressInput
                   id="pickupAddress"
-                  type="text"
                   className="form-input"
                   placeholder="e.g. 515 Battersea Park Rd, London SW11 8BN"
                   value={formData.pickupAddress}
-                  onChange={(e) => handleChange('pickupAddress', e.target.value)}
+                  onChange={(text, placeId) => {
+                    setFormData((prev) => ({ ...prev, pickupAddress: text, ...(prev.returnJourney && !returnTouched ? { returnAddress: text } : {}) }));
+                    setPickupPlaceId(placeId);
+                    if (formData.returnJourney && !returnTouched) setReturnPlaceId(placeId);
+                  }}
                 />
               </FormField>
+              )}
 
+              {isAirportDropoff ? (
+                <FormField id="departureAirportSelect" label="Departure airport and terminal" hint="Search by airport name, code (LHR) or terminal. This is where your chauffeur drops you." required>
+                  <AirportSelect id="departureAirportSelect" kind="departure_dropoff" className="form-input" value={airportPoint} onChange={pickAirport} />
+                </FormField>
+              ) : (
               <FormField
                 id="dropoffAddress"
                 label="Drop-off Address / Postcode"
                 hint="Full destination address, venue or hotel."
                 required
               >
-                <input
+                <AddressInput
                   id="dropoffAddress"
-                  type="text"
                   className="form-input"
                   placeholder="e.g. Mayfair, London W1J or Heathrow T5"
                   value={formData.dropoffAddress}
-                  onChange={(e) => handleChange('dropoffAddress', e.target.value)}
+                  onChange={(text, placeId) => { handleChange('dropoffAddress', text); setDropoffPlaceId(placeId); }}
                 />
               </FormField>
+              )}
             </div>
 
+            {/* Return journey: the passenger travels back too, charged at the full rate both ways */}
+            {formData.serviceType !== SERVICE_TYPES.HOURLY_HIRE && (
+              <div style={{ margin: '4px 0 18px' }}>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', color: '#E5E7EB' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!formData.returnJourney}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setFormData((prev) => {
+                        if (!on) return { ...prev, returnJourney: false };
+                        const start = new Date(prev.pickupDateTime);
+                        let when = prev.returnDateTime;
+                        if (!when && !Number.isNaN(start.getTime())) {
+                          const back = new Date(start.getTime() + 4 * 3600000);
+                          const pad = (n: number) => String(n).padStart(2, '0');
+                          when = `${back.getFullYear()}-${pad(back.getMonth() + 1)}-${pad(back.getDate())}T${pad(back.getHours())}:${pad(back.getMinutes())}`;
+                        }
+                        return { ...prev, returnJourney: true, returnAddress: prev.returnAddress || prev.pickupAddress, returnDateTime: when };
+                      });
+                      if (on && !returnTouched) setReturnPlaceId(pickupPlaceId);
+                    }}
+                  />
+                  <span><strong>Return journey</strong>: I will travel back too</span>
+                </label>
+                {formData.returnJourney && (
+                  <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '16px', marginTop: 10 }}>
+                    <div className="grid-2">
+                      <FormField id="returnAddress" label="Return drop-off" hint="Filled in with your pickup address. Change it if you are returning somewhere else.">
+                        <AddressInput
+                          id="returnAddress"
+                          className="form-input"
+                          placeholder="Where should we take you back to?"
+                          value={formData.returnAddress || ''}
+                          onChange={(text, placeId) => { setReturnTouched(true); handleChange('returnAddress', text); setReturnPlaceId(placeId); }}
+                        />
+                      </FormField>
+                      <FormField id="returnDateTime" label="Return pickup date & time (Europe/London)" hint="When we collect you from your drop-off address." required>
+                        <input id="returnDateTime" type="datetime-local" className="form-input" value={formData.returnDateTime || ''} onChange={(e) => handleChange('returnDateTime', e.target.value)} />
+                      </FormField>
+                    </div>
+                    <p style={{ color: '#94A3B8', fontSize: '0.82rem', margin: '8px 0 0' }}>With a return journey every mile you travel is charged at the full per-mile rate, and there is no separate empty-return charge.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Dates */}
-            <div className="grid-2">
+            <div className={derivesEnd ? undefined : 'grid-2'}>
               <FormField id="pickupDateTime" label="Pickup Date & Time (Europe/London)" required>
                 <input
                   id="pickupDateTime"
@@ -632,6 +893,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 />
               </FormField>
 
+              {!derivesEnd && (
               <FormField
                 id="requestedDropoffDateTime"
                 label="Requested Drop-off Date & Time"
@@ -646,6 +908,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   onChange={(e) => handleChange('requestedDropoffDateTime', e.target.value)}
                 />
               </FormField>
+              )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '28px' }}>
@@ -667,58 +930,32 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               Select one vehicle for this request. For multiple vehicles, please contact our office.
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', marginBottom: '32px' }}>
+            <div className="veh-grid" role="radiogroup" aria-label="Choose a vehicle">
               {vehicles.map((v) => {
                 const isSelected = formData.vehicleSlug === v.slug;
                 return (
-                  <div
-                    key={v.slug}
-                    onClick={() => handleChange('vehicleSlug', v.slug)}
-                    style={{
-                      border: isSelected ? '2px solid var(--color-gold)' : '1px solid #232B32',
-                      backgroundColor: isSelected ? 'rgba(215, 182, 93, 0.05)' : '#0E1215',
-                      padding: '16px 20px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '16px',
-                      transition: 'border-color 0.2s'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <label key={v.slug} className={`veh-card${isSelected ? ' is-selected' : ''}`}>
+                    <span className="veh-main">
                       <input
                         type="radio"
                         name="vehicleSelection"
+                        className="veh-radio"
                         checked={isSelected}
                         onChange={() => handleChange('vehicleSlug', v.slug)}
-                        style={{ width: '20px', height: '20px', accentColor: 'var(--color-gold)' }}
                       />
-                      <img
-                        src={v.publicImagePath}
-                        alt={v.displayName}
-                        style={{ width: '100px', height: '50px', objectFit: 'cover' }}
-                      />
-                      <div>
-                        <h4 style={{ fontSize: '1.1rem', color: '#FFFFFF', marginBottom: '2px' }}>
-                          {v.displayName}
-                        </h4>
-                        <div style={{ fontSize: '0.82rem', color: '#94A3B8' }}>
-                          {v.publishedSeatLabel} | {v.publishedBagLabel}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ color: 'var(--color-gold)', fontWeight: 600, fontSize: '1.2rem' }}>
-                        £{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr
-                      </div>
-                      <div style={{ fontSize: '0.8rem', color: '#64748B' }}>
-                        Min {v.publishedMinHours}h
-                      </div>
-                    </div>
-                  </div>
+                      <span className="veh-photo">
+                        <Image src={v.publicImagePath} alt="" width={140} height={80} sizes="140px" />
+                      </span>
+                      <span className="veh-body">
+                        <span className="veh-name">{v.displayName}</span>
+                        <span className="veh-specs">{v.verifiedPassengerCapacity ? `Up to ${v.verifiedPassengerCapacity} passengers` : v.publishedSeatLabel} | {v.publishedBagLabel}</span>
+                      </span>
+                    </span>
+                    <span className="veh-price">
+                      <b>£{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr</b>
+                      <small>Min {v.publishedMinHours}h</small>
+                    </span>
+                  </label>
                 );
               })}
             </div>
@@ -747,12 +984,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
             {/* Passenger & Luggage Counts */}
             <div className="grid-3">
-              <FormField id="passengers" label="Passengers (>= 1)" required>
+              <FormField id="passengers" label={`Passengers (up to ${seatLimit})`} required hint={selectedVehicleSeats ? `This vehicle seats ${selectedVehicleSeats}. Choose a larger vehicle for more.` : undefined}>
                 <input
                   id="passengers"
                   type="number"
                   min={1}
-                  max={16}
+                  max={seatLimit}
                   className="form-input"
                   value={formData.passengers}
                   onChange={(e) => handleChange('passengers', parseInt(e.target.value, 10) || 1)}
@@ -784,20 +1021,102 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               </FormField>
             </div>
 
+            <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginBottom: '24px' }}>
+              <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '0 0 6px' }}>Optional services</h4>
+              <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
+                Choose only what you need. Child seats are added to your fare.
+              </p>
+              <FormField id="childSeats" label="Child seats">
+                <select
+                  id="childSeats"
+                  className="form-select"
+                  value={formData.childSeats || 0}
+                  onChange={(e) => handleChange('childSeats', parseInt(e.target.value, 10))}
+                >
+                  <option value={0}>None</option>
+                  <option value={1}>1 child seat</option>
+                  <option value={2}>2 child seats</option>
+                </select>
+              </FormField>
+              {availableServices.length > 0 && (
+                <div style={{ display: 'grid', gap: '12px', marginTop: '4px' }}>
+                  <p style={{ color: '#CBD5E1', fontSize: '0.85rem', margin: 0 }}>
+                    <strong style={{ color: '#FFF' }}>Services at the airport.</strong> These are charged <strong>after your journey</strong>, per passenger, with VAT shown separately. They are not in the fare below.
+                  </p>
+                  {availableServices.map((o: any) => {
+                    const on = (formData.services || []).includes(o.code);
+                    const price = (p: number) => `£${(p / 100).toFixed(2)}`;
+                    const pax = Number(formData.passengers) || 1;
+                    const outOfRange = o.minPassengers != null && (pax < o.minPassengers || pax > o.maxPassengers);
+                    return (
+                      <div key={o.code}>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: outOfRange ? 'not-allowed' : 'pointer', opacity: outOfRange ? 0.6 : 1 }}>
+                          <input
+                            type="checkbox"
+                            checked={on && !outOfRange}
+                            disabled={outOfRange}
+                            onChange={(e) => toggleService(o.code, e.target.checked)}
+                            style={{ width: '18px', height: '18px', accentColor: 'var(--color-gold)', marginTop: 2 }}
+                          />
+                          <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                            {o.name} <span style={{ color: 'var(--color-gold)' }}>{o.summary || `${price(o.amountPence)}${o.perPassenger ? ' per passenger' : ''} + VAT`}</span>
+                            {o.description && <span style={{ display: 'block', color: '#94A3B8', fontSize: '0.8rem' }}>{o.description}</span>}
+                            {outOfRange && <span style={{ display: 'block', color: '#F59E0B', fontSize: '0.8rem' }}>Available for groups of {o.minPassengers} to {o.maxPassengers} passengers. Please contact us for a different group size.</span>}
+                          </span>
+                        </label>
+                        {on && o.perUnit && !outOfRange && (
+                          <FormField id={`qty-${o.code}`} label={`How many ${o.unitLabel || 'units'}? (up to ${o.maxQuantity})`}>
+                            <input id={`qty-${o.code}`} type="number" min={1} max={o.maxQuantity} className="form-input" value={(formData.serviceQuantities || {})[o.code] || 1} onChange={(e) => setServiceQuantity(o.code, Math.min(o.maxQuantity, parseInt(e.target.value, 10) || 1))} />
+                          </FormField>
+                        )}
+                        {on && o.code === 'meet_and_greet' && (
+                          <FormField id="signboardName" label="Name on the chauffeur's signboard">
+                            <input
+                              id="signboardName"
+                              type="text"
+                              className="form-input"
+                              placeholder="e.g. Mr. Smith / ACME Corp"
+                              value={formData.signboardName || ''}
+                              onChange={(e) => handleChange('signboardName', e.target.value)}
+                            />
+                          </FormField>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <FormField
               id="specialBaggageNotes"
-              label="Special Baggage / Golf Clubs / Child Seats (Optional)"
-              hint="Specify oversized luggage, musical instruments or child seat requirements."
+              label="Special Baggage / Golf Clubs (Optional)"
+              hint="Specify oversized luggage or musical instruments."
             >
               <input
                 id="specialBaggageNotes"
                 type="text"
                 className="form-input"
-                placeholder="e.g. 2 sets of golf clubs, 1 rear-facing child seat"
+                placeholder="e.g. 2 sets of golf clubs"
                 value={formData.specialBaggageNotes || ''}
                 onChange={(e) => handleChange('specialBaggageNotes', e.target.value)}
               />
             </FormField>
+
+            {/* The fare appears once the vehicle and the services are chosen, and follows them */}
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '1.05rem', margin: '8px 0 6px' }}>Your fare</h4>
+            <FareEstimate
+              vehicleSlug={formData.vehicleSlug}
+              serviceType={formData.serviceType}
+              hours={Number(formData.hourlyHours) || undefined}
+              pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+              dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+              returnJourney={!!formData.returnJourney}
+              returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+              pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+              extras={fareExtras}
+              showNotice
+            />
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
               <button type="button" onClick={handleBack} className="btn btn-outline">
@@ -819,8 +1138,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               3. Booker & Passenger Details
             </h2>
             <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
-              Provide the details of the person making the booking and lead passenger.
+              No account needed. Tell us who to contact about this booking. Fields marked * are required.
             </p>
+
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Your details</h4>
 
             <div className="grid-2">
               <FormField id="bookerName" label="Full Name" required>
@@ -857,7 +1178,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               />
             </FormField>
 
-            <div style={{ margin: '20px 0' }}>
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '28px 0 12px', paddingTop: 20, borderTop: '1px solid #232B32' }}>Who is travelling</h4>
+            <div style={{ margin: '0 0 20px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -907,6 +1229,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               </div>
             )}
 
+            <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '28px 0 12px', paddingTop: 20, borderTop: '1px solid #232B32' }}>Special requests</h4>
             <FormField id="journeyNotes" label="Special Requests / Notes (Optional)">
               <textarea
                 id="journeyNotes"
@@ -917,6 +1240,41 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 onChange={(e) => handleChange('journeyNotes', e.target.value)}
               />
             </FormField>
+
+            {!signedIn && (
+              <div style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid #232B32' }}>
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Optional</h4>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={createAccount}
+                    onChange={(e) => setCreateAccount(e.target.checked)}
+                    style={{ width: '18px', height: '18px', marginTop: 2, accentColor: 'var(--color-gold)' }}
+                  />
+                  <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
+                    Also create an account to manage my bookings
+                    <span style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', marginTop: 2 }}>
+                      Track your trips, quotes and receipts online. Already have an account? <Link href="/auth/login?next=/book" style={{ color: 'var(--color-gold)' }}>Sign in</Link> first.
+                    </span>
+                  </span>
+                </label>
+                {createAccount && (
+                  <div style={{ backgroundColor: '#0E1215', border: '1px solid var(--color-gold-border)', padding: '20px', marginTop: 14 }}>
+                    <p style={{ color: '#94A3B8', fontSize: '0.85rem', margin: '0 0 14px' }}>
+                      Your booking goes ahead either way. We email you a link; click it to switch your account on.
+                    </p>
+                    <div className="grid-2">
+                      <FormField id="guestPassword" label="Password" required hint="At least 10 characters.">
+                        <input id="guestPassword" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
+                      </FormField>
+                      <FormField id="guestPassword2" label="Re-enter password" required>
+                        <input id="guestPassword2" type="password" autoComplete="new-password" className="form-input" minLength={10} maxLength={128} value={guestPassword2} onChange={(e) => setGuestPassword2(e.target.value)} />
+                      </FormField>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '28px' }}>
               <button type="button" onClick={handleBack} className="btn btn-outline">
@@ -938,9 +1296,24 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               4. Review & Submit Request
             </h2>
             <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '28px' }}>
-              Please inspect all details before submitting. No payment is taken online; our team
-              will verify vehicle availability and confirm pricing with you.
+              Please inspect all details before submitting. The fare below is worked out from your vehicle and journey, with VAT shown separately. You can pay it
+              as soon as you submit, or later; our team confirms availability.
             </p>
+
+            <div style={{ marginBottom: '24px' }}>
+              <FareEstimate
+                vehicleSlug={formData.vehicleSlug}
+                serviceType={formData.serviceType}
+                hours={Number(formData.hourlyHours) || undefined}
+                pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+                dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+                returnJourney={!!formData.returnJourney}
+                returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+                showNotice
+                pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+                extras={fareExtras}
+              />
+            </div>
 
             <div
               style={{
@@ -974,8 +1347,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
                 <span style={{ color: '#94A3B8' }}>Drop-off</span>
                 <span style={{ color: '#FFFFFF', textAlign: 'right' }}>
-                  {formData.dropoffAddress} (requested:{' '}
-                  {new Date(formData.requestedDropoffDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })})
+                  {formData.dropoffAddress}
+                  {!derivesEnd && (
+                    <>
+                      {' '}(requested:{' '}
+                      {new Date(formData.requestedDropoffDateTime).toLocaleString('en-GB', { timeZone: 'Europe/London' })})
+                    </>
+                  )}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #1E262E', paddingBottom: '10px' }}>
@@ -1041,8 +1419,64 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <span>Back</span>
               </button>
 
+              <button type="button" className="btn btn-primary" onClick={handleNext}>
+                <span>Next: Payment</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: '#FFFFFF' }}>5. Payment</h2>
+            <p style={{ color: '#94A3B8', fontSize: '0.92rem', marginBottom: '24px' }}>
+              Choose how you would like to pay the fare. Nothing is charged until you pay: choosing only tells us what to expect. Waiting time, parking, tolls and other
+              charges that apply after your journey are added later, and you pay those afterwards.
+            </p>
+
+            <div style={{ marginBottom: '24px' }}>
+              <FareEstimate
+                vehicleSlug={formData.vehicleSlug}
+                serviceType={formData.serviceType}
+                hours={Number(formData.hourlyHours) || undefined}
+                pickup={{ text: formData.pickupAddress, placeId: pickupPlaceId }}
+                dropoff={{ text: formData.dropoffAddress, placeId: dropoffPlaceId }}
+                returnJourney={!!formData.returnJourney}
+                returnTo={{ text: formData.returnAddress || '', placeId: returnPlaceId }}
+                pickupDateTime={londonLocalToIso(formData.pickupDateTime) || undefined}
+                extras={fareExtras}
+              />
+            </div>
+
+            <fieldset style={{ border: 'none', padding: 0, margin: '0 0 28px' }}>
+              <legend style={{ color: '#FFFFFF', fontWeight: 600, marginBottom: 12 }}>How would you like to pay?</legend>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {([
+                  ['card', 'Pay by card now', 'Visa, Mastercard or debit card on a secure Stripe page, opened as soon as you submit.'],
+                  ['link', 'Email me a payment link', `We email a secure payment link to ${formData.bookerEmail || 'you'}. Pay when ready, or forward it to whoever is paying.`],
+                  ['cash', 'I will pay cash', 'To your chauffeur or at our office. We record it when it is received.'],
+                  ['later', 'Pay later', 'Use the payment link in your confirmation email or pay from your customer account.']
+                ] as const).map(([value, title, hint]) => (
+                  <label key={value} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: '14px 16px', border: payChoice === value ? '1px solid var(--color-gold)' : '1px solid #232B32', backgroundColor: payChoice === value ? 'rgba(215, 182, 93, 0.08)' : '#0E1215' }}>
+                    <input type="radio" name="payChoice" value={value} checked={payChoice === value} onChange={() => setPayChoice(value)} style={{ marginTop: 3, accentColor: 'var(--color-gold)' }} />
+                    <span>
+                      <strong style={{ color: '#FFFFFF' }}>{title}</strong>
+                      <span style={{ display: 'block', color: '#94A3B8', fontSize: '0.85rem' }}>{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button type="button" onClick={handleBack} className="btn btn-outline" disabled={submitting}>
+                <ArrowLeft size={16} />
+                <span>Back</span>
+              </button>
+
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? 'Submitting Request...' : 'Submit Booking Request'}
+                {submitting ? 'Submitting Request...' : payChoice === 'card' ? 'Submit and pay by card' : 'Submit Booking Request'}
               </button>
             </div>
           </div>

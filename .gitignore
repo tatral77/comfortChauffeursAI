@@ -1,81 +1,25 @@
-# Dependencies
+# dependencies and build output
 node_modules/
-.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
-
-# Build outputs (React, Vite, Next.js, NestJS)
-dist/
-build/
-out/
 .next/
-.vercel/
-.netlify/
+dist/
+.expo/
 *.tsbuildinfo
 
-# Environment variables and secrets
+# secrets and local environment (use .env.example as the template)
 .env
 .env.*
 !.env.example
-!.env.sample
-!.env.template
+users.txt
+docs/DBConnectionString.txt
+*.zip
 *.pem
 *.key
 
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Tests and coverage
-coverage/
-.nyc_output/
+# local data and test output
+.storage-local/
 playwright-report/
 test-results/
-
-# Caches and temporary files
-.cache/
-.parcel-cache/
-.vite/
-.npm/
-.eslintcache
-.stylelintcache
-.turbo/
-tmp/
-temp/
-*.tmp
-
-# Editor files
-.idea/
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Operating system files
 .DS_Store
-.AppleDouble
-.LSOverride
-Thumbs.db
-Desktop.ini
-$RECYCLE.BIN/
 
-# Local databases
-*.sqlite
-*.sqlite3
-*.db
+.next-*
+backups/

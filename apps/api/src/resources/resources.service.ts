@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { withCalendarDates } from '../vehicles/fleet-admin.service';
 import {
   CreatePhysicalVehicleDto,
   UpdatePhysicalVehicleDto,
@@ -19,7 +20,7 @@ export class ResourcesService {
        LEFT JOIN vehicles v ON v.id = pv.marketing_vehicle_id
        ORDER BY pv.created_at DESC;`
     );
-    return res.rows;
+    return res.rows.map(withCalendarDates);
   }
 
   async getVehicleById(id: string) {
@@ -136,7 +137,11 @@ export class ResourcesService {
     if (res.rows.length === 0) {
       throw new NotFoundException(`Chauffeur with ID ${id} not found.`);
     }
-    return res.rows[0];
+    const r = await this.db.query(
+      `SELECT COUNT(*)::int AS reviews, ROUND(AVG(rating)::numeric, 2) AS average FROM customer_reviews WHERE chauffeur_id = $1 AND status IN ('published', 'reported')`,
+      [id]
+    );
+    return { ...res.rows[0], rating: { average: r.rows[0].reviews ? Number(r.rows[0].average) : null, reviews: r.rows[0].reviews } };
   }
 
   async createChauffeur(dto: CreateChauffeurDto) {
@@ -148,7 +153,7 @@ export class ResourcesService {
       throw new ConflictException(`Chauffeur with callsign ${dto.callsign} already exists.`);
     }
 
-    let profileRes = await this.db.query(`SELECT id FROM profiles WHERE email = $1;`, [dto.email]);
+    const profileRes = await this.db.query(`SELECT id FROM profiles WHERE email = $1;`, [dto.email]);
     let profileId: string;
     if (profileRes.rows.length === 0) {
       // Create profile with default password
@@ -331,6 +336,12 @@ export class ResourcesService {
     if (remainingCritical.rows.length === 0) {
       await this.db.query(
         `UPDATE physical_vehicles SET operating_status = 'active', updated_at = NOW() WHERE id = $1 AND operating_status = 'maintenance';`,
+        [vehicleId]
+      );
+      // The vehicle is serviceable again, so its open defect escalations no longer need attention.
+      await this.db.query(
+        `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW()
+         WHERE task_type = 'defect_reported' AND reference_id = $1 AND status <> 'resolved';`,
         [vehicleId]
       );
     }

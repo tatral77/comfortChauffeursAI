@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { UserProfile, UserRole, LoginDto, RegisterDto } from '@comfort-chauffeurs/contracts';
 import { api } from '../api/client';
+import { NotificationService } from '../notifications/NotificationService';
 import { authStorage } from './storage';
 
-export type WorkspaceRole = 'customer' | 'company_chauffeur' | 'admin' | 'external_chauffeur';
+export type WorkspaceRole = 'customer' | 'company_chauffeur' | 'admin' | 'external_chauffeur' | 'partner_company';
 
 export interface AuthContextType {
   user: UserProfile | null;
@@ -28,6 +29,7 @@ function mapRolesToWorkspaces(roles: UserRole[]): WorkspaceRole[] {
     if (r === 'customer') ws.add('customer');
     if (r === 'company_chauffeur') ws.add('company_chauffeur');
     if (r === 'external_chauffeur') ws.add('external_chauffeur');
+    if (typeof r === 'string' && r.startsWith('partner_company')) ws.add('partner_company');
     if (['admin', 'operations', 'dispatcher', 'finance', 'customer_support', 'content_editor'].includes(r)) {
       ws.add('admin');
     }
@@ -88,6 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (dto: LoginDto): Promise<UserProfile> => {
     const res = await api.login(dto);
     await authStorage.saveToken(res.token);
+    if (res.refreshToken) await authStorage.saveRefreshToken(res.refreshToken);
     setToken(res.token);
     setUser(res.user);
 
@@ -102,6 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = async (dto: RegisterDto): Promise<UserProfile> => {
     const res = await api.register(dto);
     await authStorage.saveToken(res.token);
+    if (res.refreshToken) await authStorage.saveRefreshToken(res.refreshToken);
     setToken(res.token);
     setUser(res.user);
 
@@ -114,6 +118,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
+      // Revoke server-side first (best effort): kills access + refresh tokens on every device.
+      await NotificationService.unregister().catch(() => undefined);
+      await api.logout().catch(() => undefined);
       await authStorage.clearAll();
     } catch {} finally {
       setUser(null);

@@ -83,6 +83,17 @@ export default function CustomerTripsScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader title="My Journeys" subtitle="Active transfers, quotations & booking history" />
 
+      <TouchableOpacity
+        style={{ marginHorizontal: spacing.gutter, marginBottom: spacing.sm }}
+        onPress={() => router.push('/(customer)/event-new' as any)}
+        accessibilityRole="button"
+        accessibilityLabel="Plan an event or multi-vehicle booking"
+      >
+        <Text style={{ color: colors.gold, fontWeight: '700', fontSize: 13, textDecorationLine: 'underline' }}>
+          + Plan an event or multi-vehicle booking
+        </Text>
+      </TouchableOpacity>
+
       {/* Segmented Filter Control */}
       <View style={styles.filterRow}>
         <TouchableOpacity
@@ -148,16 +159,21 @@ export default function CustomerTripsScreen() {
                 key={b.id || b.publicReference}
                 style={styles.card}
                 activeOpacity={0.8}
-                onPress={() => router.push(`/(customer)/trip/${b.publicReference}` as any)}
+                onPress={() =>
+                  router.navigate({
+                    pathname: b.bookingType === 'comprehensive' ? '/(customer)/event/[reference]' : '/(customer)/trip/[reference]',
+                    params: { reference: b.publicReference }
+                  } as any)
+                }
               >
                 {/* Header row: Reference & Status */}
                 <View style={styles.cardHeader}>
                   <View>
                     <Text style={styles.cardRef}>{b.publicReference}</Text>
                     <Text style={styles.cardService}>
-                      {(b.serviceType || b.job?.serviceType || 'TRANSFER')
-                        .replace('_', ' ')
-                        .toUpperCase()}
+                      {b.bookingType === 'comprehensive'
+                        ? 'EVENT BOOKING'
+                        : (b.serviceType || b.job?.serviceType || 'TRANSFER').replace('_', ' ').toUpperCase()}
                     </Text>
                   </View>
                   <StatusChip status={b.status} />

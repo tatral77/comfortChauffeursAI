@@ -1,203 +1,95 @@
-'use client';
-
-import React, { useState } from 'react';
+import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Calendar } from 'lucide-react';
+import GalleryView, { GalleryItem } from '../../components/GalleryView';
 
-interface GalleryItem {
-  id: string;
-  category: 'Airport Transfers' | 'Vehicles' | 'Chauffeurs';
-  title: string;
-  image: string;
-  alt: string;
-}
+export const metadata: Metadata = {
+  title: 'Gallery — Fleet, Chauffeurs & Airport Transfers',
+  description: 'Photos of the Comfort Chauffeurs fleet, our chauffeurs and airport transfers in London.'
+};
 
-const GALLERY_ITEMS: GalleryItem[] = [
-  {
-    id: '1',
-    category: 'Airport Transfers',
-    title: 'Heathrow Terminal Chauffeur Arrival',
-    image: '/images/gallery/gallery-1.jpg',
-    alt: 'Executive Mercedes waiting at London airport arrivals'
-  },
-  {
-    id: '2',
-    category: 'Vehicles',
-    title: 'Mercedes-Benz S-Class Interior',
-    image: '/images/gallery/gallery-2.jpg',
-    alt: 'Interior luxury leather cabin and legroom'
-  },
-  {
-    id: '3',
-    category: 'Chauffeurs',
-    title: 'Professional Chauffeur in Formal Attire',
-    image: '/images/gallery/gallery-3.jpg',
-    alt: 'Comfort Chauffeurs uniformed professional opening vehicle door'
-  },
-  {
-    id: '4',
-    category: 'Airport Transfers',
-    title: 'VIP Airport Meet & Greet',
-    image: '/images/hero/slide-2.jpg',
-    alt: 'Chauffeur assisting airport passenger with luggage'
-  },
-  {
-    id: '5',
-    category: 'Vehicles',
-    title: 'Executive S-Class Saloon Exterior',
-    image: '/images/vehicles/mercedes-benz-s-class-580-e.jpg',
-    alt: 'Mercedes Benz S-Class 580 E parked in London'
-  },
-  {
-    id: '6',
-    category: 'Vehicles',
-    title: 'Mercedes-Benz V-Class Luxury MPV',
-    image: '/images/vehicles/mercedes-benz-v-class.jpg',
-    alt: 'Spacious luxury V-Class MPV for delegations'
-  },
-  {
-    id: '7',
-    category: 'Chauffeurs',
-    title: 'London Operations & Chauffeur Team',
-    image: '/images/about/chauffeurs-1.jpg',
-    alt: 'Comfort Chauffeurs London team and vehicle fleet'
-  },
-  {
-    id: '8',
-    category: 'Chauffeurs',
-    title: 'Executive Chauffeur Standby',
-    image: '/images/about/chauffeurs-2.jpg',
-    alt: 'Professional driver beside prestige saloon'
-  }
+/** Fixed photos. Vehicle photos come from the fleet itself (Admin > Fleet), so a new vehicle photo appears here automatically. */
+const STATIC_ITEMS: GalleryItem[] = [
+  { id: 's1', category: 'Airport Transfers', title: 'Heathrow Terminal Chauffeur Arrival', image: '/images/gallery/gallery-1.jpg', alt: 'Executive Mercedes waiting at London airport arrivals' },
+  { id: 's2', category: 'Vehicles', title: 'Mercedes-Benz S-Class Interior', image: '/images/gallery/gallery-2.jpg', alt: 'Interior luxury leather cabin and legroom' },
+  { id: 's3', category: 'Chauffeurs', title: 'Professional Chauffeur in Formal Attire', image: '/images/gallery/gallery-3.jpg', alt: 'Comfort Chauffeurs professional chauffeur opening a vehicle door' },
+  { id: 's4', category: 'Airport Transfers', title: 'Airport Meet & Greet', image: '/images/hero/slide-2.jpg', alt: 'Chauffeur assisting an airport passenger with luggage' },
+  { id: 's7', category: 'Chauffeurs', title: 'London Operations & Chauffeur Team', image: '/images/about/chauffeurs-1.jpg', alt: 'Comfort Chauffeurs London team and vehicle fleet' },
+  { id: 's8', category: 'Chauffeurs', title: 'Executive Chauffeur Standby', image: '/images/about/chauffeurs-2.jpg', alt: 'Professional driver beside a prestige saloon' }
 ];
 
-export default function GalleryPage() {
-  const [activeCategory, setActiveCategory] = useState<string>('All');
+/** Photo files in /public/images/gallery. [file name, category, title] */
+const FOLDER_PHOTOS: [string, string, string][] = [
+  ['mercedes-s-class-chauffeur-airport-tarmac-sunset', 'Airport Transfers', 'S-Class Chauffeur on the Airport Tarmac at Sunset'],
+  ['mercedes-s-class-chauffeur-fleet-private-jet-terminal', 'Airport Transfers', 'S-Class Fleet at the Private Jet Terminal'],
+  ['mercedes-s-class-chauffeur-private-jet-transfer', 'Airport Transfers', 'Private Jet Transfer by S-Class'],
+  ['mercedes-v-class-dashboard-helicopter-transfer', 'Airport Transfers', 'V-Class Helicopter Transfer'],
+  ['mercedes-e-class-executive-chauffeur-car-front', 'Vehicles', 'Mercedes E-Class Executive Chauffeur Car'],
+  ['mercedes-e-class-executive-chauffeur-rear-view', 'Vehicles', 'Mercedes E-Class Rear View'],
+  ['mercedes-e-class-chauffeur-country-estate', 'Executive Travel', 'E-Class Chauffeur at a Country Estate'],
+  ['mercedes-e-class-chauffeur-home-pickup', 'Executive Travel', 'E-Class Chauffeur Home Pickup'],
+  ['mercedes-e-class-chauffeur-night-city', 'Executive Travel', 'E-Class Chauffeur in the City at Night'],
+  ['mercedes-e-class-chauffeur-night-office-pickup', 'Executive Travel', 'E-Class Night Office Pickup'],
+  ['mercedes-v-class-executive-mpv-side-profile', 'Vehicles', 'Mercedes V-Class Executive MPV, Side Profile'],
+  ['mercedes-v-class-executive-mpv-sliding-door', 'Vehicles', 'V-Class Executive MPV with Sliding Door'],
+  ['mercedes-v-class-chauffeur-front-grille-closeup', 'Vehicles', 'V-Class Front Grille'],
+  ['mercedes-v-class-s-class-chauffeur-fleet', 'Vehicles', 'V-Class and S-Class Chauffeur Fleet'],
+  ['mercedes-v-class-chauffeur-city-street', 'Executive Travel', 'V-Class Chauffeur in the City'],
+  ['mercedes-v-class-chauffeur-convoy-drivers-view', 'Events & Estates', 'V-Class Convoy, Driver’s View'],
+  ['mercedes-v-class-chauffeur-cockpit-manor-driveway', 'Events & Estates', 'V-Class Cockpit on a Manor Driveway'],
+  ['mercedes-v-class-chauffeur-country-house-event', 'Events & Estates', 'V-Class Chauffeur at a Country House Event'],
+  ['mercedes-v-class-chauffeur-country-manor-arrival', 'Events & Estates', 'Country Manor Arrival by V-Class'],
+  ['mercedes-v-class-chauffeur-country-manor-rear-view', 'Events & Estates', 'V-Class at a Country Manor, Rear View'],
+  ['mercedes-v-class-chauffeur-countryside-estate', 'Events & Estates', 'V-Class Chauffeur at a Countryside Estate'],
+  ['mercedes-v-class-chauffeur-fleet-old-course-hotel-st-andrews', 'Events & Estates', 'Fleet at the Old Course Hotel, St Andrews'],
+  ['mercedes-v-class-chauffeur-old-course-hotel-st-andrews', 'Events & Estates', 'V-Class at the Old Course Hotel, St Andrews'],
+  ['mercedes-v-class-chauffeur-fleet-racecourse-event', 'Events & Estates', 'Chauffeur Fleet at a Racecourse Event'],
+  ['mercedes-v-class-chauffeur-manor-house', 'Events & Estates', 'V-Class Chauffeur at a Manor House'],
+  ['mercedes-v-class-chauffeur-side-view-stately-home', 'Events & Estates', 'V-Class at a Stately Home, Side View'],
+  ['mercedes-v-class-chauffeur-stately-home', 'Events & Estates', 'V-Class Chauffeur at a Stately Home'],
+  ['mercedes-v-class-chauffeur-with-classic-car-manor', 'Events & Estates', 'V-Class and Classic Car at a Manor'],
+  ['mercedes-v-class-cream-leather-passenger-seats', 'Interiors', 'V-Class Cream Leather Passenger Seats'],
+  ['mercedes-v-class-interior-cup-holder-amenities', 'Interiors', 'V-Class On-board Amenities'],
+  ['mercedes-v-class-luxury-leather-interior', 'Interiors', 'V-Class Luxury Leather Interior'],
+  ['mercedes-v-class-spacious-passenger-cabin', 'Interiors', 'V-Class Spacious Passenger Cabin'],
+  ['mercedes-v-class-vip-interior-captain-seats', 'Interiors', 'V-Class VIP Interior with Captain Seats'],
+  ['luxury-executive-minibus-interior-ambient-lighting', 'Interiors', 'Executive Minibus Ambient Lighting'],
+  ['luxury-executive-minibus-leather-seats', 'Interiors', 'Executive Minibus Leather Seats']
+];
 
-  const filtered =
-    activeCategory === 'All'
-      ? GALLERY_ITEMS
-      : GALLERY_ITEMS.filter((item) => item.category === activeCategory);
+const FOLDER_ITEMS: GalleryItem[] = FOLDER_PHOTOS.map(([file, category, title]) => ({
+  id: `f-${file}`,
+  category,
+  title,
+  image: `/images/gallery/${file}.jpg`,
+  alt: `${title}, Comfort Chauffeurs`
+}));
+
+export default function GalleryPage() {
+  // The fleet's own vehicle photos (E-Class, S-Class 350, V-Class, S-Class 580 E) are deliberately left out of the gallery.
+  const items = [...STATIC_ITEMS.slice(0, 2), ...STATIC_ITEMS.slice(2), ...FOLDER_ITEMS];
 
   return (
     <>
-      <section
-        style={{
-          padding: '80px 0 60px 0',
-          backgroundColor: '#0E1215',
-          borderBottom: '1px solid #1E262E',
-          textAlign: 'center'
-        }}
-      >
+      <section style={{ padding: '80px 0 60px 0', backgroundColor: '#0E1215', borderBottom: '1px solid #1E262E', textAlign: 'center' }}>
         <div className="container">
-          <span className="badge-gold" style={{ marginBottom: '12px' }}>
-            Visual Showcase
-          </span>
+          <span className="badge-gold" style={{ marginBottom: '12px' }}>Visual Showcase</span>
           <h1 style={{ marginBottom: '16px' }}>Gallery</h1>
-          <p style={{ maxWidth: '640px', margin: '0 auto', color: '#94A3B8', fontSize: '1.1rem' }}>
-            Discover our luxury fleet, verified chauffeurs, and airport transfers in action across London.
+          <p style={{ maxWidth: '640px', margin: '0 auto', color: 'var(--t-muted)', fontSize: '1.1rem' }}>
+            Our fleet, our chauffeurs and airport transfers in London. Select any photo to see it larger.
           </p>
-
-          {/* Category Filter Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-              marginTop: '32px'
-            }}
-            role="tablist"
-            aria-label="Gallery category filters"
-          >
-            {['All', 'Airport Transfers', 'Vehicles', 'Chauffeurs'].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setActiveCategory(cat)}
-                role="tab"
-                aria-selected={activeCategory === cat}
-                style={{
-                  padding: '8px 20px',
-                  backgroundColor: activeCategory === cat ? 'var(--color-gold)' : 'transparent',
-                  color: activeCategory === cat ? 'var(--color-charcoal)' : '#FFFFFF',
-                  border: activeCategory === cat ? '1px solid var(--color-gold)' : '1px solid #232B32',
-                  borderRadius: '0px',
-                  fontFamily: 'var(--font-serif)',
-                  fontSize: '0.9rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
         </div>
       </section>
 
-      <section className="section section-dark">
-        <div className="container">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-              gap: '28px',
-              marginBottom: '56px'
-            }}
-          >
-            {filtered.map((item) => (
-              <div
-                key={item.id}
-                className="luxury-card"
-                style={{ backgroundColor: '#141A1F', overflow: 'hidden' }}
-              >
-                <div style={{ position: 'relative', aspectRatio: '755/500', overflow: 'hidden' }}>
-                  <img
-                    src={item.image}
-                    alt={item.alt}
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      transition: 'transform 0.4s ease'
-                    }}
-                  />
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '12px',
-                      right: '12px',
-                      backgroundColor: 'rgba(14, 18, 21, 0.85)',
-                      border: '1px solid var(--color-gold-border)',
-                      padding: '4px 10px',
-                      fontSize: '0.78rem',
-                      color: 'var(--color-gold)',
-                      textTransform: 'uppercase'
-                    }}
-                  >
-                    {item.category}
-                  </div>
-                </div>
-                <div style={{ padding: '20px' }}>
-                  <h3 style={{ fontSize: '1.15rem', color: '#FFFFFF', marginBottom: '4px' }}>
-                    {item.title}
-                  </h3>
-                  <p style={{ fontSize: '0.85rem', color: '#94A3B8', marginBottom: 0 }}>
-                    {item.alt}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+      <GalleryView items={items} />
 
-          <div style={{ textAlign: 'center' }}>
-            <Link href="/book" className="btn btn-primary">
-              <Calendar size={18} />
-              <span>Book a Chauffeur Journey</span>
-            </Link>
-          </div>
+      <section className="tone-white" style={{ padding: '48px 0', textAlign: 'center' }}>
+        <div className="container">
+          <Link href="/book" className="btn btn-primary">
+            <Calendar size={18} />
+            <span>Book a Chauffeur Journey</span>
+          </Link>
         </div>
       </section>
     </>

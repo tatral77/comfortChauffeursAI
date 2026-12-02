@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsInt, Min, IsIn, IsArray, MaxLength } from 'class-validator';
 
 export class AssignJobDto {
   @IsString()
@@ -24,6 +24,28 @@ export class AssignJobDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['none', 'salaried', 'per_job', 'supplier_fee'])
+  compensation_type?: string;
+
+  /** Whole pence. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  compensation_pence?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  compensation_notes?: string;
+
+  /** Administrators only: why a schedule or availability conflict is being overridden. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  override_reason?: string;
 }
 
 export class ReassignJobDto {
@@ -38,6 +60,28 @@ export class ReassignJobDto {
   @IsString()
   @IsNotEmpty()
   reason!: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['none', 'salaried', 'per_job', 'supplier_fee'])
+  compensation_type?: string;
+
+  /** Whole pence. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  compensation_pence?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  compensation_notes?: string;
+
+  /** Administrators only: why a schedule or availability conflict is being overridden. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  override_reason?: string;
 }
 
 export class ReleaseAssignmentDto {
@@ -70,4 +114,40 @@ export class CreateHoldDto {
   @IsOptional()
   @IsNumber()
   duration_minutes?: number;
+}
+
+export class DeclineAssignmentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class SetAvailabilityDto {
+  @IsOptional()
+  @IsString()
+  @IsIn(['available', 'unavailable'])
+  availability_status?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  availability_note?: string;
+
+  @IsOptional()
+  @IsString()
+  unavailable_until?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  service_areas?: string[];
+}
+
+export class DispatchSettingsDto {
+  @IsOptional() @IsInt() @Min(1) acknowledgementMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) bufferBeforeMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) bufferAfterMinutes?: number;
+  /** How long suppliers keep seeing the Assigned card after a job is awarded. */
+  @IsOptional() @IsInt() @Min(0) awardedCardMinutes?: number;
 }

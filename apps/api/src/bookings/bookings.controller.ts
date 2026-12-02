@@ -4,15 +4,20 @@ import {
   Body,
   Headers,
   ValidationPipe,
-  UsePipes
+  UsePipes,
+  UseGuards
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto } from '@comfort-chauffeurs/contracts';
 import { IdempotencyService } from '../common/idempotency/idempotency.service';
-import { verifyJwt } from '../auth/jwt.util';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalAuth } from '../auth/public.decorator';
+import { CurrentUser } from '../auth/roles.decorator';
 
 @Controller('api/v1/booking-requests')
+@UseGuards(JwtAuthGuard)
 export class BookingsController {
   constructor(
     private readonly bookingsService: BookingsService,
@@ -20,45 +25,23 @@ export class BookingsController {
   ) {}
 
   @Post()
+  @OptionalAuth()
+  @Throttle({ default: { limit: 10, ttl: 10 * 60 * 1000 } })
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
   async createBooking(
     @Body() dto: CreateBookingDto,
     @Headers('idempotency-key') idempotencyKey?: string,
-    @Headers('authorization') authHeader?: string
+    @CurrentUser() user?: { id: string }
   ): Promise<BookingResponseDto> {
     const endpoint = '/api/v1/booking-requests';
 
-    // 1. Check idempotency replay
-    if (idempotencyKey) {
-      const cached = await this.idempotencyService.check(idempotencyKey, endpoint, dto);
-      if (cached) {
-        return cached;
-      }
-    }
+    // Identity comes from the verified token (JwtAuthGuard), never from a self-decoded header.
+    const customerUserId: string | undefined = user?.id;
 
-    // Check optional authenticated user
-    let customerUserId: string | undefined;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const decoded = verifyJwt(token);
-      if (decoded && decoded.sub) {
-        customerUserId = decoded.sub;
-      }
-    }
-
-    // 2. Execute booking creation
-    const response = await this.bookingsService.createBooking(dto, customerUserId);
-
-    // 3. Store idempotency record
-    if (idempotencyKey) {
-      await this.idempotencyService.store(
-        idempotencyKey,
-        endpoint,
-        dto,
-        response.reference,
-        response
-      );
-    }
+    // Atomic: the key is claimed before the work starts, so duplicates cannot both execute.
+    const response = await this.idempotencyService.run(idempotencyKey, endpoint, dto, () =>
+      this.bookingsService.createBooking(dto, customerUserId)
+    );
 
     return response;
   }

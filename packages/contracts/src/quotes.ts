@@ -8,11 +8,18 @@ export type QuoteStatus =
 
 export interface QuoteLineDto {
   id?: string;
-  lineType: 'base_rate' | 'excess_hours' | 'airport_parking' | 'dropoff_fee' | 'extra_stop' | 'discount' | 'other';
+  lineType: 'base_rate' | 'excess_hours' | 'airport_parking' | 'dropoff_fee' | 'extra_stop' | 'airport_service' | 'discount' | 'other';
   description: string;
   unitPricePence: number;
   quantity: number;
   totalPricePence: number;
+  /** Airport services only. */
+  serviceCode?: string | null;
+  /** Staff only (never sent to the customer): what the company providing the service charges us, per unit, and who it is. */
+  unitCostPence?: number | null;
+  supplierName?: string | null;
+  /** Staff only: customer price minus our cost for the whole line. */
+  marginPence?: number | null;
 }
 
 export interface QuoteVersionDto {
@@ -40,10 +47,13 @@ export interface CreateQuoteDraftDto {
   bookingId: string;
   currency?: string;
   lines: Array<{
-    lineType: 'base_rate' | 'excess_hours' | 'airport_parking' | 'dropoff_fee' | 'extra_stop' | 'discount' | 'other';
+    lineType: 'base_rate' | 'excess_hours' | 'airport_parking' | 'dropoff_fee' | 'extra_stop' | 'airport_service' | 'discount' | 'other';
     description: string;
     unitPricePence: number;
     quantity: number;
+    serviceCode?: string;
+    unitCostPence?: number;
+    supplierName?: string;
   }>;
   vatPence?: number;
   discountPence?: number;

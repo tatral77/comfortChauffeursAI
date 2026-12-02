@@ -10,6 +10,35 @@ export interface VehiclePriceSchedule {
   };
 }
 
+export const VEHICLE_FUEL_TYPES = ['petrol', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric'] as const;
+export const VEHICLE_TRANSMISSIONS = ['automatic', 'manual'] as const;
+export type VehicleFuelType = (typeof VEHICLE_FUEL_TYPES)[number];
+export type VehicleTransmission = (typeof VEHICLE_TRANSMISSIONS)[number];
+
+export const FUEL_LABELS: Record<string, string> = {
+  petrol: 'Petrol',
+  diesel: 'Diesel',
+  hybrid: 'Hybrid',
+  plug_in_hybrid: 'Plug-in hybrid',
+  electric: 'Electric'
+};
+export const TRANSMISSION_LABELS: Record<string, string> = { automatic: 'Automatic', manual: 'Manual' };
+
+/** A titled list of features on the vehicle detail page, e.g. "Safety and Assistance Systems". */
+export interface VehicleFeatureGroup {
+  title: string;
+  items: string[];
+}
+
+export interface VehicleImage {
+  id: string;
+  /** Site-relative URL: a static file under /images or an uploaded image served from /vehicle-media/<id>. */
+  url: string;
+  altText: string;
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
 export interface Vehicle {
   id: string;
   slug: string;
@@ -29,6 +58,15 @@ export interface Vehicle {
   operationalReviewRequired: boolean;
   active: boolean;
   priceSchedule: VehiclePriceSchedule;
+  /** Gallery, primary image first. publicImagePath always equals the primary image URL. */
+  images?: VehicleImage[];
+  bestFor?: string[];
+  featureGroups?: VehicleFeatureGroup[];
+  fuelType?: string | null;
+  transmission?: string | null;
+  displayOrder?: number;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 }
 
 export const SEED_VEHICLES: Vehicle[] = [

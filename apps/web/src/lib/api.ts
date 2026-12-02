@@ -11,14 +11,18 @@ import {
   CancellationRequestDto,
   BookingMessageDto,
   CmsPageDto,
-  UpdateCmsPageDto
+  UpdateCmsPageDto,
+  Testimonial,
+  SiteStat,
+  TeamMember,
+  SiteValue
 } from '@comfort-chauffeurs/contracts';
 import { authHeader } from './auth';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.API_BASE_URL ||
-  'http://localhost:4000';
+// Server components call NestJS directly; the browser only talks to the same-origin gateway
+// (/api/proxy), which attaches the HttpOnly session cookie. No API URL or token reaches the client.
+const SERVER_API_BASE = process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000';
+const API_BASE = typeof window === 'undefined' ? SERVER_API_BASE : '/api/proxy';
 
 /* PUBLIC API */
 export async function getVehicles(): Promise<Vehicle[]> {
@@ -31,6 +35,54 @@ export async function getVehicles(): Promise<Vehicle[]> {
     }
   } catch (err) {}
   return SEED_VEHICLES.filter((v) => v.active);
+}
+
+/** Published customer reviews for the home page. Empty when none are published (or the API is unreachable). */
+export async function getTestimonials(): Promise<Testimonial[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/testimonials`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** Published team members for the About page. */
+export async function getTeam(): Promise<TeamMember[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/team`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** Published company values for the About page. */
+export async function getSiteValues(): Promise<SiteValue[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/site-values`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
+}
+
+/** A published CMS page, or null when it does not exist, is a draft, or is empty. */
+export async function getPublishedCmsPage(slug: string): Promise<CmsPageDto | null> {
+  try {
+    const res = await fetch(`${API_BASE}/cms/${encodeURIComponent(slug)}`, { next: { revalidate: 60 } });
+    if (!res.ok) return null;
+    const page = (await res.json()) as CmsPageDto;
+    return page.content && page.content.trim() ? page : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/** Published headline figures for the home page. */
+export async function getSiteStats(): Promise<SiteStat[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/site-stats`, { next: { revalidate: 60 } });
+    if (res.ok) return await res.json();
+  } catch (err) {}
+  return [];
 }
 
 export async function getVehicleBySlug(slug: string): Promise<Vehicle | null> {
@@ -73,6 +125,13 @@ export async function submitBookingRequest(
   }
 
   return body;
+}
+
+/** A fresh CAPTCHA image (SVG text) and its signed token for the public contact form. */
+export async function getContactCaptcha(): Promise<{ token: string; svg: string }> {
+  const res = await fetch(`${API_BASE}/api/v1/contact-enquiries/captcha`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Could not load the security check. Please refresh the page.');
+  return res.json();
 }
 
 export async function submitContactEnquiry(
@@ -305,6 +364,16 @@ export async function createDraftQuote(data: CreateDraftQuoteDto): Promise<Quote
   return body;
 }
 
+export async function deleteDraftQuote(quoteId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`${API_BASE}/quotes/${quoteId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...authHeader() }
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to remove the draft.');
+  return body;
+}
+
 export async function issueQuote(quoteId: string): Promise<QuoteVersionDto> {
   const res = await fetch(`${API_BASE}/quotes/${quoteId}/issue`, {
     method: 'POST',
@@ -381,6 +450,10 @@ export async function assignJob(data: {
   buffer_before_minutes?: number;
   buffer_after_minutes?: number;
   notes?: string;
+  compensation_type?: string;
+  compensation_pence?: number;
+  compensation_notes?: string;
+  override_reason?: string;
 }) {
   const res = await fetch(`${API_BASE}/admin/assignments`, {
     method: 'POST',
@@ -392,7 +465,7 @@ export async function assignJob(data: {
   return body;
 }
 
-export async function reassignJob(jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string }) {
+export async function reassignJob(jobId: string, data: { new_vehicle_id: string; new_chauffeur_id: string; reason: string; compensation_type?: string; compensation_pence?: number; override_reason?: string }) {
   const res = await fetch(`${API_BASE}/admin/assignments/${jobId}/reassign`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -660,15 +733,60 @@ export async function reviewPartnerApplication(id: string, data: any) {
   return body;
 }
 
-export async function uploadComplianceDocument(data: any) {
-  const res = await fetch(`${API_BASE}/api/v1/providers/documents`, {
+export const DOCUMENT_ACCEPT = 'application/pdf,image/jpeg,image/png';
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Secure two-step upload: 1) send metadata, the server returns a one-time upload path;
+ * 2) PUT the raw file there. The server validates the type, scans the bytes and only then stores
+ * them in a private bucket. The browser never chooses a storage path or URL.
+ */
+export async function uploadComplianceDocument(data: {
+  file: File;
+  documentType: string;
+  documentName?: string;
+  expiryDate?: string;
+  applicationId?: string;
+  vehicleId?: string;
+}) {
+  const { file } = data;
+  if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+    throw new Error('Only PDF, JPEG and PNG files are accepted.');
+  }
+  if (file.size === 0 || file.size > DOCUMENT_MAX_BYTES) {
+    throw new Error('Files must be between 1 byte and 10 MB.');
+  }
+
+  const initRes = await fetch(`${API_BASE}/api/v1/providers/documents/uploads`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify(data)
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      documentType: data.documentType,
+      documentName: data.documentName || file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      expiryDate: data.expiryDate || undefined,
+      applicationId: data.applicationId || undefined,
+      vehicleId: data.vehicleId || undefined
+    })
   });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to upload document.');
-  return body;
+  const init = await initRes.json().catch(() => ({}));
+  if (!initRes.ok) {
+    const m = init.error?.message || init.message;
+    throw new Error(Array.isArray(m) ? m.join(', ') : m || 'Failed to start the upload.');
+  }
+
+  const putRes = await fetch(`${API_BASE}${init.upload.path.replace(/^\/api\/v1/, '/api/v1')}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type },
+    body: file
+  });
+  const done = await putRes.json().catch(() => ({}));
+  if (!putRes.ok) {
+    const m = done.error?.message || done.message;
+    throw new Error(Array.isArray(m) ? m.join(', ') : m || 'Upload failed.');
+  }
+  return done;
 }
 
 export async function getMyComplianceDocuments() {
@@ -966,6 +1084,28 @@ export async function submitPartialCancellation(bookingId: string, data: { cance
   return body;
 }
 
+
+export async function listComprehensiveBookings(params: { status?: string; search?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
+  const res = await fetch(`${API_BASE}/api/v1/admin/comprehensive-bookings${qs.toString() ? `?${qs}` : ''}`, { headers: { ...authHeader() } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to load event bookings.');
+  return body as any[];
+}
+
+export async function decideComprehensiveVariation(bookingId: string, variationId: string, decision: 'approved' | 'rejected', notes: string) {
+  const res = await fetch(`${API_BASE}/api/v1/admin/comprehensive-bookings/${bookingId}/variations/${variationId}/decide`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ decision, notes })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to record the decision.');
+  return body;
+}
+
 // ==========================================
 // PHASE 6: FINANCE, PAYMENTS & SETTLEMENTS
 // ==========================================
@@ -989,6 +1129,18 @@ export async function createPaymentIntent(data: { bookingId: string; revisionId?
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to initialize payment.');
+  return body;
+}
+
+/** Sandbox checkout only: asks the API (not the browser) to settle our own pending payment attempt. */
+export async function confirmSandboxPayment(externalReference: string) {
+  const res = await fetch(`${API_BASE}/api/v1/finance/payments/sandbox/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ externalReference })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Payment confirmation failed. Please try again.');
   return body;
 }
 
@@ -1098,3 +1250,86 @@ export async function markAllNotificationsAsRead(): Promise<{ success: boolean }
 
 
 
+
+
+export async function dispatchRequest(method: string, path: string, body?: unknown) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...authHeader() },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error?.message || json.message || 'Request failed.');
+  return json;
+}
+
+/** Dispatch board grouped by unassigned / offered externally / assigned / in progress / completed / cancelled. */
+export function getDispatchBoard(filters: Record<string, string>) {
+  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+  return dispatchRequest('GET', `/admin/dispatch/board${qs ? `?${qs}` : ''}`);
+}
+export const getEligibleChauffeurs = (jobId: string) => dispatchRequest('GET', `/admin/dispatch/jobs/${jobId}/eligible`);
+export const getAssignmentHistory = (jobId: string) => dispatchRequest('GET', `/admin/dispatch/jobs/${jobId}/assignments`);
+export const getDispatchSettings = () => dispatchRequest('GET', '/admin/dispatch/settings');
+export const setChauffeurAvailability = (
+  chauffeurId: string,
+  data: { availability_status?: string; availability_note?: string; unavailable_until?: string | null; service_areas?: string[] }
+) => dispatchRequest('PUT', `/admin/resources/chauffeurs/${chauffeurId}/availability`, data);
+
+// ---- Dispatch groups, opportunities and the supplier marketplace ---------------------------------
+
+export const listDispatchGroups = () => dispatchRequest('GET', '/admin/dispatch-groups');
+export const createDispatchGroup = (data: Record<string, unknown>) => dispatchRequest('POST', '/admin/dispatch-groups', data);
+export const updateDispatchGroup = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/admin/dispatch-groups/${id}`, data);
+export const getGroupMembers = (id: string) => dispatchRequest('GET', `/admin/dispatch-groups/${id}/members`);
+export const syncGroupEligibility = (id: string) => dispatchRequest('POST', `/admin/dispatch-groups/${id}/sync-eligibility`);
+export const updateGroupMember = (groupId: string, providerId: string, data: Record<string, unknown>) =>
+  dispatchRequest('PUT', `/admin/dispatch-groups/${groupId}/members/${providerId}`, data);
+export const publishOpportunity = (jobId: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/jobs/${jobId}/opportunities`, data);
+export const listOpportunities = (status?: string) => dispatchRequest('GET', `/admin/opportunities${status ? `?status=${status}` : ''}`);
+export const getOpportunity = (id: string) => dispatchRequest('GET', `/admin/opportunities/${id}`);
+export const approveOpportunityResponse = (id: string, quotationId: string, reason?: string) =>
+  dispatchRequest('POST', `/admin/opportunities/${id}/approve`, { quotation_id: quotationId, reason });
+export const rejectOpportunityResponse = (id: string, quotationId: string, reason: string) =>
+  dispatchRequest('POST', `/admin/opportunities/${id}/reject`, { quotation_id: quotationId, reason });
+export const withdrawOpportunity = (id: string, reason: string) => dispatchRequest('POST', `/admin/opportunities/${id}/withdraw`, { reason });
+
+export const getSupplierOpportunities = () => dispatchRequest('GET', '/supplier/opportunities');
+export const acceptSupplierOpportunity = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/accept`);
+export const withdrawSupplierResponse = (id: string) => dispatchRequest('POST', `/supplier/opportunities/${id}/withdraw-response`);
+
+export const getSupplierOptions = (id: string) => dispatchRequest('GET', `/supplier/opportunities/${id}/options`);
+export const submitSupplierQuotation = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/supplier/opportunities/${id}/quotation`, data);
+export const getOpportunityComparison = (id: string) => dispatchRequest('GET', `/admin/opportunities/${id}/comparison`);
+
+/* PARTNERS (suppliers): staff directory, detail, edit and status */
+export const getPartners = (filters: Record<string, string> = {}) => {
+  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+  return dispatchRequest('GET', `/admin/partners${qs ? `?${qs}` : ''}`);
+};
+export const getPartner = (id: string) => dispatchRequest('GET', `/admin/partners/${id}`);
+export const updatePartner = (id: string, data: Record<string, unknown>) => dispatchRequest('PATCH', `/admin/partners/${id}`, data);
+export const setPartnerStatus = (id: string, status: string, reason?: string) => dispatchRequest('POST', `/admin/partners/${id}/status`, { status, reason });
+
+/* PARTNER VEHICLES (freelance chauffeur / company coordinator, own provider only) */
+export const getSupplierVehicleMeta = () => dispatchRequest('GET', '/supplier/vehicles/meta');
+export const getSupplierVehicles = () => dispatchRequest('GET', '/supplier/vehicles');
+export const createSupplierVehicle = (data: Record<string, unknown>) => dispatchRequest('POST', '/supplier/vehicles', data);
+export const updateSupplierVehicle = (id: string, data: Record<string, unknown>) => dispatchRequest('PUT', `/supplier/vehicles/${id}`, data);
+export const removeSupplierVehicle = (id: string) => dispatchRequest('DELETE', `/supplier/vehicles/${id}`);
+export const reviewVehicleLink = (linkId: string, decision: 'approve' | 'reject' | 'suspend', reason?: string) =>
+  dispatchRequest('POST', `/admin/providers/resource-links/${linkId}/${decision}`, { reason });
+export const getPartnerGroups = (id: string) => dispatchRequest('GET', `/admin/partners/${id}/groups`);
+export const checkPartnerGroups = (id: string) => dispatchRequest('POST', `/admin/partners/${id}/groups/check`);
+export const getPartnerSettings = () => dispatchRequest('GET', '/admin/partners/settings');
+export const setPartnerSettings = (autoJoin: string) => dispatchRequest('PUT', '/admin/partners/settings', { autoJoin });
+export const setPartnerCoverage = (id: string, areas: Array<{ areaName: string; postcodes: string[] }>) => dispatchRequest('PUT', `/admin/partners/${id}/coverage`, { areas });
+export const getSupplierEligibility = () => dispatchRequest('GET', '/supplier/vehicles/eligibility');
+export const getSupplierCoverage = () => dispatchRequest('GET', '/supplier/vehicles/coverage');
+export const setSupplierCoverage = (areas: Array<{ areaName: string; postcodes: string[] }>) => dispatchRequest('PUT', '/supplier/vehicles/coverage', { areas });
+
+export const getMyChangeRequests = () => dispatchRequest('GET', '/supplier/changes');
+export const submitPartnerChange = (body: { changes: Record<string, string>; reason: string; documentIds: string[] }) => dispatchRequest('POST', '/supplier/changes', body);
+export const withdrawChangeRequest = (id: string) => dispatchRequest('DELETE', `/supplier/changes/${id}`);
+export const getPartnerChanges = (providerId: string) => dispatchRequest('GET', `/admin/partner-changes?providerId=${providerId}`);
+export const decidePartnerChange = (id: string, action: 'approve' | 'reject', note?: string) => dispatchRequest('POST', `/admin/partner-changes/${id}/decision`, { action, note });

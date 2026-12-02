@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Calendar, ChevronRight, Pause, Play } from 'lucide-react';
 
 interface Slide {
@@ -72,15 +73,23 @@ export const Hero: React.FC = () => {
           style={{
             position: 'absolute',
             inset: 0,
-            backgroundImage: `url(${slide.image})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
             opacity: idx === currentSlide ? 1 : 0,
             transition: 'opacity 1s ease-in-out',
             zIndex: 1
           }}
           aria-hidden={idx !== currentSlide}
-        />
+        >
+          <Image
+            src={slide.image}
+            alt=""
+            fill
+            sizes="100vw"
+            quality={70}
+            priority={idx === 0}
+            loading={idx === 0 ? undefined : 'lazy'}
+            style={{ objectFit: 'cover', objectPosition: 'center' }}
+          />
+        </div>
       ))}
 
       {/* Dark Luxury Gradient Overlay */}

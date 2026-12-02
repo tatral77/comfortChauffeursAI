@@ -1,0 +1,49 @@
+import { Controller, Get, Global, Module, NotFoundException, Param, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../auth/public.decorator';
+import { STORAGE_ADAPTER, StorageAdapter } from './storage.adapter';
+import { LocalStorageAdapter } from './local-storage.adapter';
+import { ScannerService } from './scanner.service';
+import { Inject } from '@nestjs/common';
+
+/** Files (compliance documents, vehicle photos) are kept on the server's own disk, under LOCAL_STORAGE_DIR. */
+export function createStorageAdapter(): StorageAdapter {
+  return new LocalStorageAdapter();
+}
+
+/**
+ * Serves stored objects through unguessable HMAC-signed, expiring links.
+ */
+@Controller('api/v1/storage')
+export class StorageController {
+  constructor(@Inject(STORAGE_ADAPTER) private readonly storage: StorageAdapter) {}
+
+  @Public()
+  @SkipThrottle()
+  @Get('local/:token')
+  async download(@Param('token') token: string, @Res() res: Response) {
+    if (!(this.storage instanceof LocalStorageAdapter)) throw new NotFoundException();
+    const claim = this.storage.verifyToken(token);
+    if (!claim) throw new NotFoundException();
+    const data = await this.storage.get(claim.key);
+    if (!data) throw new NotFoundException();
+
+    const isPdf = data.subarray(0, 5).toString('latin1') === '%PDF-';
+    const isPng = data[0] === 0x89;
+    res.setHeader('Content-Type', isPdf ? 'application/pdf' : isPng ? 'image/png' : 'image/jpeg');
+    res.setHeader('Content-Disposition', `attachment; filename="${claim.filename.replace(/[^\w.\- ]/g, '_')}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    res.send(data);
+  }
+}
+
+@Global()
+@Module({
+  controllers: [StorageController],
+  providers: [{ provide: STORAGE_ADAPTER, useFactory: createStorageAdapter }, ScannerService],
+  exports: [STORAGE_ADAPTER, ScannerService]
+})
+export class StorageModule {}

@@ -6,9 +6,12 @@ import {
   ConflictException,
   Logger
 } from '@nestjs/common';
+import { percentOfPence } from '../common/money';
 import { DatabaseService } from '../database/database.service';
 import { EmailOutboxService } from '../outbox/email-outbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PricingService } from '../places/pricing.service';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import {
   QuoteVersionDto,
   QuoteLineDto,
@@ -24,10 +27,12 @@ export class QuotesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly emailOutboxService: EmailOutboxService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly pricing: PricingService
   ) {}
 
-  private mapQuote(row: any, lines: any[]): QuoteVersionDto {
+  /** staff = true adds what the airport services cost us and the margin; the customer's view never carries them. */
+  private mapQuote(row: any, lines: any[], staff = false): QuoteVersionDto {
     return {
       id: row.id,
       bookingId: row.booking_id,
@@ -52,12 +57,41 @@ export class QuotesService {
         description: l.description,
         unitPricePence: l.unit_price_pence,
         quantity: l.quantity,
-        totalPricePence: l.total_price_pence
+        totalPricePence: l.total_price_pence,
+        ...(l.service_code ? { serviceCode: l.service_code } : {}),
+        ...(staff && (l.unit_cost_pence ?? l.unitCostPence) != null
+          ? {
+              unitCostPence: l.unit_cost_pence ?? l.unitCostPence,
+              supplierName: l.supplier_name ?? l.supplierName ?? null,
+              marginPence: l.total_price_pence - (l.unit_cost_pence ?? l.unitCostPence) * l.quantity
+            }
+          : {})
       })),
       expiresAt: row.expires_at,
       issuedAt: row.issued_at,
       createdAt: row.created_at
     };
+  }
+
+
+  /** The office mailbox that receives a copy of every quotation event (configurable, defaults to the published address). */
+  private officeEmail(): string {
+    return process.env.BOOKING_TO_EMAIL || process.env.CONTACT_TO_EMAIL || BUSINESS_INFO.email;
+  }
+
+  /**
+   * Queues one outbox email. Each recipient gets its own row (own event key, retries and delivery state),
+   * so a failure for one address never blocks the other.
+   */
+  private async queueEmail(
+    db: { query: (text: string, params?: any[]) => Promise<any> },
+    row: { eventKey: string; quoteId: string; template: string; recipient: string; replyTo?: string; subject: string; payload: object }
+  ) {
+    await db.query(
+      `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, reply_to, subject, payload)
+       VALUES ($1, 'quote', $2, $3, $4, $5, $6, $7)`,
+      [row.eventKey, row.quoteId, row.template, row.recipient, row.replyTo || null, row.subject, JSON.stringify(row.payload)]
+    );
   }
 
   async getQuotesForBooking(bookingId: string, user: UserProfile): Promise<QuoteVersionDto[]> {
@@ -89,7 +123,7 @@ export class QuotesService {
         `SELECT * FROM quote_lines WHERE quote_version_id = $1 ORDER BY created_at ASC`,
         [q.id]
       );
-      result.push(this.mapQuote(q, linesRes.rows));
+      result.push(this.mapQuote(q, linesRes.rows, isStaff));
     }
 
     return result;
@@ -123,7 +157,30 @@ export class QuotesService {
       [quote.id]
     );
 
-    return this.mapQuote(quote, linesRes.rows);
+    return this.mapQuote(quote, linesRes.rows, isStaff);
+  }
+
+  /**
+   * The airport services a booking's airport offers, with our usual customer price as a starting point, for adding to a quotation.
+   * The company price is not stored (it differs by supplier and airport): staff enter it on the line.
+   */
+  async airportServicesForBooking(bookingId: string) {
+    const r = (await this.db.query(
+      `SELECT j.service_type, j.passengers, j.airport_details FROM bookings b JOIN booking_jobs j ON j.booking_id = b.id WHERE b.id::text = $1 OR b.public_reference = $1 LIMIT 1`, [bookingId]
+    )).rows[0];
+    if (!r) throw new NotFoundException('Booking not found.');
+    const d = typeof r.airport_details === 'string' ? JSON.parse(r.airport_details || '{}') : (r.airport_details || {});
+    const airportCode = String(d.arrivalAirport || d.departureAirport || '').toUpperCase() || null;
+    if (!airportCode) return { airportCode: null, services: [] as any[] };
+    const vat = await this.pricing.vatConfig();
+    const offered = (await this.pricing.offeredServices(airportCode, r.service_type)).filter((s: any) => (s.airportCodes || []).includes(airportCode));
+    const services: any[] = [];
+    for (const s of offered) {
+      const priced = await this.pricing.priceServices([s.code], r.service_type, airportCode, Number(r.passengers) || 1, {}, vat);
+      const item = priced.items[0];
+      services.push({ code: s.code, name: s.name, unitLabel: s.unitLabel || null, perUnit: !!s.perUnit, maxQuantity: s.maxQuantity, summary: s.summary, suggestedNetPence: item ? item.netPence : null, suggestedQuantity: item ? item.quantity : 1, problem: priced.problems[0]?.message || null });
+    }
+    return { airportCode, services };
   }
 
   async createDraftQuote(dto: CreateQuoteDraftDto, staffUser: UserProfile): Promise<QuoteVersionDto> {
@@ -156,9 +213,19 @@ export class QuotesService {
     let subtotalPence = 0;
     let extrasPence = 0;
 
-    const computedLines = dto.lines.map((l) => {
+    const money = (v: any, what: string) => {
+      if (!Number.isInteger(v) || v < 0) throw new BadRequestException(`${what} must be a whole number of pence, zero or more.`);
+      return v as number;
+    };
+    const computedLines = dto.lines.map((l: any) => {
+      if (l.lineType === 'airport_service') {
+        if (!/^[a-z0-9_]{2,40}$/.test(String(l.serviceCode || ''))) throw new BadRequestException('Choose the airport service for that line.');
+        money(l.unitCostPence, `The company price for ${l.description || 'the airport service'}`);
+        money(l.unitPricePence, `The customer price for ${l.description || 'the airport service'}`);
+        if (!Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 50) throw new BadRequestException('The quantity of an airport service is 1 to 50.');
+      }
       const lineTotal = l.unitPricePence * l.quantity;
-      if (['airport_parking', 'dropoff_fee', 'extra_stop', 'other'].includes(l.lineType)) {
+      if (['airport_parking', 'dropoff_fee', 'extra_stop', 'airport_service', 'other'].includes(l.lineType)) {
         extrasPence += lineTotal;
       } else if (l.lineType !== 'discount') {
         subtotalPence += lineTotal;
@@ -173,7 +240,7 @@ export class QuotesService {
     const vatPence =
       dto.vatPence !== undefined
         ? dto.vatPence
-        : Math.round((subtotalPence + extrasPence - discountPence) * 0.2); // 20% standard VAT
+        : percentOfPence(subtotalPence + extrasPence - discountPence, 2000); // 20% standard VAT
     const totalPence = subtotalPence + extrasPence - discountPence + vatPence;
 
     const itinerarySnapshot = {
@@ -235,9 +302,15 @@ export class QuotesService {
             description,
             unit_price_pence,
             quantity,
-            total_price_pence
-          ) VALUES ($1, $2, $3, $4, $5, $6)`,
-          [quote.id, line.lineType, line.description, line.unitPricePence, line.quantity, line.totalPricePence]
+            total_price_pence,
+            service_code,
+            unit_cost_pence,
+            supplier_name
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [quote.id, line.lineType, line.description, line.unitPricePence, line.quantity, line.totalPricePence,
+            line.lineType === 'airport_service' ? line.serviceCode : null,
+            line.lineType === 'airport_service' ? line.unitCostPence : null,
+            line.lineType === 'airport_service' ? String(line.supplierName || '').trim().slice(0, 120) || null : null]
         );
       }
 
@@ -247,7 +320,13 @@ export class QuotesService {
         [staffUser.id, quote.id, JSON.stringify({ versionNumber: nextVersion, totalPence })]
       );
 
-      return this.mapQuote(quote, computedLines);
+      // The saved lines, in the shape the database returns them, so the answer reads the same as a later fetch.
+      return this.mapQuote(quote, computedLines.map((l: any) => ({
+        line_type: l.lineType, description: l.description, unit_price_pence: l.unitPricePence, quantity: l.quantity, total_price_pence: l.totalPricePence,
+        service_code: l.lineType === 'airport_service' ? l.serviceCode : null,
+        unit_cost_pence: l.lineType === 'airport_service' ? l.unitCostPence : null,
+        supplier_name: l.lineType === 'airport_service' ? String(l.supplierName || '').trim().slice(0, 120) || null : null
+      })), true);
     });
   }
 
@@ -314,6 +393,19 @@ export class QuotesService {
       reviewUrl: `${webBaseUrl}/customer/quotes/${quote.id}`,
       submittedAt: new Date().toISOString()
     };
+  }
+
+  async deleteDraftQuote(quoteId: string, staffUser: UserProfile): Promise<{ success: boolean }> {
+    const q = (await this.db.query(`SELECT id, booking_id, version_number, status FROM quote_versions WHERE id = $1`, [quoteId])).rows[0];
+    if (!q) throw new NotFoundException(`Quote with ID '${quoteId}' was not found.`);
+    if (q.status !== 'draft') throw new BadRequestException(`Only drafts can be removed. This quotation is '${q.status}'.`);
+    await this.db.query(`DELETE FROM quote_versions WHERE id = $1 AND status = 'draft'`, [quoteId]);
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+       VALUES ($1, 'staff', 'quote_version', $2, 'quote.draft_deleted', $3)`,
+      [staffUser.id, quoteId, JSON.stringify({ bookingId: q.booking_id, versionNumber: q.version_number })]
+    );
+    return { success: true };
   }
 
   async issueQuote(quoteId: string, staffUser: UserProfile): Promise<QuoteVersionDto> {
@@ -384,18 +476,25 @@ export class QuotesService {
         [quote.id, quote.booking_id]
       );
 
-      // 4. Queue Outbox Notification to Booker
-      await client.query(
-        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-         VALUES ($1, 'quote', $2, 'quote_issued', $3, $4, $5)`,
-        [
-          `quote-issued-${quote.id}-${Date.now()}`,
-          quote.id,
-          booking.booker_email,
-          emailPayload.subject,
-          JSON.stringify(emailPayload)
-        ]
-      );
+      // 4. Queue Outbox Notifications: the client, and a copy for the office
+      await this.queueEmail(client, {
+        eventKey: `quote-issued-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_issued',
+        recipient: booking.booker_email,
+        replyTo: this.officeEmail(),
+        subject: emailPayload.subject,
+        payload: emailPayload
+      });
+      await this.queueEmail(client, {
+        eventKey: `quote-issued-office-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_issued',
+        recipient: this.officeEmail(),
+        replyTo: booking.booker_email,
+        subject: `Quotation sent to ${booking.booker_email}: ${emailPayload.subject}`,
+        payload: { ...emailPayload, subject: `Quotation sent to ${booking.booker_email}: ${emailPayload.subject}` }
+      });
 
       // 5. Audit Log
       await client.query(
@@ -404,7 +503,7 @@ export class QuotesService {
         [staffUser.id, quote.id, JSON.stringify({ versionNumber: quote.version_number, expiresAt })]
       );
 
-      return this.mapQuote(updatedQuoteRes.rows[0], linesRes.rows);
+      return this.mapQuote(updatedQuoteRes.rows[0], linesRes.rows, true);
     });
 
     // Flush outbox delivery immediately in background
@@ -465,17 +564,24 @@ export class QuotesService {
     const expiresAt = quote.expires_at ? new Date(quote.expires_at) : new Date(Date.now() + 72 * 3600 * 1000);
     const emailPayload = this.buildQuotationPayload(quote, booking, linesRes.rows, expiresAt);
 
-    await this.db.query(
-      `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-       VALUES ($1, 'quote', $2, 'quote_issued', $3, $4, $5)`,
-      [
-        `quote-send-${quote.id}-${Date.now()}`,
-        quote.id,
-        booking.booker_email,
-        emailPayload.subject,
-        JSON.stringify(emailPayload)
-      ]
-    );
+    await this.queueEmail(this.db, {
+      eventKey: `quote-send-${quote.id}-${Date.now()}`,
+      quoteId: quote.id,
+      template: 'quote_issued',
+      recipient: booking.booker_email,
+      replyTo: this.officeEmail(),
+      subject: emailPayload.subject,
+      payload: emailPayload
+    });
+    await this.queueEmail(this.db, {
+      eventKey: `quote-send-office-${quote.id}-${Date.now()}`,
+      quoteId: quote.id,
+      template: 'quote_issued',
+      recipient: this.officeEmail(),
+      replyTo: booking.booker_email,
+      subject: `Quotation re-sent to ${booking.booker_email}: ${emailPayload.subject}`,
+      payload: { ...emailPayload, subject: `Quotation re-sent to ${booking.booker_email}: ${emailPayload.subject}` }
+    });
 
     await this.db.query(
       `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
@@ -536,7 +642,7 @@ export class QuotesService {
       throw new ConflictException('This quotation has expired. Please contact our office for a refreshed quote.');
     }
 
-    return this.db.transaction(async (client) => {
+    const accepted = await this.db.transaction(async (client) => {
       // Update quote status to accepted
       const updRes = await client.query(
         `UPDATE quote_versions
@@ -582,16 +688,43 @@ export class QuotesService {
         submittedAt: new Date().toISOString()
       };
 
-      await client.query(
-        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
-         VALUES ($1, 'quote', $2, 'quote_accepted', 'info@comfortchauffeur.com', $3, $4)`,
-        [
-          `quote-accepted-${quote.id}-${Date.now()}`,
-          quote.id,
-          `Quote Accepted: ${booking.public_reference}`,
-          JSON.stringify(emailPayload)
-        ]
-      );
+      await this.queueEmail(client, {
+        eventKey: `quote-accepted-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'quote_accepted',
+        recipient: this.officeEmail(),
+        replyTo: user.email,
+        subject: `Quote Accepted: ${booking.public_reference}`,
+        payload: emailPayload
+      });
+
+      // Confirmation to the client. Wording records the acceptance only: it does not promise a
+      // chauffeur, vehicle or payment, which are arranged by the office afterwards.
+      const acceptedTotal = `£${(quote.total_pence / 100).toFixed(2)}`;
+      await this.queueEmail(client, {
+        eventKey: `quote-accepted-client-${quote.id}-${Date.now()}`,
+        quoteId: quote.id,
+        template: 'acceptance_confirmation',
+        recipient: booking.booker_email,
+        replyTo: this.officeEmail(),
+        subject: `Quotation accepted [${booking.public_reference}] - Comfort Chauffeurs`,
+        payload: {
+          reference: booking.public_reference,
+          type: 'acceptance_confirmation',
+          senderName: 'Comfort Chauffeurs',
+          senderEmail: this.officeEmail(),
+          subject: `Quotation accepted [${booking.public_reference}] - Comfort Chauffeurs`,
+          rawContent:
+            `Dear ${booking.booker_name || 'Client'},\n\n` +
+            `Thank you. We have recorded your acceptance of quotation version ${quote.version_number} for booking ${booking.public_reference}.\n\n` +
+            `Accepted total: ${acceptedTotal}\n\n` +
+            `Our team will contact you to confirm the remaining arrangements for your journey. ` +
+            `If anything needs to change, reply to this email or call ${BUSINESS_INFO.phone}.\n\n` +
+            `Warm regards,\nComfort Chauffeurs\n${BUSINESS_INFO.email}`,
+          fullData: { reference: booking.public_reference, vehicleDisplayName: undefined },
+          submittedAt: new Date().toISOString()
+        }
+      });
 
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
@@ -606,6 +739,21 @@ export class QuotesService {
 
       return this.mapQuote(updRes.rows[0], linesRes.rows);
     });
+
+    // Deliver the confirmation emails now rather than waiting for the next worker tick.
+    this.emailOutboxService.processOutbox().catch((err) => {
+      this.logger.warn(`Failed to immediately process outbox after quote acceptance: ${err.message}`);
+    });
+    this.notificationsService
+      .notifyRoles({
+        title: 'Quotation accepted',
+        body: `${booking.public_reference}: ${user.fullName || 'The client'} accepted version ${quote.version_number}. Booking is confirmed.`,
+        category: 'quote',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${quote.booking_id}`
+      })
+      .catch(() => undefined);
+    return accepted;
   }
 
   async declineQuote(quoteId: string, user: UserProfile, reason?: string): Promise<QuoteVersionDto> {
@@ -627,7 +775,7 @@ export class QuotesService {
       throw new ConflictException(`Cannot decline quote with status '${quote.status}'.`);
     }
 
-    return this.db.transaction(async (client) => {
+    const declined = await this.db.transaction(async (client) => {
       const updRes = await client.query(
         `UPDATE quote_versions
          SET status = 'declined', updated_at = NOW()
@@ -636,17 +784,19 @@ export class QuotesService {
         [quote.id]
       );
 
+      // Declining a price is not cancelling the journey: the booking goes back to "requested" so staff can send a new quotation.
+      // (To cancel, the customer uses a cancellation request.)
       await client.query(
         `UPDATE bookings
-         SET status = 'cancelled', updated_at = NOW()
-         WHERE id = $1`,
+         SET status = 'requested', updated_at = NOW()
+         WHERE id = $1 AND status IN ('awaiting_acceptance', 'requested')`,
         [quote.booking_id]
       );
 
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
          VALUES ($1, 'customer', 'quote', $2, 'decline', $3)`,
-        [user.id, quote.id, JSON.stringify({ bookingId: quote.booking_id })]
+        [user.id, quote.id, JSON.stringify({ bookingId: quote.booking_id, reason: reason || null })]
       );
 
       const linesRes = await client.query(
@@ -656,5 +806,18 @@ export class QuotesService {
 
       return this.mapQuote(updRes.rows[0], linesRes.rows);
     });
+
+    // Staff hear about it straight away and can send a revised quotation. Never blocks the customer.
+    this.notificationsService
+      .notifyRoles({
+        title: 'Quotation declined',
+        body: `${booking.public_reference}: ${user.fullName || 'The client'} declined version ${quote.version_number}.${reason ? ` Reason: ${String(reason).slice(0, 120)}` : ''} The booking is open again for a new quotation.`.slice(0, 220),
+        category: 'booking_update',
+        reference: booking.public_reference,
+        route: `/(admin)/booking/${booking.id}`
+      })
+      .catch(() => undefined);
+
+    return declined;
   }
 }

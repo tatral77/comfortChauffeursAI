@@ -8,7 +8,9 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Linking
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -24,6 +26,12 @@ import {
   BookingDraftState
 } from '../../src/storage/bookingDraft';
 import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
+import * as Location from 'expo-location';
+import { PickerField } from '../../src/components/PickerField';
+import { FareCard, WEB_BASE_URL } from '../../src/components/FareCard';
+import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
+
+const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6'; // older drafts used this as the starting address
 
 const LONDON_AIRPORTS = [
   'Heathrow (LHR)',
@@ -42,6 +50,10 @@ export default function CustomerBookScreen() {
   const initializedRef = useRef(false);
 
   const [step, setStep] = useState<number>(1);
+  // How the customer says they will pay (step 6). Recorded when the request is sent; nothing is charged by choosing.
+  const [payChoice, setPayChoice] = useState<'card' | 'link' | 'cash' | 'later'>('card');
+  // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
+  const [serviceOptions, setServiceOptions] = useState<any[]>([]);
   const [draft, setDraft] = useState<BookingDraftState>(initialBookingDraft);
   const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -77,7 +89,7 @@ export default function CustomerBookScreen() {
     bookingDraftStorage.getDraft().then((saved) => {
       if (!mounted) return;
       if (saved && !isRepeat) {
-        setDraft(saved);
+        setDraft({ ...initialBookingDraft, ...saved });
       } else {
         setDraft((prev) => ({
           ...prev,
@@ -107,6 +119,53 @@ export default function CustomerBookScreen() {
   const selectedVehicle =
     vehicles.find((v) => v.slug === draft.vehicleSlug) || vehicles[0];
 
+  // Fills the pickup address from where the phone is now.
+  const [locating, setLocating] = useState(false);
+  const useMyLocation = async () => {
+    setLocating(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('Location permission needed', 'Allow location access to use your current location, or type the pickup address instead.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      let text = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+      try {
+        const [g] = await Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        if (g) {
+          const line = [g.name && g.name !== g.street ? g.name : null, g.street, g.district, g.city || g.subregion, g.postalCode].filter(Boolean).join(', ');
+          if (line) text = line;
+        }
+      } catch {
+        /* keep the coordinates */
+      }
+      updateDraft({ pickupAddress: text });
+    } catch {
+      Alert.alert('Could not find your location', 'Check that location services are switched on, or type the pickup address instead.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Travelling as the lead passenger: the booker is the signed-in person, so their details fill in automatically.
+  const fillFromAccount = () => {
+    if (!user) return;
+    updateDraft({ bookerName: user.fullName || '', bookerEmail: user.email || '', bookerPhone: (user as any).phone || '' });
+  };
+  useEffect(() => {
+    if (!draftLoaded || !user || !draft.isPassengerBooker) return;
+    const blank = !draft.bookerName.trim() || !draft.bookerEmail.trim() || !draft.bookerPhone.trim();
+    if (blank) {
+      updateDraft({
+        bookerName: draft.bookerName.trim() || user.fullName || '',
+        bookerEmail: draft.bookerEmail.trim() || user.email || '',
+        bookerPhone: draft.bookerPhone.trim() || (user as any).phone || ''
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftLoaded, user, draft.isPassengerBooker]);
+
   // Validation before proceeding
   const validateStep = (currentStep: number): boolean => {
     setErrorMessage(null);
@@ -120,6 +179,14 @@ export default function CustomerBookScreen() {
     }
 
     if (currentStep === 2) {
+      if (draft.serviceType === 'airport-pickup' && !draft.airportPoint) {
+        setErrorMessage('Please choose the arrival airport and terminal.');
+        return false;
+      }
+      if (draft.serviceType === 'airport-dropoff' && !draft.airportPoint) {
+        setErrorMessage('Please choose the departure airport and terminal.');
+        return false;
+      }
       if (!draft.pickupAddress.trim()) {
         setErrorMessage('Pickup address is required.');
         return false;
@@ -132,10 +199,33 @@ export default function CustomerBookScreen() {
         setErrorMessage('Please specify pickup date and time in London / UK time.');
         return false;
       }
+      {
+        const [y, mo, d] = draft.pickupDate.split('-').map(Number);
+        const [h, mi] = draft.pickupTime.split(':').map(Number);
+        if (new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0).getTime() < Date.now() - 5 * 60000) {
+          setErrorMessage('The pickup date and time cannot be in the past.');
+          return false;
+        }
+      }
+
+      if (draft.returnJourney && draft.serviceType !== 'hourly-hire') {
+        if (!draft.returnDate || !draft.returnTime) {
+          setErrorMessage('Please choose the date and time for your return journey.');
+          return false;
+        }
+        const [ry, rmo, rd] = draft.returnDate.split('-').map(Number);
+        const [rh, rmi] = draft.returnTime.split(':').map(Number);
+        const [py, pmo, pd] = draft.pickupDate.split('-').map(Number);
+        const [ph, pmi] = draft.pickupTime.split(':').map(Number);
+        if (new Date(ry, (rmo || 1) - 1, rd || 1, rh || 0, rmi || 0).getTime() <= new Date(py, (pmo || 1) - 1, pd || 1, ph || 0, pmi || 0).getTime()) {
+          setErrorMessage('The return journey must be after your pickup.');
+          return false;
+        }
+      }
 
       if (draft.serviceType === 'hourly-hire') {
-        if (!draft.hourlyHours || draft.hourlyHours < 6) {
-          setErrorMessage('Hourly hire requires a minimum of 6 consecutive hours.');
+        if (!draft.hourlyHours || draft.hourlyHours < 3) {
+          setErrorMessage('Hourly hire requires a minimum of 3 consecutive hours.');
           return false;
         }
       }
@@ -148,8 +238,8 @@ export default function CustomerBookScreen() {
       }
 
       if (draft.serviceType === 'airport-dropoff') {
-        if (!draft.desiredAirportArrivalDateTime && !draft.dropoffAddress) {
-          setErrorMessage('Please specify your desired airport terminal arrival time.');
+        if (!draft.desiredAirportArrivalDateTime) {
+          setErrorMessage('Please choose the time you want to arrive at the airport.');
           return false;
         }
       }
@@ -203,9 +293,35 @@ export default function CustomerBookScreen() {
     return true;
   };
 
+  // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
+  const airportCodeForServices = draft.airportPoint?.airportCode;
+  useEffect(() => {
+    api.getServiceOptions(airportCodeForServices, draft.serviceType).then((l) => setServiceOptions(Array.isArray(l) ? l : [])).catch(() => setServiceOptions([]));
+  }, [airportCodeForServices, draft.serviceType]);
+  const fitsGroup = (o: any) => o.minPassengers == null || ((draft.passengers || 1) >= o.minPassengers && (draft.passengers || 1) <= o.maxPassengers);
+  const availableServices = serviceOptions.filter(
+    (o) => (!o.serviceTypes?.length || o.serviceTypes.includes(draft.serviceType)) && (!o.airportCodes?.length || (!!draft.airportPoint && o.airportCodes.includes(draft.airportPoint.airportCode)))
+  );
+  const chosenServices = (draft.services || []).filter((c) => availableServices.some((o) => o.code === c && fitsGroup(o)));
+  const setServiceQuantity = (code: string, n: number) => updateDraft({ serviceQuantities: { ...(draft.serviceQuantities || {}), [code]: Math.max(1, n) } });
+  const toggleService = (code: string, on: boolean) =>
+    updateDraft({ services: on ? Array.from(new Set([...(draft.services || []), code])) : (draft.services || []).filter((c) => c !== code) });
+
+  // An address that only the airport point filled in is dropped when the service changes.
+  const keepAddress = (a: string) => (a === HEATHROW_DEFAULT || a === draft.airportPoint?.address ? '' : a);
+
+  // Choosing the airport point sets that end of the journey (arrivals: the pickup; departures: the drop-off).
+  const pickAirport = (pick: AirportPick) => {
+    if (draft.serviceType === 'airport-pickup') {
+      updateDraft({ airportPoint: pick, pickupAddress: pick.address, arrivalAirport: pick.airportCode, terminal: pick.terminalName });
+    } else {
+      updateDraft({ airportPoint: pick, dropoffAddress: pick.address, departureAirport: pick.airportCode, terminal: pick.terminalName });
+    }
+  };
+
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((prev) => Math.min(prev + 1, 5));
+      setStep((prev) => Math.min(prev + 1, 6));
     }
   };
 
@@ -213,6 +329,36 @@ export default function CustomerBookScreen() {
     setErrorMessage(null);
     setStep((prev) => Math.max(prev - 1, 1));
   };
+
+  // What the fare service needs, or null until the journey is complete.
+  const fareRequest = (() => {
+    if (!draft.vehicleSlug) return null;
+    const [y, mo, d] = (draft.pickupDate || '').split('-').map(Number);
+    const [h, mi] = (draft.pickupTime || '10:00').split(':').map(Number);
+    const when = y ? new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0, 0) : null;
+    const base: Record<string, any> = {
+      vehicleSlug: draft.vehicleSlug,
+      serviceType: draft.serviceType,
+      pickupDateTime: when && !Number.isNaN(when.getTime()) ? when.toISOString() : undefined,
+      extras: {
+        childSeats: draft.childSeats || 0,
+        services: chosenServices,
+        serviceQuantities: draft.serviceQuantities || {},
+        passengers: draft.passengers || 1,
+        airportCode: draft.airportPoint?.airportCode
+      }
+    };
+    if (draft.serviceType === 'hourly-hire') return { ...base, hours: draft.hourlyHours || 3 };
+    if (draft.pickupAddress.trim().length < 5 || draft.dropoffAddress.trim().length < 5) return null;
+    const isReturn = !!draft.returnJourney;
+    return {
+      ...base,
+      pickup: { address: draft.pickupAddress.trim() },
+      dropoff: { address: draft.dropoffAddress.trim() },
+      returnJourney: isReturn,
+      returnTo: isReturn ? { address: (draft.returnAddress || draft.pickupAddress).trim() } : undefined
+    };
+  })();
 
   const handleSubmitBooking = async () => {
     if (!validateStep(4)) return;
@@ -236,17 +382,27 @@ export default function CustomerBookScreen() {
     const pMin = timeParts[1] ?? 0;
 
     const pickupDateObj = new Date(pYear, pMonth, pDay, pHour, pMin, 0);
-    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 6, 6) : 2;
+    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 3, 3) : 2;
     const dropoffDateObj = new Date(pickupDateObj.getTime() + durationHours * 3600000);
 
     const pickupDateTimeISO = toLocalIso(pickupDateObj);
     const requestedDropoffDateTimeISO = toLocalIso(dropoffDateObj);
 
+    // Return journey: the passenger travels back too. The return leg ends at the pickup unless another place was entered.
+    const isReturn = draft.returnJourney && draft.serviceType !== 'hourly-hire';
+    const retParts = (draft.returnDate || '').split('-').map(Number);
+    const retTime = (draft.returnTime || '14:00').split(':').map(Number);
+    const returnDateTimeISO = isReturn ? toLocalIso(new Date(retParts[0], (retParts[1] || 1) - 1, retParts[2] || 1, retTime[0] ?? 14, retTime[1] ?? 0, 0)) : undefined;
+
     const dto: any = {
       vehicleSlug: draft.vehicleSlug,
+      returnJourney: isReturn || undefined,
+      returnAddress: isReturn ? (draft.returnAddress.trim() || draft.pickupAddress.trim()) : undefined,
+      returnDateTime: returnDateTimeISO,
       serviceType: draft.serviceType,
       pickupAddress: draft.pickupAddress.trim(),
       dropoffAddress: draft.dropoffAddress.trim(),
+      airportPointId: (draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff') && draft.airportPoint ? draft.airportPoint.pointId : undefined,
       pickupDateTime: pickupDateTimeISO,
       requestedDropoffDateTime: requestedDropoffDateTimeISO,
       passengers: draft.passengers,
@@ -269,9 +425,9 @@ export default function CustomerBookScreen() {
           ? draft.terminal
           : undefined,
       flightNumber:
-        draft.serviceType === 'airport-pickup' ? draft.flightNumber.trim() : undefined,
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.flightNumber.trim() : undefined,
       airline:
-        draft.serviceType === 'airport-pickup' ? draft.airline.trim() : undefined,
+        draft.serviceType === 'airport-pickup' || draft.serviceType === 'airport-dropoff' ? draft.airline.trim() : undefined,
       flightDate:
         draft.serviceType === 'airport-pickup' ? draft.flightDate : undefined,
       scheduledFlightArrivalDateTime:
@@ -280,8 +436,9 @@ export default function CustomerBookScreen() {
         draft.serviceType === 'airport-pickup'
           ? draft.requestedChauffeurPickupDateTime || pickupDateTimeISO
           : undefined,
-      meetAndGreetRequested:
-        draft.serviceType === 'airport-pickup' ? draft.meetAndGreetRequested : undefined,
+      services: chosenServices,
+      serviceQuantities: draft.serviceQuantities || {},
+      childSeats: draft.childSeats || 0,
       signboardName:
         draft.serviceType === 'airport-pickup'
           ? draft.signboardName.trim() || draft.bookerName.trim()
@@ -292,7 +449,13 @@ export default function CustomerBookScreen() {
         draft.serviceType === 'airport-dropoff' ? requestedDropoffDateTimeISO : undefined,
       desiredAirportArrivalDateTime:
         draft.serviceType === 'airport-dropoff'
-          ? draft.desiredAirportArrivalDateTime || requestedDropoffDateTimeISO
+          ? (() => {
+              const m = /^(\d{1,2}):(\d{2})$/.exec(draft.desiredAirportArrivalDateTime || '');
+              if (!m) return requestedDropoffDateTimeISO;
+              const at = new Date(pYear, pMonth, pDay, Number(m[1]), Number(m[2]), 0);
+              if (at.getTime() <= pickupDateObj.getTime()) at.setDate(at.getDate() + 1); // an earlier clock time means the next day
+              return toLocalIso(at);
+            })()
           : undefined
     };
 
@@ -300,6 +463,18 @@ export default function CustomerBookScreen() {
       const res = await api.createBookingRequest(dto, idempotencyKey);
       // Clear draft on authoritative server persistence
       await bookingDraftStorage.clearDraft();
+
+      // Record how they chose to pay (card opens Stripe's page, the link is emailed, cash is noted for the office).
+      let payMessage = '';
+      if (res.paymentToken) {
+        try {
+          const r = await api.choosePayment(res.paymentToken, payChoice);
+          payMessage = r.message || '';
+          if (payChoice === 'card') await Linking.openURL(`${WEB_BASE_URL}/pay/${res.paymentToken}`).catch(() => undefined);
+        } catch {
+          payMessage = 'Your request is in. You can pay from the link in your confirmation email.';
+        }
+      }
 
       // Navigate to booking receipt screen
       router.replace({
@@ -310,7 +485,11 @@ export default function CustomerBookScreen() {
           vehicle: selectedVehicle.displayName,
           pickupAddress: draft.pickupAddress,
           dropoffAddress: draft.dropoffAddress,
-          pickupDateTime: pickupDateTimeISO
+          pickupDateTime: pickupDateTimeISO,
+          fare: res.fare ? JSON.stringify(res.fare) : '',
+          paymentToken: res.paymentToken || '',
+          payChoice: res.paymentToken ? payChoice : '',
+          payMessage
         }
       });
     } catch (err: any) {
@@ -337,7 +516,7 @@ export default function CustomerBookScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
         title="Reserve Transfer"
-        subtitle={`Step ${step} of 5: ${
+        subtitle={`Step ${step} of 6: ${
           step === 1
             ? 'Service'
             : step === 2
@@ -346,14 +525,16 @@ export default function CustomerBookScreen() {
             ? 'Vehicle & Load'
             : step === 4
             ? 'Passenger Contact'
-            : 'Review & Request'
+            : step === 5
+            ? 'Review'
+            : 'Payment'
         }`}
         onBack={step > 1 ? handleBack : undefined}
       />
 
       {/* Step Progress Indicator */}
       <View style={styles.stepIndicatorRow}>
-        {[1, 2, 3, 4, 5].map((s) => (
+        {[1, 2, 3, 4, 5, 6].map((s) => (
           <View
             key={s}
             style={[
@@ -365,13 +546,8 @@ export default function CustomerBookScreen() {
         ))}
       </View>
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {errorMessage && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
-          </View>
-        )}
-
         {/* ---------------- STEP 1: SERVICE TYPE ---------------- */}
         {step === 1 && (
           <View style={styles.sectionCard}>
@@ -385,7 +561,15 @@ export default function CustomerBookScreen() {
                 styles.serviceOption,
                 draft.serviceType === 'point-to-point' && styles.serviceOptionSelected
               ]}
-              onPress={() => updateDraft({ serviceType: 'point-to-point' })}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'point-to-point',
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
+                })
+              }
             >
               <Text style={styles.serviceIcon}>📍</Text>
               <View style={styles.serviceTextCol}>
@@ -404,7 +588,10 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-pickup',
-                  pickupAddress: 'London Heathrow Airport (LHR), TW6'
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: '',
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
                 })
               }
             >
@@ -425,7 +612,11 @@ export default function CustomerBookScreen() {
               onPress={() =>
                 updateDraft({
                   serviceType: 'airport-dropoff',
-                  dropoffAddress: 'London Heathrow Airport (LHR), TW6'
+                  airportPoint: null,
+                  terminal: '',
+                  // Going to the airport: the pickup is wherever you are, so it starts blank.
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: ''
                 })
               }
             >
@@ -443,17 +634,30 @@ export default function CustomerBookScreen() {
                 styles.serviceOption,
                 draft.serviceType === 'hourly-hire' && styles.serviceOptionSelected
               ]}
-              onPress={() => updateDraft({ serviceType: 'hourly-hire' })}
+              onPress={() =>
+                updateDraft({
+                  serviceType: 'hourly-hire',
+                  airportPoint: null,
+                  terminal: '',
+                  pickupAddress: keepAddress(draft.pickupAddress),
+                  dropoffAddress: keepAddress(draft.dropoffAddress)
+                })
+              }
             >
               <Text style={styles.serviceIcon}>⏱</Text>
               <View style={styles.serviceTextCol}>
                 <Text style={styles.serviceName}>Hourly As-Directed Hire</Text>
                 <Text style={styles.serviceDesc}>
-                  Dedicated chauffeur & vehicle at your disposal. Minimum 6 hours required.
+                  Dedicated chauffeur & vehicle at your disposal. Minimum 3 hours required.
                 </Text>
               </View>
             </TouchableOpacity>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="CONTINUE TO SCHEDULE" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -470,44 +674,86 @@ export default function CustomerBookScreen() {
               Please provide precise UK pickup & destination details.
             </Text>
 
-            <Text style={styles.inputLabel}>PICKUP ADDRESS</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. The Dorchester, 53 Park Lane, London W1K 1QA"
-              placeholderTextColor={colors.textSecondary}
-              value={draft.pickupAddress}
-              onChangeText={(text) => updateDraft({ pickupAddress: text })}
-            />
+            {draft.serviceType === 'airport-pickup' ? (
+              <AirportPicker kind="arrival_pickup" label="ARRIVAL AIRPORT AND TERMINAL (WHERE WE MEET YOU)" value={draft.airportPoint} onChange={pickAirport} />
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>PICKUP ADDRESS</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. The Dorchester, 53 Park Lane, London W1K 1QA"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.pickupAddress}
+                  onChangeText={(text) => updateDraft({ pickupAddress: text })}
+                />
+                <TouchableOpacity style={styles.locBtn} onPress={useMyLocation} disabled={locating} accessibilityRole="button" accessibilityLabel="Use my current location as the pickup address">
+                  {locating ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.locBtnText}>📍 USE MY CURRENT LOCATION</Text>}
+                </TouchableOpacity>
+              </>
+            )}
 
-            <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Heathrow Terminal 5 or 100 Pall Mall, SW1Y 5NQ"
-              placeholderTextColor={colors.textSecondary}
-              value={draft.dropoffAddress}
-              onChangeText={(text) => updateDraft({ dropoffAddress: text })}
-            />
+            {draft.serviceType === 'airport-dropoff' ? (
+              <AirportPicker kind="departure_dropoff" label="DEPARTURE AIRPORT AND TERMINAL (WHERE WE DROP YOU)" value={draft.airportPoint} onChange={pickAirport} />
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>DROP-OFF DESTINATION</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 100 Pall Mall, SW1Y 5NQ"
+                  placeholderTextColor={colors.textSecondary}
+                  value={draft.dropoffAddress}
+                  onChangeText={(text) => updateDraft({ dropoffAddress: text })}
+                />
+              </>
+            )}
+
+            {draft.serviceType !== 'hourly-hire' && (
+              <View style={styles.subCard}>
+                <View style={styles.switchRow}>
+                  <View style={styles.switchTextCol}>
+                    <Text style={styles.switchLabel}>Return journey</Text>
+                    <Text style={styles.switchSub}>I will travel back too. Every mile is charged at the full rate, with no separate empty-return charge.</Text>
+                  </View>
+                  <Switch
+                    value={!!draft.returnJourney}
+                    onValueChange={(val) => updateDraft({ returnJourney: val, returnAddress: val ? draft.returnAddress || draft.pickupAddress : draft.returnAddress })}
+                    trackColor={{ false: colors.charcoalSurface, true: colors.gold }}
+                    thumbColor={colors.white}
+                  />
+                </View>
+                {draft.returnJourney && (
+                  <View>
+                    <Text style={styles.inputLabel}>RETURN DROP-OFF (DEFAULTS TO YOUR PICKUP)</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Where should we take you back to?"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.returnAddress}
+                      onChangeText={(text) => updateDraft({ returnAddress: text })}
+                    />
+                    <View style={styles.formRow}>
+                      <View style={styles.halfCol}>
+                        <Text style={styles.inputLabel}>RETURN DATE</Text>
+                        <PickerField mode="date" value={draft.returnDate} minimumDate={new Date()} onChange={(v) => updateDraft({ returnDate: v })} accessibilityLabel="Choose the return date" />
+                      </View>
+                      <View style={styles.halfCol}>
+                        <Text style={styles.inputLabel}>RETURN TIME (LONDON)</Text>
+                        <PickerField mode="time" value={draft.returnTime} onChange={(v) => updateDraft({ returnTime: v })} accessibilityLabel="Choose the return time" />
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
 
             <View style={styles.formRow}>
               <View style={styles.halfCol}>
-                <Text style={styles.inputLabel}>DATE (YYYY-MM-DD)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="2026-10-20"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.pickupDate}
-                  onChangeText={(text) => updateDraft({ pickupDate: text })}
-                />
+                <Text style={styles.inputLabel}>PICKUP DATE</Text>
+                <PickerField mode="date" value={draft.pickupDate} minimumDate={new Date()} onChange={(v) => updateDraft({ pickupDate: v })} accessibilityLabel="Choose the pickup date" />
               </View>
               <View style={styles.halfCol}>
-                <Text style={styles.inputLabel}>TIME (HH:MM)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="14:30"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.pickupTime}
-                  onChangeText={(text) => updateDraft({ pickupTime: text })}
-                />
+                <Text style={styles.inputLabel}>PICKUP TIME (LONDON)</Text>
+                <PickerField mode="time" value={draft.pickupTime} onChange={(v) => updateDraft({ pickupTime: v })} accessibilityLabel="Choose the pickup time" />
               </View>
             </View>
 
@@ -516,22 +762,22 @@ export default function CustomerBookScreen() {
               <View style={styles.subCard}>
                 <Text style={styles.subCardTitle}>⏱ AS-DIRECTED HIRE DURATION</Text>
                 <Text style={styles.subCardDesc}>
-                  Configured minimum 6 consecutive hours for Central London executive standby.
+                  Minimum 3 hours; each hour includes 10 miles.
                 </Text>
                 <View style={styles.counterRow}>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.max(6, (draft.hourlyHours || 6) - 1) })
+                      updateDraft({ hourlyHours: Math.max(3, (draft.hourlyHours || 3) - 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>-</Text>
                   </TouchableOpacity>
-                  <Text style={styles.counterValue}>{draft.hourlyHours || 6} Hours</Text>
+                  <Text style={styles.counterValue}>{draft.hourlyHours || 3} Hours</Text>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 6) + 1) })
+                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 3) + 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>+</Text>
@@ -547,15 +793,6 @@ export default function CustomerBookScreen() {
                 <Text style={styles.subCardDesc}>
                   Our dispatch system monitors live radar to adjust your chauffeur's arrival.
                 </Text>
-
-                <Text style={styles.inputLabel}>AIRPORT</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Heathrow (LHR)"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.arrivalAirport}
-                  onChangeText={(text) => updateDraft({ arrivalAirport: text })}
-                />
 
                 <View style={styles.formRow}>
                   <View style={styles.halfCol}>
@@ -580,15 +817,6 @@ export default function CustomerBookScreen() {
                   </View>
                 </View>
 
-                <Text style={styles.inputLabel}>TERMINAL</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Terminal 5"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.terminal}
-                  onChangeText={(text) => updateDraft({ terminal: text })}
-                />
-
                 <Text style={styles.inputLabel}>SIGNBOARD NAME (MEET & GREET)</Text>
                 <TextInput
                   style={styles.input}
@@ -608,26 +836,39 @@ export default function CustomerBookScreen() {
                   We recommend arriving at the airport 2-3 hours prior to long-haul departures.
                 </Text>
 
-                <Text style={styles.inputLabel}>DEPARTURE AIRPORT & TERMINAL</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Heathrow Terminal 5"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.departureAirport}
-                  onChangeText={(text) => updateDraft({ departureAirport: text })}
-                />
+                <View style={styles.formRow}>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>AIRLINE</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. Virgin Atlantic"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.airline}
+                      onChangeText={(text) => updateDraft({ airline: text })}
+                    />
+                  </View>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.inputLabel}>FLIGHT NUMBER</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. VS 10"
+                      placeholderTextColor={colors.textSecondary}
+                      value={draft.flightNumber}
+                      onChangeText={(text) => updateDraft({ flightNumber: text })}
+                    />
+                  </View>
+                </View>
 
                 <Text style={styles.inputLabel}>DESIRED AIRPORT ARRIVAL TIME</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 11:30"
-                  placeholderTextColor={colors.textSecondary}
-                  value={draft.desiredAirportArrivalDateTime}
-                  onChangeText={(text) => updateDraft({ desiredAirportArrivalDateTime: text })}
-                />
+                <PickerField mode="time" value={draft.desiredAirportArrivalDateTime} placeholder="Choose a time" onChange={(v) => updateDraft({ desiredAirportArrivalDateTime: v })} accessibilityLabel="Choose when you want to arrive at the airport" />
               </View>
             )}
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="CONTINUE TO VEHICLE SELECTION" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -693,7 +934,7 @@ export default function CustomerBookScreen() {
                   <Text style={styles.counterValueSmall}>{draft.passengers}</Text>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ passengers: draft.passengers + 1 })}
+                    onPress={() => updateDraft({ passengers: Math.min(selectedVehicle.verifiedPassengerCapacity || 16, draft.passengers + 1) })}
                   >
                     <Text style={styles.counterBtnText}>+</Text>
                   </TouchableOpacity>
@@ -746,16 +987,70 @@ export default function CustomerBookScreen() {
                 </View>
               </View>
 
+              {/* Child seats: any booking */}
+              <View style={styles.loadRow}>
+                <View style={styles.loadLabelGroup}>
+                  <Text style={styles.loadLabel}>Child Seats</Text>
+                  <Text style={styles.loadSub}>Up to 2. Added to your fare</Text>
+                </View>
+                <View style={styles.counterRowSmall}>
+                  <TouchableOpacity style={styles.counterBtnSmall} onPress={() => updateDraft({ childSeats: Math.max(0, (draft.childSeats || 0) - 1) })}>
+                    <Text style={styles.counterBtnText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.counterValueSmall}>{draft.childSeats || 0}</Text>
+                  <TouchableOpacity style={styles.counterBtnSmall} onPress={() => updateDraft({ childSeats: Math.min(2, (draft.childSeats || 0) + 1) })}>
+                    <Text style={styles.counterBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {availableServices.length > 0 && (
+                <>
+                  <Text style={styles.loadSub}>Services at the airport are charged after your journey, with VAT shown separately. They are not in the fare below.</Text>
+                  {availableServices.map((o: any) => (
+                    <View key={o.code}>
+                      <View style={styles.switchRow}>
+                        <View style={styles.switchTextCol}>
+                          <Text style={styles.switchLabel}>{o.name}</Text>
+                          <Text style={styles.switchSub}>{o.summary || `£${(o.amountPence / 100).toFixed(2)}${o.perPassenger ? ' per passenger' : ''} + VAT`}{o.description ? `. ${o.description}` : ''}</Text>
+                          {!fitsGroup(o) ? <Text style={[styles.switchSub, { color: '#F59E0B' }]}>For groups of {o.minPassengers} to {o.maxPassengers} passengers only. Please contact us for a different group size.</Text> : null}
+                        </View>
+                        <Switch disabled={!fitsGroup(o)} value={chosenServices.includes(o.code)} onValueChange={(val) => toggleService(o.code, val)} trackColor={{ false: colors.charcoalSurface, true: colors.gold }} thumbColor={colors.white} />
+                      </View>
+                      {chosenServices.includes(o.code) && o.perUnit ? (
+                        <View style={styles.loadRow}>
+                          <View style={styles.loadLabelGroup}>
+                            <Text style={styles.loadLabel}>How many {o.unitLabel || 'units'}?</Text>
+                            <Text style={styles.loadSub}>Up to {o.maxQuantity}</Text>
+                          </View>
+                          <View style={styles.counterRowSmall}>
+                            <TouchableOpacity style={styles.counterBtnSmall} onPress={() => setServiceQuantity(o.code, ((draft.serviceQuantities || {})[o.code] || 1) - 1)}><Text style={styles.counterBtnText}>-</Text></TouchableOpacity>
+                            <Text style={styles.counterValueSmall}>{(draft.serviceQuantities || {})[o.code] || 1}</Text>
+                            <TouchableOpacity style={styles.counterBtnSmall} onPress={() => setServiceQuantity(o.code, Math.min(o.maxQuantity, ((draft.serviceQuantities || {})[o.code] || 1) + 1))}><Text style={styles.counterBtnText}>+</Text></TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </>
+              )}
+
               <Text style={styles.inputLabel}>SPECIAL LUGGAGE OR PRINTS (OPTIONAL)</Text>
               <TextInput
                 style={styles.input}
-                placeholder="e.g. Golf clubs, child baby seat, folding wheelchair"
+                placeholder="e.g. Golf clubs, folding wheelchair"
                 placeholderTextColor={colors.textSecondary}
                 value={draft.specialBaggageNotes}
                 onChangeText={(text) => updateDraft({ specialBaggageNotes: text })}
               />
             </View>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
+            <FareCard request={fareRequest} showNotice hourly={draft.serviceType === 'hourly-hire'} />
             <PrimaryButton title="CONTINUE TO CONTACT DETAILS" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -806,7 +1101,10 @@ export default function CustomerBookScreen() {
               </View>
               <Switch
                 value={draft.isPassengerBooker}
-                onValueChange={(val) => updateDraft({ isPassengerBooker: val })}
+                onValueChange={(val) => {
+                  updateDraft({ isPassengerBooker: val });
+                  if (val) fillFromAccount();
+                }}
                 trackColor={{ false: colors.charcoalSurface, true: colors.gold }}
                 thumbColor={colors.white}
               />
@@ -858,6 +1156,11 @@ export default function CustomerBookScreen() {
               </Text>
             </TouchableOpacity>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton title="REVIEW JOURNEY SPECIFICATION" onPress={handleNext} style={styles.nextBtn} />
           </View>
         )}
@@ -922,18 +1225,25 @@ export default function CustomerBookScreen() {
               </View>
             </View>
 
+            {/* The fare, with VAT on its own line */}
+            <FareCard request={fareRequest} showNotice hourly={draft.serviceType === 'hourly-hire'} />
+
             {/* Commercial notice */}
             <View style={styles.commercialNotice}>
               <Text style={styles.commercialTitle}>ℹ️ FORMAL BOOKING REQUEST</Text>
               <Text style={styles.commercialBody}>
-                Submitting creates a registered booking reference in our operations schedule. Our team will review your itinerary and issue an itemised quotation. No card payment is captured until you accept the quotation.
+                Submitting creates a registered booking reference in our operations schedule. You can pay the fare shown as soon as you submit, or later. Our team reviews your itinerary and confirms availability.
               </Text>
             </View>
 
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
             <PrimaryButton
-              title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : 'CONFIRM & SUBMIT REQUEST'}
-              onPress={handleSubmitBooking}
-              disabled={isSubmitting}
+              title="CONTINUE TO PAYMENT"
+              onPress={() => setStep(6)}
               style={styles.submitBtn}
             />
 
@@ -944,7 +1254,59 @@ export default function CustomerBookScreen() {
             />
           </View>
         )}
+
+        {/* ---------------- STEP 6: PAYMENT ---------------- */}
+        {step === 6 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Payment</Text>
+            <Text style={styles.stepSubtitle}>
+              Choose how you would like to pay the fare. Nothing is charged until you pay: choosing only tells us what to expect. Waiting time, parking, tolls and other charges that apply after your journey are added later.
+            </Text>
+
+            <FareCard request={fareRequest} hourly={draft.serviceType === 'hourly-hire'} />
+
+            {([
+              ['card', '💳', 'Pay by card now', 'Visa, Mastercard or debit card on a secure Stripe page, opened as soon as you send the request.'],
+              ['link', '✉️', 'Email me a payment link', `We email a secure link to ${draft.bookerEmail || 'you'}. Pay when ready, or forward it to whoever is paying.`],
+              ['cash', '💷', 'I will pay cash', 'To your chauffeur or at our office. We record it when it is received.'],
+              ['later', '🕓', 'Pay later', 'Use the payment link in your confirmation email, or pay from My Journeys.']
+            ] as const).map(([value, icon, title, hint]) => (
+              <TouchableOpacity
+                key={value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: payChoice === value }}
+                style={[styles.serviceOption, payChoice === value && styles.serviceOptionSelected]}
+                onPress={() => setPayChoice(value)}
+              >
+                <Text style={styles.serviceIcon}>{icon}</Text>
+                <View style={styles.serviceTextCol}>
+                  <Text style={styles.serviceName}>{title}</Text>
+                  <Text style={styles.serviceDesc}>{hint}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
+            <PrimaryButton
+              title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : payChoice === 'card' ? 'SEND REQUEST & PAY BY CARD' : 'CONFIRM & SUBMIT REQUEST'}
+              onPress={handleSubmitBooking}
+              disabled={isSubmitting}
+              style={styles.submitBtn}
+            />
+
+            <SecondaryButton
+              title="BACK TO REVIEW"
+              onPress={() => setStep(5)}
+              style={styles.editBtn}
+            />
+          </View>
+        )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -992,7 +1354,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: layout.cardBorderRadius,
     padding: spacing.md,
-    marginBottom: spacing.md
+    marginTop: spacing.md,
+    marginBottom: spacing.xs
   },
   errorBannerText: {
     color: '#F87171',
@@ -1153,12 +1516,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(215, 182, 93, 0.08)'
   },
   vehHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
     marginBottom: 6
   },
   vehName: {
+    flexShrink: 1,
     color: colors.white,
     fontFamily: typography.fontFamily.serif,
     fontSize: typography.fontSize.body,
@@ -1176,6 +1540,8 @@ const styles = StyleSheet.create({
     marginBottom: 6
   },
   specBadge: {
+    maxWidth: '100%',
+    flexShrink: 1,
     backgroundColor: colors.charcoalCard,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1184,11 +1550,13 @@ const styles = StyleSheet.create({
     borderColor: colors.charcoalBorder
   },
   specBadgeText: {
+    flexShrink: 1,
     color: colors.textSecondary,
     fontSize: 10,
     fontWeight: '600'
   },
   specBadgeGold: {
+    maxWidth: '100%',
     backgroundColor: 'rgba(215, 182, 93, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1201,7 +1569,21 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700'
   },
+  locBtn: {
+    alignSelf: 'flex-start',
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: 6,
+    minHeight: 36,
+    justifyContent: 'center'
+  },
+  locBtnText: { color: colors.gold, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   vehDesc: {
+    flexShrink: 1,
     color: colors.textSecondary,
     fontSize: typography.fontSize.xs,
     lineHeight: 16

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getChauffeurAvailability, requestChauffeurLeave } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -52,7 +53,7 @@ export default function ChauffeurAvailabilityPage() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading availability roster...</div>;
+    return <LoadingState message="Loading availability roster..." />;
   }
 
   return (

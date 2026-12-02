@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getChauffeurJobs } from '../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ChauffeurJobsPage() {
   const [jobs, setJobs] = useState<any[]>([]);
   const [filter, setFilter] = useState<'all' | 'active' | 'upcoming' | 'completed'>('all');
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     async function fetchJobs() {
       try {
@@ -21,7 +24,7 @@ export default function ChauffeurJobsPage() {
       }
     }
     fetchJobs();
-  }, []);
+  }, [tick]);
 
   const filteredJobs = jobs.filter((j) => {
     if (filter === 'active') {
@@ -73,7 +76,7 @@ export default function ChauffeurJobsPage() {
       </div>
 
       {loading ? (
-        <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading your assigned duties...</div>
+        <LoadingState message="Loading your assigned duties..." />
       ) : filteredJobs.length === 0 ? (
         <div style={{ background: '#161C24', border: '1px dashed #374151', borderRadius: '8px', padding: '40px', textAlign: 'center', color: '#9CA3AF' }}>
           No jobs found under the selected filter.

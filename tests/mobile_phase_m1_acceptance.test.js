@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const API_BASE = process.env.API_BASE_URL || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE_URL || 'http://localhost:4000';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -137,20 +137,34 @@ async function runMobilePhaseM1AcceptanceGate() {
   // -------------------------------------------------------------------------
   console.log('\nCriterion 3: Token Refresh & Concurrent Refresh Mutex');
 
+  assert.ok(custLogin.body.refreshToken, 'Login must issue a refresh token');
   const refreshRes = await request('/api/v1/auth/refresh', {
     method: 'POST',
-    body: JSON.stringify({ token: custToken })
+    body: JSON.stringify({ refreshToken: custLogin.body.refreshToken })
   });
   assert.strictEqual(refreshRes.status, 201, `Refresh failed: ${JSON.stringify(refreshRes.body)}`);
   assert.ok(refreshRes.body.token, 'Fresh JWT must be issued');
+  assert.ok(refreshRes.body.refreshToken && refreshRes.body.refreshToken !== custLogin.body.refreshToken, 'Refresh token must rotate');
   assert.ok(refreshRes.body.expiresInSeconds > 0);
 
-  // Expired / invalid token rejected
+  // Re-using a rotated (consumed) refresh token is rejected and revokes the whole family
+  const reuse = await request('/api/v1/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken: custLogin.body.refreshToken })
+  });
+  assert.strictEqual(reuse.status, 401, 'Refresh token reuse must fail with 401');
+  const afterReuse = await request('/api/v1/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken: refreshRes.body.refreshToken })
+  });
+  assert.strictEqual(afterReuse.status, 401, 'Reuse detection must revoke the descendant token too');
+
+  // An access token is not a refresh token; forged values are rejected
   const badRefresh = await request('/api/v1/auth/refresh', {
     method: 'POST',
-    body: JSON.stringify({ token: 'invalid.forged.jwt' })
+    body: JSON.stringify({ refreshToken: custToken })
   });
-  assert.strictEqual(badRefresh.status, 401, 'Forged refresh token must fail with 401');
+  assert.ok([400, 401].includes(badRefresh.status), 'Access token / forged value must not work as a refresh token');
   console.log('  [PASS] Token refresh endpoint verified; forged tokens strictly rejected');
 
   // -------------------------------------------------------------------------

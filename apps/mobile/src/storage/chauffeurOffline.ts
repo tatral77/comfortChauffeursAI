@@ -33,6 +33,10 @@ export interface ChauffeurJob {
     terminal?: string;
     meet_and_greet_sign?: string;
     landing_buffer_minutes?: number;
+    flightNumber?: string;
+    airportName?: string;
+    airportPointName?: string;
+    airportPointInstructions?: string;
   };
   notes?: string;
   vehicle_id?: string;
@@ -44,9 +48,12 @@ export interface QueuedOperationalEvent {
   eventId: string;
   jobId: string;
   bookingReference: string;
-  action: 'acknowledged' | 'en_route' | 'arrived' | 'passenger_onboard' | 'in_progress' | 'completed' | 'no_show';
+  action: 'acknowledged' | 'en_route' | 'arrived' | 'passenger_onboard' | 'in_progress' | 'completed' | 'no_show' | 'waiting_start' | 'waiting_end';
   occurredAt: string;
   notes?: string;
+  reason?: string;
+  stopReference?: string;
+  waitingResolution?: 'end_now' | 'discard';
   locationLat?: number;
   locationLng?: number;
   status: 'pending' | 'synced' | 'rejected';
@@ -145,6 +152,16 @@ export async function getCachedJobs(): Promise<ChauffeurJob[]> {
   return state.cachedJobs;
 }
 
+/** A random v4 id. The server uses it to ignore the same event if it arrives twice. */
+export function newEventId(): string {
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const h = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export async function queueOperationalEvent(
   jobId: string,
   bookingReference: string,
@@ -154,6 +171,10 @@ export async function queueOperationalEvent(
     locationLat?: number;
     locationLng?: number;
     occurredAt?: string;
+    reason?: string;
+    stopReference?: string;
+    waitingResolution?: 'end_now' | 'discard';
+    eventId?: string;
   }
 ): Promise<QueuedOperationalEvent> {
   // Disallow non-operational mutations offline
@@ -164,7 +185,9 @@ export async function queueOperationalEvent(
     'passenger_onboard',
     'in_progress',
     'completed',
-    'no_show'
+    'no_show',
+    'waiting_start',
+    'waiting_end'
   ];
   if (!allowedActions.includes(action)) {
     throw new Error(`Action '${action}' is not permitted in the offline operational event queue.`);
@@ -173,12 +196,15 @@ export async function queueOperationalEvent(
   const state = await getChauffeurOfflineState();
 
   const newEvent: QueuedOperationalEvent = {
-    eventId: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+    eventId: details?.eventId || newEventId(),
     jobId,
     bookingReference,
     action,
     occurredAt: details?.occurredAt || new Date().toISOString(),
     notes: details?.notes,
+    reason: details?.reason,
+    stopReference: details?.stopReference,
+    waitingResolution: details?.waitingResolution,
     locationLat: details?.locationLat,
     locationLng: details?.locationLng,
     status: 'pending',
@@ -188,9 +214,9 @@ export async function queueOperationalEvent(
 
   state.eventQueue.push(newEvent);
 
-  // Optimistically update cached job's service_status if present
+  // Optimistically update cached job's service_status if present (waiting is an overlay: the ride status is untouched)
   const jobIdx = state.cachedJobs.findIndex((j) => j.id === jobId);
-  if (jobIdx !== -1) {
+  if (jobIdx !== -1 && action !== 'waiting_start' && action !== 'waiting_end') {
     state.cachedJobs[jobIdx] = {
       ...state.cachedJobs[jobIdx],
       service_status: action
@@ -254,19 +280,37 @@ export async function replayEventQueue(
   for (const event of pending) {
     event.attempts += 1;
     try {
-      const url = `${apiBaseUrl}/api/v1/chauffeur/jobs/${event.jobId}/actions/${event.action}`;
+      // Every event carries its unique id, so a replay after a dropped connection can never be applied twice.
+      const isWaiting = event.action === 'waiting_start' || event.action === 'waiting_end';
+      const url = isWaiting
+        ? `${apiBaseUrl}/api/v1/chauffeur/jobs/${event.jobId}/waiting/${event.action === 'waiting_start' ? 'start' : 'end'}`
+        : `${apiBaseUrl}/api/v1/chauffeur/jobs/${event.jobId}/actions/${event.action}`;
       const res = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({
-          occurred_at: event.occurredAt,
-          location_lat: event.locationLat,
-          location_lng: event.locationLng,
-          notes: event.notes
-        })
+        body: JSON.stringify(
+          isWaiting
+            ? {
+                client_event_id: event.eventId,
+                occurred_at: event.occurredAt,
+                reason: event.reason,
+                stop_reference: event.stopReference,
+                notes: event.notes,
+                location_lat: event.locationLat,
+                location_lng: event.locationLng
+              }
+            : {
+                client_event_id: event.eventId,
+                occurred_at: event.occurredAt,
+                location_lat: event.locationLat,
+                location_lng: event.locationLng,
+                notes: event.notes,
+                waiting_resolution: event.waitingResolution
+              }
+        )
       });
 
       if (res.ok) {
@@ -275,7 +319,7 @@ export async function replayEventQueue(
       } else if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409) {
         // Job reassigned, cancelled, or illegal transition occurred while disconnected
         const errJson = await res.json().catch(() => ({ message: 'Server rejected action' }));
-        const reason = errJson.message || `HTTP ${res.status}: Action rejected by operations`;
+        const reason = errJson?.error?.message || errJson.message || `HTTP ${res.status}: Action rejected by operations`;
 
         event.status = 'rejected';
         event.rejectionReason = reason;
@@ -291,7 +335,8 @@ export async function replayEventQueue(
       // Offline / network failure
       remainingQueue.push(event);
       failedCount += 1;
-      // Stop further processing if network appears down
+      // Stop further processing if the network appears down, but keep every event not yet tried (order is preserved)
+      remainingQueue.push(...pending.slice(pending.indexOf(event) + 1));
       break;
     }
   }

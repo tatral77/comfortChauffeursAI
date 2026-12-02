@@ -1,0 +1,6 @@
+Booking through Mobile App
+
+1- Airport Drop off. Pickup locations should be blank and current location enabled.
+2- Date and time should have pickers
+3. Vehicle selection cards text is overflowing
+4. on booker and passenger information if i am travelling as lead passenger is enabled then logged in user's details should be filled automatically and data entry controls should be read only. 

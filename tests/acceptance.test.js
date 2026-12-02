@@ -1,3 +1,7 @@
+function requireDatabaseUrl() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (use a NON-production database).');
+  return process.env.DATABASE_URL;
+}
 /**
  * Comfort Chauffeurs — Phase 1 Acceptance Test Suite
  * Validating Acceptance Criteria 1 through 10
@@ -9,8 +13,7 @@ const path = require('path');
 
 // Test Configuration
 const poolerCs =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres';
+  requireDatabaseUrl();
 
 async function runAcceptanceTests() {
   console.log('===============================================================');
@@ -32,11 +35,11 @@ async function runAcceptanceTests() {
 
   const client = new Client({
     connectionString: poolerCs,
-    ssl: { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
   });
 
   await client.connect();
-  console.log('Connected to PostgreSQL Supabase database.\n');
+  console.log('Connected to the PostgreSQL database.\n');
 
   try {
     // -------------------------------------------------------------------------
@@ -212,7 +215,7 @@ async function runAcceptanceTests() {
     // -------------------------------------------------------------------------
     // TEST 9: Row Level Security (RLS) denies anonymous access to sensitive tables
     // -------------------------------------------------------------------------
-    console.log('\nTest 9: Supabase Row Level Security (RLS) enforcement');
+    console.log('\nTest 9: Row Level Security (RLS) enforcement');
     const rlsCheck = await client.query(`
       SELECT tablename, rowsecurity
       FROM pg_tables
@@ -226,7 +229,7 @@ async function runAcceptanceTests() {
 
     // Check no NEXT_PUBLIC secrets in web environment
     const webEnvExample = fs.readFileSync(path.join(__dirname, '../apps/api/.env.example'), 'utf8');
-    assert(!webEnvExample.includes('NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY'), 'Service role key is not exposed via NEXT_PUBLIC');
+    assert(!webEnvExample.includes('NEXT_PUBLIC_SERVICE_ROLE_KEY'), 'Service role key is not exposed via NEXT_PUBLIC');
 
     // -------------------------------------------------------------------------
     // TEST 10: URL redirects and Next.js route mapping

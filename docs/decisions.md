@@ -5,10 +5,10 @@
 
 ---
 
-## ADR 1: Dual-Mode Authentication (JWT Session & Supabase Auth Bridge)
+## ADR 1: Authentication (self-issued JWT sessions)
 - **Status:** Approved
-- **Context:** The application uses Supabase PostgreSQL as its persistent store and NestJS as the authoritative business API. Next.js App Router requires fast, SSR-compatible session evaluation.
-- **Decision:** Implement a dual-mode Auth Service in NestJS. It validates standard cryptographic JWT tokens (HMAC SHA-256 / RSA) issued by Supabase Auth or the internal bootstrap auth issuer. Passwords are never stored in plaintext (PBKDF2/bcrypt hashing). Tokens are delivered via `Authorization: Bearer <token>` or secure HTTP-only cookies.
+- **Context:** The application uses PostgreSQL as its persistent store and NestJS as the authoritative business API. Next.js App Router requires fast, SSR-compatible session evaluation.
+- **Decision:** Implement a dual-mode Auth Service in NestJS. It issues and validates its own signed JWT tokens (HMAC SHA-256). Passwords are never stored in plaintext (PBKDF2/bcrypt hashing). Tokens are delivered via `Authorization: Bearer <token>` or secure HTTP-only cookies.
 
 ---
 

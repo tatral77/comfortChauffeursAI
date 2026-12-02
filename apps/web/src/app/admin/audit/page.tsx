@@ -3,17 +3,20 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Clock, User, ArrowRight } from 'lucide-react';
 import { getAdminAuditLogs } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminAuditPage() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const tick = useLiveTick();
   useEffect(() => {
     getAdminAuditLogs(100)
       .then((data) => setLogs(data))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [tick]);
 
   return (
     <div>
@@ -34,7 +37,7 @@ export default function AdminAuditPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading audit records...</div>
+          <LoadingState message="Loading audit records..." />
         ) : logs.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No audit records found.</div>
         ) : (

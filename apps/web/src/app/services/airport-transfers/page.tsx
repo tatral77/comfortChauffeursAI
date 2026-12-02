@@ -1,4 +1,6 @@
 import React from 'react';
+import { ServiceExtras } from '../../../components/ServiceSections';
+import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Plane, Check, Clock, Shield, Calendar, ArrowRight } from 'lucide-react';
@@ -32,7 +34,7 @@ export default function AirportTransfersPage() {
         </div>
       </section>
 
-      <section className="section section-dark">
+      <section className="section tone-white public-light">
         <div className="container">
           <div
             style={{
@@ -65,14 +67,19 @@ export default function AirportTransfersPage() {
                   <span><strong>60 Minutes Complimentary Waiting Time:</strong> Take your time through immigration and baggage reclaim without rushing.</span>
                 </li>
               </ul>
-              <Link href="/book" className="btn btn-primary">
-                <Calendar size={16} />
-                <span>Book an Airport Transfer</span>
-              </Link>
+              <div className="cta-row cta-stack">
+                <Link href="/book" className="btn btn-primary">
+                  <Calendar size={16} />
+                  <span>Book an Airport Transfer</span>
+                </Link>
+                <Link href="/contact-us" className="btn btn-outline">
+                  <span>Contact Us</span>
+                </Link>
+              </div>
             </div>
 
             <div>
-              <img
+              <img loading="lazy" decoding="async"
                 src="/images/hero/slide-2.jpg"
                 alt="Airport Chauffeur Terminal Service"
                 style={{ width: '100%', height: 'auto', border: '1px solid #232B32' }}
@@ -143,18 +150,22 @@ export default function AirportTransfersPage() {
                 </tbody>
               </table>
             </div>
-            <p style={{ fontSize: '0.82rem', color: '#64748B', marginTop: '12px', textAlign: 'center' }}>
+            <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '12px', textAlign: 'center' }}>
               Note: Car park and drop-off charges are charged at cost. The 6-hour minimum for hourly hire does not apply to fixed-rate airport transfers.
             </p>
           </div>
 
-          <div style={{ textAlign: 'center' }}>
+          <div className="cta-row cta-center">
             <Link href="/book" className="btn btn-primary">
-              Book Your Airport Journey Now
+              <span>Book Your Airport Journey Now</span>
+            </Link>
+            <Link href="/contact-us" className="btn btn-outline">
+              <span>Contact Us</span>
             </Link>
           </div>
         </div>
       </section>
+      <ServiceExtras faqs={SERVICE_FAQS['airport-transfers']} topic="Airport transfer" />
     </>
   );
 }

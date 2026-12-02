@@ -1,12 +1,19 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail } from 'lucide-react';
-import { getAdminQuotes, createDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
+import { FileText, Plus, Send, CheckCircle2, AlertCircle, Clock, Trash2, Mail, Eye } from 'lucide-react';
+import { getAdminQuotes, createDraftQuote, deleteDraftQuote, issueQuote, sendQuoteEmail, getAdminBookings } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
+import { staffCall } from '@/lib/staffApi';
+
+const BASE_LINE = { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 };
 
 export default function AdminQuotesPage() {
+  const dlg = useDialogs();
   const searchParams = useSearchParams();
   const preselectedBookingId = searchParams?.get('bookingId');
 
@@ -17,14 +24,15 @@ export default function AdminQuotesPage() {
   // New Quote Drawer
   const [showDrawer, setShowDrawer] = useState(false);
   const [bookingId, setBookingId] = useState(preselectedBookingId || '');
-  const [lines, setLines] = useState<any[]>([
-    { lineType: 'base_fare', description: 'Executive Chauffeur Service', unitPriceGbp: 150, quantity: 1 },
-    { lineType: 'airport_fee', description: 'Airport Parking & Terminal Meet & Greet', unitPriceGbp: 25, quantity: 1 }
-  ]);
+  const [lines, setLines] = useState<any[]>([BASE_LINE]);
   const [inclusions, setInclusions] = useState('Chauffeur in professional attire\nBottled mineral water & onboard Wi-Fi\nFlight tracking & 60 mins complimentary wait time');
   const [exclusions, setExclusions] = useState('Additional wait time after complimentary allowance (£45/hr)\nUnscheduled route diversions');
   const [terms, setTerms] = useState('Payment terms: Commercial 14-day invoice or corporate card on file.');
   const [submitting, setSubmitting] = useState(false);
+  // Airport services offered at the chosen booking's airport, for adding to the quotation with the company's price and ours.
+  const [airportSvc, setAirportSvc] = useState<{ airportCode: string | null; services: any[] } | null>(null);
+  const saving = useRef(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
@@ -36,10 +44,7 @@ export default function AdminQuotesPage() {
       ]);
       setQuotes(qData);
       setBookings(bData);
-      if (preselectedBookingId) {
-        setBookingId(preselectedBookingId);
-        setShowDrawer(true);
-      }
+      if (preselectedBookingId && !preselectDone.current) { preselectDone.current = true; chooseBooking(preselectedBookingId, bData); }
     } catch (err) {
       console.error(err);
     } finally {
@@ -47,9 +52,48 @@ export default function AdminQuotesPage() {
     }
   };
 
+  const preselectDone = useRef(false);
+  const tick = useLiveTick();
   useEffect(() => {
     loadData();
-  }, []);
+    // A link from a booking opens the form once; saving, cancelling or a background refresh must not bring it back.
+    if (preselectedBookingId && !preselectDone.current) {
+      setBookingId(preselectedBookingId);
+      setShowDrawer(true);
+    }
+  }, [tick]);
+
+  const resetForm = () => {
+    setLines([BASE_LINE]);
+    setBookingId('');
+    setAirportSvc(null);
+  };
+
+  // Extras are quoted only when the customer asked for them: parking and meet and greet on airport
+  // transfers, and child seats on any booking. Prices are a starting point for staff to adjust.
+  const chooseBooking = (id: string, list: any[] = bookings) => {
+    setBookingId(id);
+    const j = list.find((b: any) => b.id === id)?.job;
+    const next: any[] = [BASE_LINE];
+    if (j?.airportParking) next.push({ lineType: 'airport_fee', description: 'Airport parking', unitPriceGbp: 25, quantity: 1 });
+    if (j?.meetAndGreet) next.push({ lineType: 'airport_fee', description: 'Terminal meet & greet', unitPriceGbp: 25, quantity: 1 });
+    if (j?.childSeats > 0) next.push({ lineType: 'other', description: j.childSeats === 1 ? 'Child seat' : 'Child seats', unitPriceGbp: 0, quantity: j.childSeats });
+    setLines(next);
+    setAirportSvc(null);
+    if (id) staffCall('GET', `admin/bookings/${encodeURIComponent(id)}/airport-services`).then((d) => { if (d?.airportCode) setAirportSvc(d); }).catch(() => setAirportSvc(null));
+  };
+
+  // An airport service line: the customer's price starts at our usual rate (before VAT); the company's price is entered by staff and stays internal.
+  const addAirportService = (code: string) => {
+    const svc = airportSvc?.services.find((x) => x.code === code);
+    if (!svc) return;
+    setLines((prev) => [...prev, {
+      lineType: 'airport_service', serviceCode: svc.code, description: `${svc.name}${airportSvc?.airportCode ? ` (${airportSvc.airportCode})` : ''}`,
+      unitPriceGbp: svc.suggestedNetPence != null ? (svc.suggestedNetPence / 100).toFixed(2) : '', unitCostGbp: '', supplierName: '', quantity: svc.suggestedQuantity || 1
+    }]);
+  };
+
+  const lineMargin = (l: any) => ((parseFloat(l.unitPriceGbp) || 0) - (parseFloat(l.unitCostGbp) || 0)) * (parseInt(l.quantity) || 1);
 
   const handleAddLine = () => {
     setLines([...lines, { lineType: 'custom', description: 'Additional Service Item', unitPriceGbp: 20, quantity: 1 }]);
@@ -71,10 +115,17 @@ export default function AdminQuotesPage() {
 
   const handleCreateDraft = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return; // a second click while the first save is still running
     if (!bookingId) {
-      alert('Please select a booking.');
+      dlg.notify('Please select a booking.', 'error');
       return;
     }
+    const missingCost = lines.find((l) => l.lineType === 'airport_service' && (l.unitCostGbp === '' || l.unitCostGbp === undefined || !(parseFloat(l.unitCostGbp) >= 0)));
+    if (missingCost) {
+      dlg.notify(`Enter the company price for ${missingCost.description} (what the supplier charges us).`, 'error');
+      return;
+    }
+    saving.current = true;
     setSubmitting(true);
     try {
       const formattedLines = lines.map((l) => ({
@@ -82,7 +133,8 @@ export default function AdminQuotesPage() {
         description: l.description,
         unitPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * 100),
         quantity: parseInt(l.quantity) || 1,
-        totalPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * (parseInt(l.quantity) || 1) * 100)
+        totalPricePence: Math.round((parseFloat(l.unitPriceGbp) || 0) * (parseInt(l.quantity) || 1) * 100),
+        ...(l.lineType === 'airport_service' ? { serviceCode: l.serviceCode, unitCostPence: Math.round((parseFloat(l.unitCostGbp) || 0) * 100), supplierName: (l.supplierName || '').trim() || undefined } : {})
       }));
 
       await createDraftQuote({
@@ -95,41 +147,57 @@ export default function AdminQuotesPage() {
       });
 
       setShowDrawer(false);
+      resetForm();
       await loadData();
-      alert('Draft quote created successfully.');
+      dlg.notify('Draft quotation saved. Issue it to the client from the list when you are ready.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to create quote.');
+      dlg.notify(err.message || 'Failed to create quote.', 'error');
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };
 
+  const handleDeleteDraft = async (quoteId: string) => {
+    if (!(await dlg.confirm({ title: 'Delete this draft', message: 'The draft quotation is deleted. The client has not seen it.', confirmLabel: 'Delete draft', danger: true }))) return;
+    setDeletingId(quoteId);
+    try {
+      await deleteDraftQuote(quoteId);
+      await loadData();
+      dlg.notify('Draft removed.', 'success');
+    } catch (err: any) {
+      dlg.notify(err.message || 'Failed to remove the draft.', 'error');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleIssue = async (quoteId: string) => {
-    if (!confirm('Issue this quotation to the client? An email notification will be queued.')) {
+    if (!(await dlg.confirm({ title: 'Issue this quotation', message: 'The client is told by email and can accept it online.', confirmLabel: 'Issue to client' }))) {
       return;
     }
     setIssuingId(quoteId);
     try {
       await issueQuote(quoteId);
       await loadData();
-      alert('Quotation successfully issued and email dispatched to customer.');
+      dlg.notify('Quotation issued and emailed to the customer.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to issue quote.');
+      dlg.notify(err.message || 'Failed to issue quote.', 'error');
     } finally {
       setIssuingId(null);
     }
   };
 
   const handleSendEmail = async (quoteId: string) => {
-    if (!confirm('Dispatch luxury quotation email to the client?')) {
+    if (!(await dlg.confirm({ title: 'Send the quotation email', message: 'Email this quotation to the client now?', confirmLabel: 'Send email' }))) {
       return;
     }
     setSendingEmailId(quoteId);
     try {
       const res = await sendQuoteEmail(quoteId);
-      alert(res.message || 'Quotation email successfully dispatched to customer.');
+      dlg.notify(res.message || 'Quotation email sent to the customer.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Failed to send quotation email.');
+      dlg.notify(err.message || 'Failed to send quotation email.', 'error');
     } finally {
       setSendingEmailId(null);
     }
@@ -171,11 +239,11 @@ export default function AdminQuotesPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading quotes...</div>
+          <LoadingState message="Loading quotes..." />
         ) : quotes.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No quotes generated yet.</div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+          <table style={{ width: '100%', minWidth: '980px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Ref</th>
@@ -229,7 +297,7 @@ export default function AdminQuotesPage() {
                     {new Date(q.createdAt).toLocaleDateString('en-GB')}
                   </td>
                   <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                       {q.status === 'draft' && (
                         <button
                           type="button"
@@ -240,6 +308,18 @@ export default function AdminQuotesPage() {
                         >
                           <Send size={12} />
                           <span>{issuingId === q.id ? 'Issuing...' : 'Issue to Client'}</span>
+                        </button>
+                      )}
+                      {q.status === 'draft' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDraft(q.id)}
+                          disabled={deletingId === q.id}
+                          className="icon-btn icon-btn-danger"
+                          title="Delete this draft"
+                          aria-label="Delete this draft"
+                        >
+                          <Trash2 size={17} aria-hidden="true" />
                         </button>
                       )}
                       {(q.status === 'issued' || q.status === 'accepted') && (
@@ -264,12 +344,12 @@ export default function AdminQuotesPage() {
                         </button>
                       )}
                       <Link
-                        href={`/customer/quotes/${q.id}`}
-                        target="_blank"
-                        className="btn btn-outline"
-                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                        href={`/admin/quotes/${q.id}`}
+                        className="icon-btn"
+                        title="Preview the quotation as the client sees it"
+                        aria-label="Preview quotation"
                       >
-                        Preview &rarr;
+                        <Eye size={17} aria-hidden="true" />
                       </Link>
                     </div>
                   </td>
@@ -321,7 +401,7 @@ export default function AdminQuotesPage() {
                 <select
                   required
                   value={bookingId}
-                  onChange={(e) => setBookingId(e.target.value)}
+                  onChange={(e) => chooseBooking(e.target.value)}
                   style={{ width: '100%', padding: '10px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.88rem' }}
                 >
                   <option value="">-- Choose a booking --</option>
@@ -348,7 +428,8 @@ export default function AdminQuotesPage() {
 
                 <div style={{ display: 'grid', gap: '8px' }}>
                   {lines.map((line, idx) => (
-                    <div key={idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div key={idx} style={line.lineType === 'airport_service' ? { border: '1px solid var(--color-gold-border)', padding: 8, background: 'rgba(215,182,93,0.04)' } : undefined}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <input
                         type="text"
                         placeholder="Description"
@@ -382,7 +463,38 @@ export default function AdminQuotesPage() {
                         </button>
                       )}
                     </div>
+                    {line.lineType === 'airport_service' && (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--color-gold)', textTransform: 'uppercase' }} title="Internal: never shown to the customer">Company price (£ each)</span>
+                        <input
+                          type="number" step="0.01" min={0} placeholder="What the supplier charges us" aria-label={`Company price for ${line.description}`}
+                          value={line.unitCostGbp}
+                          onChange={(e) => handleLineChange(idx, 'unitCostGbp', e.target.value)}
+                          style={{ width: 150, padding: '6px 8px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.85rem' }}
+                        />
+                        <input
+                          type="text" placeholder="Supplier (optional)" aria-label={`Supplier for ${line.description}`}
+                          value={line.supplierName}
+                          onChange={(e) => handleLineChange(idx, 'supplierName', e.target.value)}
+                          style={{ flex: 1, minWidth: 120, padding: '6px 8px', backgroundColor: '#141A1E', border: '1px solid var(--color-border)', color: '#FFF', fontSize: '0.85rem' }}
+                        />
+                        <span style={{ fontSize: '0.8rem', color: lineMargin(line) < 0 ? '#F87171' : '#4ADE80' }}>Margin £{lineMargin(line).toFixed(2)}</span>
+                      </div>
+                    )}
+                    </div>
                   ))}
+                  {airportSvc && airportSvc.services.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                      <label htmlFor="add-airport-service" style={{ fontSize: '0.8rem', color: '#CBD5E1' }}>Airport services at {airportSvc.airportCode}</label>
+                      <select
+                        id="add-airport-service" value="" onChange={(e) => { if (e.target.value) addAirportService(e.target.value); }}
+                        style={{ padding: '8px 10px', backgroundColor: '#141A1E', border: '1px solid var(--color-gold-border)', color: '#FFF', fontSize: '0.85rem' }}
+                      >
+                        <option value="">+ Add an airport service…</option>
+                        {airportSvc.services.map((x) => <option key={x.code} value={x.code} disabled={!!x.problem}>{x.name}{x.problem ? ` (${x.problem})` : ''}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -400,6 +512,12 @@ export default function AdminQuotesPage() {
                   <span>Calculated Total:</span>
                   <span>£{total.toFixed(2)}</span>
                 </div>
+                {lines.some((l) => l.lineType === 'airport_service') && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: '0.8rem', color: '#9AA4B2' }} title="Internal only">
+                    <span>Airport services margin (internal, before VAT):</span>
+                    <span>£{lines.filter((l) => l.lineType === 'airport_service').reduce((a, l) => a + lineMargin(l), 0).toFixed(2)}</span>
+                  </div>
+                )}
               </div>
 
               {/* Inclusions */}

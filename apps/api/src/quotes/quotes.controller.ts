@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Param,
   Body,
   UseGuards
@@ -80,6 +81,16 @@ export class QuotesController {
     return this.quotesService.createDraftQuote(dto as any, user);
   }
 
+  /** Only a draft can be removed; an issued quotation is part of the customer's record. */
+  @Delete(['quotes/:id', 'api/v1/admin/quotes/:id', 'admin/quotes/:id'])
+  @Roles('admin', 'operations')
+  async deleteDraft(
+    @Param('id') id: string,
+    @CurrentUser() user: UserProfile
+  ): Promise<{ success: boolean }> {
+    return this.quotesService.deleteDraftQuote(id, user);
+  }
+
   @Post(['quotes/:id/issue', 'api/v1/admin/quotes/:id/issue', 'admin/quotes/:id/issue'])
   @Roles('admin', 'operations')
   async issueQuote(
@@ -105,6 +116,13 @@ export class QuotesController {
     @CurrentUser() user: UserProfile
   ): Promise<QuoteVersionDto[]> {
     return this.quotesService.getQuotesForBooking(id, user);
+  }
+
+  /** The airport services offered at the booking's airport, for adding to a quotation (staff only). */
+  @Get(['admin/bookings/:id/airport-services', 'api/v1/admin/bookings/:id/airport-services'])
+  @Roles('admin', 'operations')
+  async airportServices(@Param('id') id: string) {
+    return this.quotesService.airportServicesForBooking(id);
   }
 
   // Customer & Portal

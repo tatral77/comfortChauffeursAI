@@ -2,13 +2,13 @@
 
 **Version:** 3.0 (Mobile Phase M3: Company Chauffeur Operations)  
 **Date:** 16 October 2026  
-**Technology Stack:** React Native 0.86.3 • Expo SDK 57 • TypeScript 5.4 • Expo Router • NestJS 10.x API • Supabase PostgreSQL
+**Technology Stack:** React Native 0.86.3 • Expo SDK 57 • TypeScript 5.4 • Expo Router • NestJS 10.x API • PostgreSQL
 
 ---
 
 ## 1. High-Level Architecture Overview
 
-Comfort Chauffeurs Mobile is built as a single universal mobile client (`apps/mobile`) in the monorepo, targeting both iOS and Android. It reuses the shared NestJS backend (`apps/api`), Supabase database, and typed contract package (`packages/contracts`).
+Comfort Chauffeurs Mobile is built as a single universal mobile client (`apps/mobile`) in the monorepo, targeting both iOS and Android. It reuses the shared NestJS backend (`apps/api`), PostgreSQL database, and typed contract package (`packages/contracts`).
 
 ```
 ComfortChauffeurs/

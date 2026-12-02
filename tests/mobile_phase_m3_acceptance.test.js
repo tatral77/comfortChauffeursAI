@@ -1,3 +1,7 @@
+function requireDatabaseUrl() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (use a NON-production database).');
+  return process.env.DATABASE_URL;
+}
 /**
  * Comfort Chauffeurs — Mobile Phase M3 Acceptance Gate Test Suite
  * Conforms with Section 120-135 and Section 226 of Comfort_Chauffeurs_Mobile_App_Development_Prompt.txt
@@ -17,10 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 
-const API_BASE = process.env.API_BASE_URL || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE_URL || 'http://localhost:4000';
 const poolerCs =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres.ogkisltpniyfhpndcsfr:Jaswal%40123%40123@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres';
+  requireDatabaseUrl();
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -51,7 +54,7 @@ async function runMobilePhaseM3AcceptanceGate() {
 
   const dbClient = new Client({
     connectionString: poolerCs,
-    ssl: { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
   });
   await dbClient.connect();
 
@@ -112,7 +115,7 @@ async function runMobilePhaseM3AcceptanceGate() {
     const ch2Id = ch2Db.rows[0].id;
 
     // Get an operational vehicle
-    const vehDb = await dbClient.query(`SELECT id, registration_plate FROM physical_vehicles WHERE operating_status = 'active' LIMIT 2`);
+    const vehDb = await dbClient.query(`SELECT id, registration_plate FROM physical_vehicles WHERE operating_status = 'active' AND mot_expiry_date > NOW() + INTERVAL '200 days' ORDER BY registration_plate LIMIT 2`);
     assert.ok(vehDb.rows.length >= 2, 'Need at least 2 active physical vehicles');
     const veh1Id = vehDb.rows[0].id;
     const veh2Id = vehDb.rows[1].id;
@@ -373,6 +376,12 @@ async function runMobilePhaseM3AcceptanceGate() {
     // Restore vehicle to active and resolve test defect for clean state
     await dbClient.query(`UPDATE defect_reports SET status = 'resolved' WHERE id = $1`, [defectRes.body.id]);
     await dbClient.query(`UPDATE physical_vehicles SET operating_status = 'active' WHERE id = $1`, [veh2Id]);
+    // Also close the dispatch escalation this test caused so repeated runs leave no clutter on the desk
+    await dbClient.query(
+      `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW()
+       WHERE task_type = 'defect_reported' AND reference_id = $1 AND status <> 'resolved'`,
+      [veh2Id]
+    );
 
     // 4c. Submit Transfer Expense
     const expenseRes = await request('/api/v1/chauffeur/expenses', {

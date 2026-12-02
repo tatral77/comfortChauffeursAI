@@ -8,6 +8,9 @@ import {
   progressChauffeurJob,
   submitChauffeurExpense
 } from '../../../../lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
+import { ChauffeurTripPanel } from '@/components/TripChargesPanels';
 
 const MILESTONES = [
   { key: 'planned', label: 'Assigned' },
@@ -52,9 +55,10 @@ export default function ChauffeurJobDetailPage() {
     }
   }
 
+  const tick = useLiveTick();
   useEffect(() => {
     if (id) loadJob();
-  }, [id]);
+  }, [id, tick]);
 
   async function handleAction(actionKey: string, notes?: string) {
     setSubmitting(true);
@@ -105,7 +109,7 @@ export default function ChauffeurJobDetailPage() {
   }
 
   if (loading) {
-    return <div style={{ color: '#D7B65D', padding: '40px 0' }}>Loading journey workspace...</div>;
+    return <LoadingState message="Loading journey workspace..." />;
   }
 
   if (!job) {
@@ -312,8 +316,17 @@ export default function ChauffeurJobDetailPage() {
               <div style={{ marginTop: '16px', background: '#1F2937', padding: '12px', borderRadius: '6px' }}>
                 <div style={{ fontSize: '0.75rem', color: '#9CA3AF', textTransform: 'uppercase' }}>Flight Details</div>
                 <div style={{ fontSize: '0.9rem', color: '#F3F4F6', marginTop: '2px' }}>
-                  Flight: {job.airport_details.flight_number || 'N/A'} &bull; Terminal: {job.airport_details.terminal || 'Main'}
+                  {job.airport_details.airportName ? `${job.airport_details.airportName} · ` : ''}Flight: {job.airport_details.flight_number || job.airport_details.flightNumber || 'N/A'} &bull; Terminal: {job.airport_details.terminal || 'Main'}{job.airport_details.airportPointName ? ` · ${job.airport_details.airportPointName}` : ''}
                 </div>
+              </div>
+            )}
+
+            {Array.isArray(job.services) && job.services.length > 0 && (
+              <div style={{ marginTop: '16px', background: '#1F2937', padding: '12px', borderRadius: '6px' }}>
+                <div style={{ fontSize: '0.75rem', color: '#9CA3AF', textTransform: 'uppercase' }}>Services requested</div>
+                {job.services.map((sv: any) => (
+                  <div key={sv.code} style={{ fontSize: '0.9rem', color: '#F3F4F6', marginTop: '2px' }}>{sv.description || sv.name}</div>
+                ))}
               </div>
             )}
 
@@ -393,6 +406,9 @@ export default function ChauffeurJobDetailPage() {
               </button>
             </div>
           </div>
+
+          {/* Mileage and costs for billing */}
+          <ChauffeurTripPanel jobId={job.id} status={job.service_status} />
 
           {/* Emergency Operations Protocol */}
           <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '20px' }}>

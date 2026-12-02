@@ -18,6 +18,8 @@ export class HealthController {
       status: 'ok',
       database: dbStatus,
       service: 'comfort-chauffeurs-api',
+      emailMode: process.env.EMAIL_TEST_MODE === 'true' ? 'capture' : 'live',
+      paymentProvider: process.env.STRIPE_SECRET_KEY ? (process.env.STRIPE_SECRET_KEY.includes('_test_') ? 'stripe-test' : 'stripe-live') : 'sandbox',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.floor(process.uptime())
     };

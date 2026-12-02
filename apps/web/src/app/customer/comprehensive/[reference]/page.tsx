@@ -1,418 +1,221 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import {
-  getComprehensiveBooking,
-  acceptItineraryRevision,
-  submitPartialCancellation,
-  submitVariationRequest
-} from '@/lib/api';
+import { getComprehensiveBooking, acceptItineraryRevision, submitVariationRequest, submitPartialCancellation } from '@/lib/api';
+import { Field, Notice, Panel, Pill, Stat, fmtDate, fmtWhen, input, poundsFromPence, td, th } from '@/components/EventUi';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { useDialogs } from '@/components/DialogProvider';
+import { useLiveTick } from '@/lib/useLiveTick';
 
-export default function ComprehensiveCustomerBookingPage() {
+const TYPE_LABEL: Record<string, string> = { transfer: 'Transfer', standby: 'Standby', disposal: 'Disposal', tour_day: 'Tour day' };
+const EVENT_LABEL: Record<string, string> = {
+  corporate_event: 'Corporate event', wedding: 'Wedding', private_tour: 'Private tour', vip_delegation: 'VIP delegation', diplomatic: 'Diplomatic mission', sports_arts: 'Sports and cultural event'
+};
+
+export default function CustomerEventBookingPage() {
+  const dlg = useDialogs();
   const params = useParams();
   const reference = params?.reference as string;
+  const [b, setB] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [cancelReason, setCancelReason] = useState('');
+  const [showChange, setShowChange] = useState(false);
+  const [changeText, setChangeText] = useState('');
+  const [showCancel, setShowCancel] = useState(false);
+  const [showOld, setShowOld] = useState(false);
 
-  const [booking, setBooking] = useState<any>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string>('');
-  const [actionMsg, setActionMsg] = useState<string>('');
-
-  // Partial Cancellation Modal State
-  const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
-  const [selectedJobIdsToCancel, setSelectedJobIdsToCancel] = useState<string[]>([]);
-  const [cancelReason, setCancelReason] = useState<string>('');
-  const [cancelling, setCancelling] = useState<boolean>(false);
-
-  // Variation Modal State
-  const [showVariationModal, setShowVariationModal] = useState<boolean>(false);
-  const [variationReason, setVariationReason] = useState<string>('');
-  const [variationDiffNotes, setVariationDiffNotes] = useState<string>('');
-  const [submittingVariation, setSubmittingVariation] = useState<boolean>(false);
-
-  const loadBooking = async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const load = useCallback(async () => {
     try {
-      const data = await getComprehensiveBooking(reference);
-      setBooking(data);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to fetch comprehensive booking details.');
+      setB(await getComprehensiveBooking(reference));
+      setError('');
+    } catch (e: any) {
+      setError(e.message || 'We could not load this booking.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    if (reference) {
-      loadBooking();
-    }
   }, [reference]);
+  const tick = useLiveTick();
+  useEffect(() => { if (reference) load(); }, [reference, load, tick]);
 
-  // Accept Latest Revision
-  const handleAcceptRevision = async (revNumber: number) => {
-    setActionMsg('');
-    setErrorMsg('');
-    try {
-      await acceptItineraryRevision(booking.id, revNumber);
-      setActionMsg(`Itinerary revision #${revNumber} accepted successfully. Status is now Confirmed.`);
-      await loadBooking();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to accept itinerary revision.');
-    }
+  const revisions: any[] = useMemo(() => b?.revisions || [], [b]);
+  const current = revisions.find((r) => r.status === 'issued') || revisions.find((r) => r.status === 'accepted');
+  const older = revisions.filter((r) => r !== current && r.status !== 'draft');
+  const jobs: any[] = b?.jobs || [];
+  const active = jobs.filter((j) => !j.isCancelled);
+  const pendingChange = (b?.variations || []).some((v: any) => v.status === 'pending');
+
+  const run = async (key: string, fn: () => Promise<any>, success: string) => {
+    setBusy(key); setError(''); setOk('');
+    try { await fn(); setOk(success); await load(); } catch (e: any) { setError(e.message || 'Something went wrong.'); } finally { setBusy(''); }
   };
 
-  // Submit Partial Cancellation
-  const handlePartialCancel = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedJobIdsToCancel.length === 0) {
-      alert('Please select at least one job to cancel.');
-      return;
-    }
-    setCancelling(true);
-    setActionMsg('');
-    setErrorMsg('');
-    try {
-      const res = await submitPartialCancellation(booking.id, {
-        cancelledJobIds: selectedJobIdsToCancel,
-        reason: cancelReason || 'Customer requested partial cancellation of specified vehicles'
-      });
-      setActionMsg(`Partial cancellation processed. Parent status is now: ${res.parentStatus}`);
-      setShowCancelModal(false);
-      setSelectedJobIdsToCancel([]);
-      setCancelReason('');
-      await loadBooking();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to process partial cancellation.');
-    } finally {
-      setCancelling(false);
-    }
-  };
-
-  // Submit Variation Request
-  const handleVariationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmittingVariation(true);
-    setActionMsg('');
-    setErrorMsg('');
-    try {
-      const activeRev = booking.revisions?.find((r: any) => r.status === 'issued' || r.status === 'accepted') || booking.revisions?.[0];
-      if (!activeRev) throw new Error('No active itinerary revision found.');
-
-      await submitVariationRequest(booking.id, {
-        baseRevisionId: activeRev.id,
-        customerReason: variationReason,
-        diffSummary: { notes: variationDiffNotes }
-      });
-      setActionMsg('Variation request submitted for dispatch review.');
-      setShowVariationModal(false);
-      setVariationReason('');
-      setVariationDiffNotes('');
-      await loadBooking();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to submit variation request.');
-    } finally {
-      setSubmittingVariation(false);
-    }
-  };
-
-  if (loading) {
+  if (loading) return <p style={{ padding: 40, color: '#5B6672' }}>Loading your event booking...</p>;
+  if (!b) {
     return (
-      <div className="min-h-screen bg-[#11161B] text-[#EDEDED] flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-10 h-10 border-2 border-[#D7B65D] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-sm text-[#A1A1AA]">Loading event itinerary...</p>
-        </div>
-      </div>
+      <Panel title="Event booking not found">
+        <p style={{ color: '#5B6672' }}>{error || 'We could not find that booking in your account.'}</p>
+        <Link href="/customer/bookings" className="btn btn-outline">Back to My Bookings</Link>
+      </Panel>
     );
   }
-
-  if (errorMsg && !booking) {
-    return (
-      <div className="min-h-screen bg-[#11161B] text-[#EDEDED] p-8 flex items-center justify-center">
-        <div className="max-w-md bg-[#192026] p-6 rounded-2xl border border-[#EF4444] text-center">
-          <h2 className="text-lg font-bold text-[#F87171] mb-2">Error Loading Itinerary</h2>
-          <p className="text-xs text-[#A1A1AA] mb-4">{errorMsg}</p>
-          <Link href="/book/comprehensive" className="text-xs text-[#D7B65D] underline">
-            Return to Multi-Vehicle Booking
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const latestRevision = booking?.revisions?.[0];
+  const ev = b.eventDetails || {};
 
   return (
-    <div className="min-h-screen bg-[#11161B] text-[#EDEDED] py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto space-y-8">
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[#192026] p-6 rounded-2xl border border-[#27313A]">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-serif text-[#D7B65D]">
-                {booking.eventDetails?.eventName || 'Comprehensive Event Itinerary'}
-              </h1>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                booking.status === 'confirmed'
-                  ? 'bg-[#14261C] text-[#4ADE80] border border-[#22C55E]'
-                  : booking.status === 'partially_cancelled'
-                  ? 'bg-[#3B151E] text-[#F87171] border border-[#EF4444]'
-                  : 'bg-[#27313A] text-[#D7B65D] border border-[#D7B65D]/30'
-              }`}>
-                {booking.status.toUpperCase()}
-              </span>
+    <div>
+      <p style={{ margin: '0 0 10px' }}><Link href="/customer/bookings" style={{ color: '#8A6A12', fontSize: '0.9rem' }}>&larr; My Bookings</Link></p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 14, marginBottom: 22 }}>
+        <div>
+          <div style={{ fontFamily: 'monospace', color: '#8A6A12', fontSize: '0.95rem' }}>{b.reference}</div>
+          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', margin: '2px 0 6px', color: '#1B2430' }}>{ev.eventName}</h1>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Pill text={b.status} />
+            <span style={{ color: '#5B6672', fontSize: '0.9rem' }}>{EVENT_LABEL[ev.eventType] || ev.eventType} · {fmtDate(ev.startDate)}{ev.endDate !== ev.startDate ? ` to ${fmtDate(ev.endDate)}` : ''}</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link href={`/customer/payments/${b.id}`} className="btn btn-outline" style={{ padding: '9px 18px', fontSize: '0.82rem' }}>Payments and receipts</Link>
+          <a href={BUSINESS_INFO.phoneTel} className="btn btn-outline" style={{ padding: '9px 18px', fontSize: '0.82rem' }}>Call {BUSINESS_INFO.phone}</a>
+        </div>
+      </div>
+
+      {error && <Notice kind="error" onClose={() => setError('')}>{error}</Notice>}
+      {ok && <Notice kind="success" onClose={() => setOk('')}>{ok}</Notice>}
+
+      {b.status === 'requested' && !current && (
+        <Notice kind="info">We have your request. Our team is checking availability and will send you an itinerary and quotation to accept. Nothing is confirmed or charged yet.</Notice>
+      )}
+
+      {/* quotation */}
+      {current && (
+        <Panel accent title={`Itinerary and quotation, version ${current.revision_number}`} right={<Pill text={current.status} />}>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr><th style={th}>Description</th><th style={{ ...th, textAlign: 'right' }}>Qty</th><th style={{ ...th, textAlign: 'right' }}>Price</th><th style={{ ...th, textAlign: 'right' }}>Total</th></tr></thead>
+              <tbody>
+                {(current.items || []).map((it: any) => (
+                  <tr key={it.id}>
+                    <td style={td}>{it.description}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{it.quantity}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{poundsFromPence(it.unit_price_pence)}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{poundsFromPence(it.total_price_pence)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={3} style={{ ...td, textAlign: 'right', color: '#5B6672' }}>Subtotal</td><td style={{ ...td, textAlign: 'right' }}>{poundsFromPence(current.total_net_pence)}</td></tr>
+                {Number(current.discount_pence) > 0 && <tr><td colSpan={3} style={{ ...td, textAlign: 'right', color: '#5B6672' }}>Discount</td><td style={{ ...td, textAlign: 'right' }}>-{poundsFromPence(current.discount_pence)}</td></tr>}
+                <tr><td colSpan={3} style={{ ...td, textAlign: 'right', color: '#5B6672' }}>VAT</td><td style={{ ...td, textAlign: 'right' }}>{poundsFromPence(current.tax_pence)}</td></tr>
+                <tr><td colSpan={3} style={{ ...td, textAlign: 'right', fontWeight: 700 }}>Total</td><td style={{ ...td, textAlign: 'right', fontWeight: 700, fontSize: '1.05rem' }}>{poundsFromPence(current.total_gross_pence)}</td></tr>
+              </tfoot>
+            </table>
+          </div>
+          {current.terms_snapshot && Object.keys(current.terms_snapshot).length > 0 && (
+            <div style={{ background: '#F7F4EC', border: '1px solid #E3DED0', padding: '12px 14px', marginTop: 14, fontSize: '0.85rem', color: '#36404A' }}>
+              {current.terms_snapshot.paymentPolicy && <div><strong>Payment:</strong> {current.terms_snapshot.paymentPolicy}</div>}
+              {current.terms_snapshot.cancellationPolicy && <div style={{ marginTop: 4 }}><strong>Cancellation:</strong> {current.terms_snapshot.cancellationPolicy}</div>}
             </div>
-            <p className="text-xs text-[#A1A1AA] mt-1">
-              Ref: <strong className="text-[#EDEDED]">{booking.reference}</strong> • Itinerary Revision v{booking.itineraryVersion}
+          )}
+          {current.status === 'issued' && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ color: '#5B6672', fontSize: '0.85rem', flex: '1 1 260px' }}>Accepting confirms the whole itinerary at this price. If you would like something different, use Request a change below instead.</span>
+              <button type="button" className="btn btn-primary" disabled={busy === 'accept'} onClick={() => run('accept', () => acceptItineraryRevision(b.id, current.revision_number), 'Itinerary accepted. Your event booking is now confirmed.')}>
+                {busy === 'accept' ? 'Confirming...' : 'Accept and confirm'}
+              </button>
+            </div>
+          )}
+          {current.status === 'accepted' && <p style={{ color: '#1F7A4A', margin: '14px 0 0', fontSize: '0.9rem' }}>Accepted {fmtWhen(current.accepted_at)}.</p>}
+          {older.length > 0 && (
+            <p style={{ margin: '14px 0 0' }}>
+              <button type="button" onClick={() => setShowOld(!showOld)} style={{ background: 'none', border: 'none', color: '#8A6A12', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}>{showOld ? 'Hide' : 'Show'} earlier versions ({older.length})</button>
             </p>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => setShowVariationModal(true)}
-              className="px-3 py-1.5 text-xs border border-[#27313A] text-[#EDEDED] hover:bg-[#27313A] rounded-xl transition-all"
-            >
-              Request Variation
-            </button>
-            <button
-              onClick={() => setShowCancelModal(true)}
-              className="px-3 py-1.5 text-xs border border-[#3B151E] text-[#F87171] hover:bg-[#3B151E] rounded-xl transition-all"
-            >
-              Cancel Specific Vehicles
-            </button>
-          </div>
-        </div>
-
-        {actionMsg && (
-          <div className="p-4 bg-[#14261C] border border-[#22C55E] text-[#86EFAC] rounded-xl text-sm">
-            ✓ {actionMsg}
-          </div>
-        )}
-
-        {/* Event Details Card */}
-        <div className="bg-[#192026] p-6 rounded-2xl border border-[#27313A] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-          <div>
-            <span className="text-[#A1A1AA] block uppercase text-[10px]">Date Range</span>
-            <span className="font-semibold">{booking.eventDetails?.startDate} to {booking.eventDetails?.endDate}</span>
-          </div>
-          <div>
-            <span className="text-[#A1A1AA] block uppercase text-[10px]">Organiser</span>
-            <span className="font-semibold">{booking.eventDetails?.organiserName}</span>
-          </div>
-          <div>
-            <span className="text-[#A1A1AA] block uppercase text-[10px]">Planning Total</span>
-            <span className="font-semibold">{booking.eventDetails?.planningPassengerTotal} Guests</span>
-          </div>
-          <div>
-            <span className="text-[#A1A1AA] block uppercase text-[10px]">Total Vehicles</span>
-            <span className="font-semibold">{booking.jobs?.length} Vehicles</span>
-          </div>
-        </div>
-
-        {/* Quotation & Revision Card */}
-        {latestRevision && (
-          <div className="bg-[#192026] p-6 rounded-2xl border border-[#27313A]">
-            <div className="flex justify-between items-center mb-4 border-b border-[#27313A] pb-3">
-              <div>
-                <h3 className="text-base font-serif text-[#D7B65D]">
-                  Quotation Revision #{latestRevision.revision_number}
-                </h3>
-                <span className="text-xs text-[#A1A1AA]">
-                  Status: <strong>{latestRevision.status.toUpperCase()}</strong>
-                </span>
-              </div>
-
-              {latestRevision.status === 'issued' && (
-                <button
-                  onClick={() => handleAcceptRevision(latestRevision.revision_number)}
-                  className="px-4 py-2 bg-[#D7B65D] text-[#11161B] text-xs font-bold rounded-xl hover:bg-[#E5C775] shadow-md transition-all"
-                >
-                  Accept Revision #{latestRevision.revision_number}
-                </button>
-              )}
-            </div>
-
-            <div className="flex justify-between items-center text-sm font-semibold">
-              <span className="text-[#A1A1AA]">Total Gross Amount:</span>
-              <span className="text-[#D7B65D] text-lg">
-                £{(latestRevision.total_gross_pence / 100).toFixed(2)}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Vehicle Movements List */}
-        <div className="space-y-4">
-          <h3 className="text-base font-serif text-[#EDEDED]">Planned Vehicle Deployments</h3>
-          {booking.jobs?.map((job: any) => (
-            <div
-              key={job.id}
-              className={`p-5 rounded-2xl border transition-all ${
-                job.isCancelled
-                  ? 'bg-[#1C1215] border-[#EF4444]/40 opacity-70'
-                  : 'bg-[#192026] border-[#27313A]'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
-                <div className="flex items-center gap-3">
-                  <span className="px-2.5 py-0.5 rounded bg-[#27313A] text-[#D7B65D] text-xs font-bold">
-                    Vehicle #{job.sequence}
-                  </span>
-                  <span className="text-sm font-medium">{job.vehicle?.name}</span>
-                  {job.isCancelled && (
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#3B151E] text-[#F87171] font-bold">
-                      CANCELLED
-                    </span>
-                  )}
-                </div>
-
-                <span className="text-xs text-[#A1A1AA]">
-                  Day {job.dayNumber} • {new Date(job.pickupAt).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#A1A1AA]">
-                <div>
-                  <strong>Pickup:</strong> {job.pickupAddress}
-                </div>
-                <div>
-                  <strong>Drop-off:</strong> {job.dropoffAddress}
-                </div>
-                <div>
-                  <strong>Passengers:</strong> {job.passengers} pax ({job.largeSuitcases} suitcases, {job.cabinBags} bags)
-                </div>
-                {job.leadPassengerName && (
-                  <div>
-                    <strong>Lead Contact:</strong> {job.leadPassengerName}
-                  </div>
-                )}
-              </div>
-
-              {job.isCancelled && job.cancellationReason && (
-                <div className="mt-3 text-xs text-[#FCA5A5] bg-[#3B151E]/40 p-2 rounded-lg">
-                  <strong>Cancellation Reason:</strong> {job.cancellationReason}
-                </div>
-              )}
+          )}
+          {showOld && older.map((r) => (
+            <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #EFEBDF', padding: '8px 0', fontSize: '0.88rem', color: '#5B6672' }}>
+              <span>Version {r.revision_number} · {fmtDate(r.issued_at)}</span><span>{poundsFromPence(r.total_gross_pence)} · <Pill text={r.status} /></span>
             </div>
           ))}
+        </Panel>
+      )}
+
+      {/* journeys */}
+      <Panel title={`Your vehicles and journeys (${active.length}${jobs.length !== active.length ? ` active of ${jobs.length}` : ''})`}
+        right={active.length > 0 && b.status !== 'cancelled' ? <button type="button" className="btn btn-outline" style={{ padding: '7px 14px', fontSize: '0.78rem' }} onClick={() => setShowCancel(!showCancel)}>{showCancel ? 'Close' : 'Cancel some journeys'}</button> : undefined}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+            <thead><tr>{showCancel && <th style={th} />}<th style={th}>#</th><th style={th}>Vehicle</th><th style={th}>Pickup</th><th style={th}>Drop-off</th><th style={th}>Passengers</th><th style={th}>Status</th></tr></thead>
+            <tbody>
+              {jobs.map((j) => (
+                <tr key={j.id} style={{ opacity: j.isCancelled ? 0.55 : 1 }}>
+                  {showCancel && <td style={td}>{!j.isCancelled && j.serviceStatus !== 'completed' && <input type="checkbox" aria-label={`Select journey ${j.sequence}`} checked={selected.includes(j.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, j.id] : selected.filter((x) => x !== j.id))} />}</td>}
+                  <td style={td}>{j.sequence}</td>
+                  <td style={td}>{j.vehicle?.name}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>Day {j.dayNumber} · {TYPE_LABEL[j.jobType] || j.jobType}</div></td>
+                  <td style={td}>{j.pickupAddress}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{fmtWhen(j.pickupAt)}</div></td>
+                  <td style={td}>{j.dropoffAddress}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{fmtWhen(j.dropoffAt)}</div></td>
+                  <td style={td}>{j.passengers}<div style={{ color: '#5B6672', fontSize: '0.8rem' }}>{j.largeSuitcases} large, {j.cabinBags} cabin</div></td>
+                  <td style={td}>{j.isCancelled ? <Pill text="cancelled" /> : j.assignedStatus === 'acknowledged' ? <Pill text="chauffeur confirmed" tone="good" /> : <Pill text="being arranged" tone="warn" />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-
-        {/* Partial Cancellation Modal */}
-        {showCancelModal && (
-          <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-            <div className="bg-[#192026] max-w-lg w-full p-6 rounded-2xl border border-[#27313A] shadow-2xl">
-              <h3 className="text-lg font-serif text-[#EDEDED] mb-2">Cancel Specific Vehicles</h3>
-              <p className="text-xs text-[#A1A1AA] mb-4">
-                Select the specific vehicle movements you wish to remove. Remaining vehicles and accepted terms will remain intact.
-              </p>
-
-              <div className="space-y-2 mb-4 max-h-48 overflow-y-auto">
-                {booking.jobs?.filter((j: any) => !j.isCancelled).map((job: any) => (
-                  <label key={job.id} className="flex items-center gap-3 p-2 bg-[#11161B] rounded-lg text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedJobIdsToCancel.includes(job.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedJobIdsToCancel([...selectedJobIdsToCancel, job.id]);
-                        } else {
-                          setSelectedJobIdsToCancel(selectedJobIdsToCancel.filter((id) => id !== job.id));
-                        }
-                      }}
-                      className="rounded text-[#D7B65D]"
-                    />
-                    <span>#{job.sequence} Day {job.dayNumber}: {job.vehicle?.name} ({job.pickupAddress} → {job.dropoffAddress})</span>
-                  </label>
-                ))}
-              </div>
-
-              <div className="mb-4">
-                <label className="block text-xs uppercase text-[#A1A1AA] mb-1">Reason for Cancellation</label>
-                <textarea
-                  rows={2}
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="e.g. Flight arrival cancelled for delegation group B"
-                  className="w-full bg-[#11161B] border border-[#27313A] rounded-xl p-2 text-xs outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCancelModal(false)}
-                  className="px-4 py-2 border border-[#27313A] text-xs text-[#A1A1AA] rounded-xl hover:text-white"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePartialCancel}
-                  disabled={cancelling}
-                  className="px-4 py-2 bg-[#EF4444] text-white text-xs font-bold rounded-xl hover:bg-[#DC2626]"
-                >
-                  {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
-                </button>
-              </div>
-            </div>
+        {showCancel && (
+          <div style={{ marginTop: 16, background: '#FFF7F5', border: '1px solid #F2C7C2', padding: 16 }}>
+            <Field label="Why are you cancelling?" hint="Cancellation charges, if any, follow the terms in your quotation. Our team confirms the amount with you.">
+              <textarea style={{ ...input, minHeight: 64 }} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+            </Field>
+            <button type="button" className="btn btn-primary" disabled={busy === 'cancel' || selected.length === 0 || cancelReason.trim().length < 3}
+              onClick={async () => { if (await dlg.confirm({ title: 'Cancel journeys', message: `Cancel ${selected.length} journey(s)? This cannot be undone online. Our team confirms any cancellation charge with you.`, confirmLabel: 'Cancel journeys', cancelLabel: 'Keep them', danger: true })) run('cancel', async () => { await submitPartialCancellation(b.id, { cancelledJobIds: selected, reason: cancelReason.trim() }); setSelected([]); setCancelReason(''); setShowCancel(false); }, 'The selected journeys have been cancelled.'); }}>
+              {busy === 'cancel' ? 'Cancelling...' : `Cancel ${selected.length || ''} selected`}
+            </button>
           </div>
         )}
+      </Panel>
 
-        {/* Variation Request Modal */}
-        {showVariationModal && (
-          <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-            <div className="bg-[#192026] max-w-lg w-full p-6 rounded-2xl border border-[#27313A] shadow-2xl">
-              <h3 className="text-lg font-serif text-[#EDEDED] mb-2">Request Itinerary Variation</h3>
-              <p className="text-xs text-[#A1A1AA] mb-4">
-                Submit timing, routing, or passenger count changes. Your current confirmed service remains active until changes are reviewed and quoted.
-              </p>
-
-              <div className="mb-4">
-                <label className="block text-xs uppercase text-[#A1A1AA] mb-1">Change Reason *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Schedule pushed back 2 hours due to summit extension"
-                  value={variationReason}
-                  onChange={(e) => setVariationReason(e.target.value)}
-                  className="w-full bg-[#11161B] border border-[#27313A] rounded-xl p-2 text-xs outline-none"
-                />
-              </div>
-
-              <div className="mb-4">
-                <label className="block text-xs uppercase text-[#A1A1AA] mb-1">Requested Timing & Movement Changes</label>
-                <textarea
-                  rows={3}
-                  value={variationDiffNotes}
-                  onChange={(e) => setVariationDiffNotes(e.target.value)}
-                  placeholder="Specify which vehicle and date requires adjustment..."
-                  className="w-full bg-[#11161B] border border-[#27313A] rounded-xl p-2 text-xs outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowVariationModal(false)}
-                  className="px-4 py-2 border border-[#27313A] text-xs text-[#A1A1AA] rounded-xl hover:text-white"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={handleVariationSubmit}
-                  disabled={submittingVariation}
-                  className="px-4 py-2 bg-[#D7B65D] text-[#11161B] text-xs font-bold rounded-xl hover:bg-[#E5C775]"
-                >
-                  {submittingVariation ? 'Submitting...' : 'Submit Variation Request'}
-                </button>
-              </div>
-            </div>
+      {/* change requests */}
+      <Panel title="Changes" right={b.status !== 'cancelled' && current ? <button type="button" className="btn btn-outline" style={{ padding: '7px 14px', fontSize: '0.78rem' }} disabled={pendingChange} onClick={() => setShowChange(!showChange)}>{pendingChange ? 'A request is being reviewed' : showChange ? 'Close' : 'Request a change'}</button> : undefined}>
+        {showChange && !pendingChange && (
+          <div style={{ marginBottom: 16 }}>
+            <Field label="What would you like to change?" hint="For example: add a vehicle on day 2, move the pickup to 08:00, change a drop-off address. We will review it and send a revised quotation if the price changes.">
+              <textarea style={{ ...input, minHeight: 90 }} value={changeText} onChange={(e) => setChangeText(e.target.value)} />
+            </Field>
+            <button type="button" className="btn btn-primary" disabled={busy === 'change' || changeText.trim().length < 5}
+              onClick={() => run('change', async () => { await submitVariationRequest(b.id, { baseRevisionId: current.id, customerReason: changeText.trim(), diffSummary: { note: changeText.trim() } }); setChangeText(''); setShowChange(false); }, 'Your change request has been sent to our team.')}>
+              {busy === 'change' ? 'Sending...' : 'Send change request'}
+            </button>
           </div>
         )}
-      </div>
+        {(b.variations || []).length === 0 && !showChange && <p style={{ color: '#5B6672', margin: 0 }}>No change requests. Your itinerary stays as quoted until you ask for something different.</p>}
+        {(b.variations || []).map((v: any) => (
+          <div key={v.id} style={{ borderTop: '1px solid #EFEBDF', padding: '10px 0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><span>{v.customer_reason}</span><Pill text={v.status} /></div>
+            <div style={{ color: '#5B6672', fontSize: '0.8rem' }}>Sent {fmtWhen(v.created_at)}{v.admin_review_notes ? ` · Our reply: ${v.admin_review_notes}` : ''}</div>
+          </div>
+        ))}
+        {(b.cancellations || []).map((c: any) => (
+          <div key={c.id} style={{ borderTop: '1px solid #EFEBDF', padding: '10px 0', fontSize: '0.9rem' }}>
+            Cancelled {JSON.parse(typeof c.cancelled_job_ids === 'string' ? c.cancelled_job_ids : JSON.stringify(c.cancelled_job_ids || [])).length} journey(s) on {fmtDate(c.created_at)}: {c.reason}
+            {Number(c.cancellation_fee_pence) > 0 && <span> · Fee {poundsFromPence(c.cancellation_fee_pence)}</span>}
+          </div>
+        ))}
+      </Panel>
+
+      {/* summary */}
+      <Panel title="Event details">
+        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
+          <Stat k="Organiser" v={<>{ev.organiserName}<div style={{ color: '#5B6672', fontSize: '0.82rem' }}>{ev.organiserEmail} · {ev.organiserPhone}</div></>} />
+          <Stat k="Passengers (approx.)" v={ev.planningPassengerTotal} />
+          {ev.billingParty && <Stat k="Invoice to" v={ev.billingParty} />}
+          {ev.onsiteCoordinatorName && <Stat k="On the day" v={<>{ev.onsiteCoordinatorName}<div style={{ color: '#5B6672', fontSize: '0.82rem' }}>{ev.onsiteCoordinatorPhone}</div></>} />}
+          {b.payment && <Stat k="Payments" v={<>{poundsFromPence(b.payment.totalPaidPence)} paid{b.payment.balanceDuePence ? <div style={{ color: '#5B6672', fontSize: '0.82rem' }}>{poundsFromPence(b.payment.balanceDuePence)} still to pay</div> : null}</>} />}
+        </div>
+        {ev.specialInstructions && <p style={{ margin: '16px 0 0', color: '#36404A', fontSize: '0.9rem' }}><strong>Notes:</strong> {ev.specialInstructions}</p>}
+      </Panel>
     </div>
   );
 }

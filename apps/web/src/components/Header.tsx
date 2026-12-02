@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Phone, Menu, X, Calendar } from 'lucide-react';
+import { Phone, Menu, X, Calendar, User, ChevronDown } from 'lucide-react';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { getStoredUser, syncSession } from '../lib/auth';
 
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
@@ -12,15 +14,78 @@ const NAV_LINKS = [
   { href: '/services', label: 'Services' },
   { href: '/our-fleet', label: 'Our Fleet' },
   { href: '/gallery', label: 'Gallery' },
+  { href: '/blog', label: 'Journal' },
   { href: '/contact-us', label: 'Contact Us' }
 ];
+
+const SERVICE_LINKS = [
+  { href: '/services/airport-transfers', label: 'Airport Transfers' },
+  { href: '/services/hourly-hire', label: 'Hourly Hire' },
+  { href: '/services/business-travel', label: 'Business Travel' },
+  { href: '/services/weddings', label: 'Weddings' },
+  { href: '/services/events', label: 'Events' },
+  { href: '/services/airport-meet-and-greet', label: 'Airport Meet & Greet' },
+  { href: '/services/executive-chauffeur', label: 'Executive Chauffeur' },
+  { href: '/services/corporate-accounts', label: 'Corporate Accounts' },
+  { href: '/book/comprehensive', label: 'Event & Multi-Vehicle Booking' },
+  { href: '/services', label: 'All Services' }
+];
+
+const navLinkStyle = (isActive: boolean): React.CSSProperties => ({
+  fontFamily: 'var(--font-serif)',
+  fontSize: '0.94rem',
+  letterSpacing: '0.025em',
+  whiteSpace: 'nowrap',
+  color: isActive ? 'var(--color-gold)' : '#FFFFFF',
+  borderBottom: isActive ? '2px solid var(--color-gold)' : '2px solid transparent',
+  padding: '6px 2px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '4px',
+  flexShrink: 0,
+  transition: 'color 0.2s, border-color 0.2s'
+});
 
 export const Header: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
+  const [scrolled, setScrolled] = useState(false);
+  // The Services menu opens when it is clicked and closes on a choice, a click elsewhere, Escape or a page change.
+  const [servicesOpen, setServicesOpen] = useState(false);
+  const servicesRef = useRef<HTMLDivElement>(null);
+  const closeServices = () => setServicesOpen(false);
+  useEffect(() => { setServicesOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!servicesOpen) return;
+    const onDown = (e: MouseEvent) => { if (servicesRef.current && !servicesRef.current.contains(e.target as Node)) setServicesOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setServicesOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [servicesOpen]);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  // Signed in? Then the portal bar under this header carries the account details, so no sign-in button here.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    const refresh = () => setSignedIn(!!getStoredUser());
+    refresh();
+    syncSession().then((u) => setSignedIn(!!u));
+    window.addEventListener('cc-auth-change', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('cc-auth-change', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   return (
     <header
+      className={`site-header${scrolled ? ' is-scrolled' : ''}`}
       style={{
         position: 'sticky',
         top: 0,
@@ -33,9 +98,12 @@ export const Header: React.FC = () => {
       <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 'var(--header-height)' }}>
         {/* Brand Logo */}
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }} aria-label="Comfort Chauffeurs Home">
-          <img
+          <Image
             src="/images/logo.png"
             alt="Comfort Chauffeurs"
+            width={201}
+            height={46}
+            priority
             className="header-logo-img"
             style={{ height: '46px', width: 'auto', objectFit: 'contain' }}
           />
@@ -54,10 +122,35 @@ export const Header: React.FC = () => {
         >
           {NAV_LINKS.map((link) => {
             const isActive = pathname === link.href || (link.href !== '/' && pathname?.startsWith(link.href));
+            if (link.href === '/services') {
+              return (
+                <div className="nav-dropdown" key={link.href} ref={servicesRef} data-open={servicesOpen ? 'true' : undefined}>
+                  <button
+                    type="button"
+                    className="main-nav-link"
+                    style={{ ...navLinkStyle(isActive), background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer' }}
+                    aria-haspopup="true"
+                    aria-expanded={servicesOpen}
+                    onClick={() => setServicesOpen((o) => !o)}
+                  >
+                    {link.label}
+                    <ChevronDown size={14} aria-hidden="true" style={{ transition: 'transform 0.2s', transform: servicesOpen ? 'rotate(180deg)' : 'none' }} />
+                  </button>
+                  <ul className="nav-dropdown-menu" aria-label="Services">
+                    {SERVICE_LINKS.map((sl) => (
+                      <li key={sl.href}>
+                        <Link href={sl.href} onClick={closeServices}>{sl.label}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            }
             return (
               <Link
                 key={link.href}
                 href={link.href}
+                className="main-nav-link"
                 style={{
                   fontFamily: 'var(--font-serif)',
                   fontSize: '0.94rem',
@@ -112,22 +205,26 @@ export const Header: React.FC = () => {
             <span className="phone-number-text" style={{ whiteSpace: 'nowrap' }}>{BUSINESS_INFO.phone}</span>
           </a>
 
-          <Link
-            href="/auth/login"
-            className="client-portal-link"
-            style={{
-              fontSize: '0.82rem',
-              color: 'var(--color-gold)',
-              border: '1px solid var(--color-gold-border)',
-              padding: '7px 12px',
-              fontFamily: 'var(--font-serif)',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}
-          >
-            Client Portal
-          </Link>
+          {!signedIn && (
+            <Link
+              href="/auth/login"
+              className="client-portal-link"
+              aria-label="Sign in to the client portal"
+              title="Client portal sign in"
+              style={{
+                width: '40px',
+                height: '40px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--color-gold)',
+                border: '1px solid var(--color-gold-border)',
+                flexShrink: 0
+              }}
+            >
+              <User size={18} aria-hidden="true" />
+            </Link>
+          )}
 
           <Link
             href="/book"
@@ -202,6 +299,13 @@ export const Header: React.FC = () => {
             <Calendar size={16} />
             <span>Book a Luxury Journey</span>
           </Link>
+          <Link
+            href="/book/comprehensive"
+            onClick={() => setMobileMenuOpen(false)}
+            style={{ textAlign: 'center', padding: '11px 18px', fontSize: '0.9rem', border: '1px solid var(--color-gold)', color: 'var(--color-gold)', fontFamily: 'var(--font-serif)', marginBottom: '4px' }}
+          >
+            Event &amp; Multi-Vehicle Booking
+          </Link>
 
           {NAV_LINKS.map((link) => (
             <Link
@@ -236,21 +340,23 @@ export const Header: React.FC = () => {
               <Phone size={18} />
               <span>{BUSINESS_INFO.phone}</span>
             </a>
-            <Link
-              href="/auth/login"
-              onClick={() => setMobileMenuOpen(false)}
-              style={{
-                textAlign: 'center',
-                padding: '10px',
-                border: '1px solid var(--color-gold)',
-                color: 'var(--color-gold)',
-                fontFamily: 'var(--font-serif)',
-                textDecoration: 'none',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              Client & Staff Portal
-            </Link>
+            {!signedIn && (
+              <Link
+                href="/auth/login"
+                onClick={() => setMobileMenuOpen(false)}
+                style={{
+                  textAlign: 'center',
+                  padding: '10px',
+                  border: '1px solid var(--color-gold)',
+                  color: 'var(--color-gold)',
+                  fontFamily: 'var(--font-serif)',
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Client & Staff Portal
+              </Link>
+            )}
             <Link
               href="/book"
               className="btn btn-primary"

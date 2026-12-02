@@ -7,9 +7,12 @@ interface VehicleCardProps {
   name: string;
   category: string;
   imageUrl?: any;
-  passengers: number;
-  luggage: number;
+  passengers?: number;
+  luggage?: number;
   cabinBags?: number;
+  /** Published labels from the fleet listing (not verified capacities), e.g. "4 Seats" */
+  seatLabel?: string;
+  bagLabel?: string;
   hourlyRate?: string;
   onSelect?: () => void;
   onPressDetails?: () => void;
@@ -22,6 +25,8 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   passengers,
   luggage,
   cabinBags,
+  seatLabel,
+  bagLabel,
   hourlyRate,
   onSelect,
   onPressDetails
@@ -29,7 +34,10 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   return (
     <View style={styles.card}>
       {imageUrl ? (
-        <Image source={imageUrl} style={styles.image} resizeMode="cover" />
+        // Fixed-ratio frame; the whole photo is always shown inside it (never cropped).
+        <View style={styles.imageFrame}>
+          <Image source={imageUrl} style={styles.imageFill} resizeMode="contain" accessibilityIgnoresInvertColors />
+        </View>
       ) : (
         <View style={styles.imagePlaceholder}>
           <Text style={styles.imagePlaceholderText}>MERCEDES-BENZ EXECUTIVE</Text>
@@ -50,16 +58,20 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
           )}
         </View>
 
-        {/* Vehicle verified capacities */}
+        {/* Published capacity labels (verified capacities are confirmed by the office) */}
         <View style={styles.specsRow}>
-          <View style={styles.specItem}>
-            <Text style={styles.specIcon}>👤</Text>
-            <Text style={styles.specText}>{passengers} Passengers</Text>
-          </View>
-          <View style={styles.specItem}>
-            <Text style={styles.specIcon}>🧳</Text>
-            <Text style={styles.specText}>{luggage} Large Luggage</Text>
-          </View>
+          {(seatLabel || passengers !== undefined) && (
+            <View style={styles.specItem}>
+              <Text style={styles.specIcon}>👤</Text>
+              <Text style={styles.specText}>{seatLabel ?? `${passengers} Passengers`}</Text>
+            </View>
+          )}
+          {(bagLabel || luggage !== undefined) && (
+            <View style={styles.specItem}>
+              <Text style={styles.specIcon}>🧳</Text>
+              <Text style={styles.specText}>{bagLabel ?? `${luggage} Large Luggage`}</Text>
+            </View>
+          )}
           {cabinBags !== undefined && (
             <View style={styles.specItem}>
               <Text style={styles.specIcon}>💼</Text>
@@ -108,10 +120,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3
   },
-  image: {
+  // Explicit sizing (not a spread of StyleSheet.absoluteFill, which is not an object on react-native-web)
+  imageFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     width: '100%',
-    height: 180,
-    backgroundColor: '#192026'
+    height: '100%'
+  },
+  imageFrame: {
+    width: '100%',
+    aspectRatio: 800 / 402,
+    backgroundColor: '#0E1215',
+    overflow: 'hidden'
   },
   imagePlaceholder: {
     width: '100%',

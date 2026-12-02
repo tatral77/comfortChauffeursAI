@@ -13,10 +13,13 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 import { clearChauffeurOfflineData } from '../../src/storage/chauffeurOffline';
+import { API_BASE_URL } from '../../src/api/client';
 
 interface ChauffeurProfile {
+  rating?: { average: number | null; reviews: number };
   id: string;
   callsign: string;
   full_name: string;
@@ -38,7 +41,7 @@ export default function ChauffeurAccountScreen() {
     async function loadProfile() {
       if (!token) return;
       try {
-        const res = await fetch('http://localhost:4000/api/v1/chauffeur/profile', {
+        const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/profile`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json'
@@ -90,6 +93,11 @@ export default function ChauffeurAccountScreen() {
             <>
               <Text style={styles.name}>{profile?.full_name || user?.fullName || 'Company Chauffeur'}</Text>
               <Text style={styles.callsign}>CALLSIGN: {profile?.callsign || 'CC-CH-01'}</Text>
+              {!!profile?.rating && (
+                <Text style={styles.callsign}>
+                  {profile.rating.reviews > 0 ? `RATING: ${profile.rating.average} / 5 (${profile.rating.reviews} reviews)` : 'RATING: no reviews yet'}
+                </Text>
+              )}
 
               <View style={styles.divider} />
 
@@ -129,6 +137,18 @@ export default function ChauffeurAccountScreen() {
         {/* Operational Self-Service Menu */}
         <View style={styles.menuSection}>
           <Text style={styles.menuSectionTitle}>OPERATIONAL TOOLS & LOGS</Text>
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => router.push('/(chauffeur)/reviews' as any)}
+          >
+            <Text style={styles.menuItemIcon}>★</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuItemLabel}>My ratings</Text>
+              <Text style={styles.menuItemSub}>What customers said about your journeys</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.menuItem}
@@ -192,6 +212,7 @@ export default function ChauffeurAccountScreen() {
         </View>
 
         {/* Workspace Switcher */}
+        <NotificationSettingsCard />
         <RoleSwitcher />
 
         {/* Secure Sign Out */}

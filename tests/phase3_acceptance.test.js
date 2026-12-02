@@ -14,7 +14,7 @@
 
 const assert = require('assert');
 
-const API_BASE = process.env.API_BASE || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.API_BASE || 'http://localhost:4000';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
@@ -154,8 +154,21 @@ async function runPhase3AcceptanceSuite() {
   ch3Id = c3.id;
   console.log(`  [PASS] Loaded Physical Vehicles (${lux.registration_plate}, ${vip.registration_plate}) and Chauffeurs (${c1.callsign}, ${c2.callsign})`);
 
+  // Earlier runs (and other suites) leave future reservations behind; free the shared test fleet so a random date
+  // cannot land on a busy slot. Only runs against the throw-away test database the suites already require.
+  if (process.env.DATABASE_URL) {
+    const { Client } = require('pg');
+    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
+    await c.connect();
+    await c.query(`UPDATE resource_reservations SET status = 'released' WHERE status IN ('hold','committed','overridden') AND end_time > NOW()`);
+    await c.query(`UPDATE assignments SET status = 'released', released_at = NOW() WHERE status IN ('assigned','acknowledged')`);
+    await c.query(`DELETE FROM resource_blocks WHERE end_time > NOW()`);
+    await c.query(`DELETE FROM leave_requests WHERE end_date > CURRENT_DATE`);
+    await c.end();
+  }
+
   // Dynamic date generator for complete test run idempotency (within active MOT window)
-  const offset = Math.floor(Math.random() * 180) + 10; // 10 to 190 days in future
+  const offset = Math.floor(Math.random() * 320) + 10; // 10 to 330 days in future (vehicles' MOT runs to Oct 2027)
   const baseDate = new Date(Date.now() + offset * 24 * 3600 * 1000);
   const dStr = (dayOffset, hourStr) => {
     const d = new Date(baseDate.getTime() + dayOffset * 24 * 3600 * 1000);
@@ -253,7 +266,15 @@ async function runPhase3AcceptanceSuite() {
   console.log('\nCriterion 3: Ineligibility Constraints Enforcement');
 
   // Test 3a: Excess verified passenger load
-  const excessLoadJobId = await createBooking(5, dStr(1, '10:00:00'), dStr(1, '12:00:00'));
+  // A booking can no longer ask for more passengers than the vehicle seats, so a job with an excess load is set up directly.
+  const excessLoadJobId = await createBooking(2, dStr(1, '10:00:00'), dStr(1, '12:00:00'));
+  {
+    const { Client } = require('pg');
+    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
+    await c.connect();
+    await c.query('UPDATE booking_jobs SET passengers = 5 WHERE id = $1', [excessLoadJobId]);
+    await c.end();
+  }
   const assignExcessLoad = await request('/admin/assignments', {
     method: 'POST',
     headers: { Authorization: `Bearer ${opsToken}` },
@@ -570,6 +591,12 @@ async function runPhase3AcceptanceSuite() {
   });
   assert.strictEqual(vehResolvedCheck.body.operating_status, 'active');
   console.log('  [PASS] Vehicle returned to active operating_status after defect resolution');
+
+  // Resolving the defect must also close its dispatch escalation (no leftover alerts)
+  const overviewAfter = await request('/admin/dispatch', { headers: { Authorization: `Bearer ${opsToken}` } });
+  const stillOpen = overviewAfter.body.escalation_tasks.filter((t) => t.reference_id === vehVipId && t.status !== 'resolved');
+  assert.strictEqual(stillOpen.length, 0, 'Escalation tasks must be resolved with the defect: ' + JSON.stringify(stillOpen.map((t) => [t.task_type, t.title, t.status, t.created_at])));
+  console.log('  [PASS] Dispatch escalations for the vehicle closed with the defect');
 
   console.log('\n===============================================================');
   console.log('PHASE 3 ACCEPTANCE GATE SUMMARY: ALL 8 CRITERIA PASSED');

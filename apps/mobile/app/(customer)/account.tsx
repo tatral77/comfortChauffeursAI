@@ -6,6 +6,7 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { RoleSwitcher } from '../../src/components/RoleSwitcher';
+import { NotificationSettingsCard } from '../../src/components/NotificationSettingsCard';
 import { useAuth } from '../../src/auth/AuthContext';
 
 export default function CustomerAccountScreen() {
@@ -41,6 +42,34 @@ export default function CustomerAccountScreen() {
         {/* Self-Service Section */}
         <View style={styles.menuCard}>
           <Text style={styles.menuSectionTitle}>CLIENT SELF-SERVICE</Text>
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => router.push('/(customer)/profile' as any)}
+          >
+            <View style={styles.menuLeft}>
+              <Text style={styles.menuIcon}>👤</Text>
+              <View>
+                <Text style={styles.menuLabel}>My Details & Security</Text>
+                <Text style={styles.menuDesc}>Edit your name and phone, change password, download or close</Text>
+              </View>
+            </View>
+            <Text style={styles.menuChevron}>→</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => router.push('/(public)/work-with-us' as any)}
+          >
+            <View style={styles.menuLeft}>
+              <Text style={styles.menuIcon}>🤝</Text>
+              <View>
+                <Text style={styles.menuLabel}>Work With Us</Text>
+                <Text style={styles.menuDesc}>Apply as a chauffeur or chauffeuring company, or follow your application</Text>
+              </View>
+            </View>
+            <Text style={styles.menuChevron}>→</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.menuItem}
@@ -91,7 +120,7 @@ export default function CustomerAccountScreen() {
             <View style={styles.menuLeft}>
               <Text style={styles.menuIcon}>📞</Text>
               <View>
-                <Text style={styles.menuLabel}>24/7 Mayfair Concierge</Text>
+                <Text style={styles.menuLabel}>Contact Our Team</Text>
                 <Text style={styles.menuDesc}>Direct operations hotline and email support</Text>
               </View>
             </View>
@@ -100,6 +129,7 @@ export default function CustomerAccountScreen() {
         </View>
 
         {/* Multi-role workspace switcher */}
+        <NotificationSettingsCard />
         <RoleSwitcher />
 
         {/* Sign Out */}
@@ -112,8 +142,8 @@ export default function CustomerAccountScreen() {
         />
 
         <View style={styles.metaSection}>
-          <Text style={styles.metaText}>Comfort Chauffeurs Mobile • SDK 57</Text>
-          <Text style={styles.metaSub}>Mayfair, London • Version 2.0.0 (Mobile Phase M2)</Text>
+          <Text style={styles.metaText}>Comfort Chauffeurs</Text>
+          <Text style={styles.metaSub}>London • Version 2.0.0</Text>
         </View>
       </ScrollView>
     </SafeAreaView>

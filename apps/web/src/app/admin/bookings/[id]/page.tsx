@@ -1,6 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AdminWaitingPanel } from '@/components/WaitingPanels';
+import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
+import BookingRequestsPanel from '@/components/admin/BookingRequestsPanel';
+import StatusTimeline from '@/components/StatusTimeline';
+import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -26,8 +31,12 @@ import {
   getBookingMessages,
   sendBookingMessage
 } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
+import { bookingKindLabel, isAirportService } from '@/lib/bookingLabels';
 
 export default function AdminBookingDetailPage() {
+  const dlg = useDialogs();
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
@@ -96,7 +105,7 @@ export default function AdminBookingDetailPage() {
       setNotesSaved(true);
       setTimeout(() => setNotesSaved(false), 3000);
     } catch (err: any) {
-      alert(err.message || 'Failed to save internal notes.');
+      dlg.notify(err.message || 'Failed to save internal notes.', 'error');
     } finally {
       setSavingNotes(false);
     }
@@ -112,14 +121,14 @@ export default function AdminBookingDetailPage() {
       setMessages((prev) => [...prev, created]);
       setNewMessage('');
     } catch (err: any) {
-      alert(err.message || 'Failed to post message.');
+      dlg.notify(err.message || 'Failed to post message.', 'error');
     } finally {
       setSendingMsg(false);
     }
   };
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading booking details...</div>;
+    return <LoadingState message="Loading booking details..." />;
   }
 
   if (error || !booking) {
@@ -175,6 +184,9 @@ export default function AdminBookingDetailPage() {
             >
               {booking.status}
             </span>
+            <span style={{ fontSize: '0.8rem', padding: '4px 10px', border: '1px solid var(--color-border)', color: '#E5E7EB' }}>
+              {bookingKindLabel(booking.bookingType, job?.serviceType)}
+            </span>
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
             Client: <strong>{booking.bookerName}</strong> &bull; {booking.bookerEmail} &bull; {booking.bookerPhone}
@@ -193,6 +205,8 @@ export default function AdminBookingDetailPage() {
         </div>
       </div>
 
+      <BookingRequestsPanel booking={booking} onChanged={loadBooking} />
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary & Internal Notes */}
         <div>
@@ -210,6 +224,13 @@ export default function AdminBookingDetailPage() {
             </h2>
 
             <div style={{ display: 'grid', gap: '16px', fontSize: '0.92rem' }}>
+              <div>
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Booking Type
+                </div>
+                <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{bookingKindLabel(booking.bookingType, job?.serviceType)}</div>
+              </div>
+
               <div>
                 <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
                   Requested Fleet Class
@@ -266,6 +287,23 @@ export default function AdminBookingDetailPage() {
                 </div>
               </div>
 
+              <div>
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Extras requested
+                </div>
+                <div style={{ color: '#FFFFFF', lineHeight: 1.6 }}>
+                  <div>Child seats: {job?.childSeats ? job.childSeats : 'none'}</div>
+                  {isAirportService(job?.serviceType) && (
+                    <>
+                      {(job?.services || []).length === 0 && <div>Airport services: none requested</div>}
+                      {(job?.services || []).map((sv: any) => (
+                        <div key={sv.code}>{sv.description || sv.name}: requested{typeof sv.netPence === 'number' ? ` (£${(sv.netPence / 100).toFixed(2)} + VAT £${((sv.vatPence || 0) / 100).toFixed(2)})` : ''}{sv.chargedWhen === 'after_trip' ? ', charged after the journey' : ''}</div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+
               {job?.airportDetails && (
                 <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '8px' }}>
                   <div style={{ color: 'var(--color-gold)', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.88rem', fontWeight: 600, marginBottom: '8px' }}>
@@ -283,6 +321,8 @@ export default function AdminBookingDetailPage() {
               )}
             </div>
           </div>
+
+          <StatusTimeline items={booking?.timeline || []} />
 
           {/* Internal Staff Notes */}
           <div
@@ -319,7 +359,7 @@ export default function AdminBookingDetailPage() {
                 }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                {notesSaved && <span style={{ color: '#4ADE80', fontSize: '0.82rem' }}>&check; Saved to audit ledger</span>}
+                {notesSaved && <span style={{ color: '#4ADE80', fontSize: '0.82rem' }}>&check; Notes saved</span>}
                 <div style={{ marginLeft: 'auto' }}>
                   <button
                     type="submit"
@@ -535,6 +575,12 @@ export default function AdminBookingDetailPage() {
           </div>
         </div>
       </div>
+      {booking && (
+        <div style={{ margin: '24px 0 0 0' }}>
+          <AdminTripChargesPanel bookingId={booking.id} />
+          <AdminWaitingPanel bookingId={booking.id} canRecalculate={!!getStoredUserForWaiting()?.roles?.some((r: string) => r === 'admin' || r === 'finance')} />
+        </div>
+      )}
     </div>
   );
 }

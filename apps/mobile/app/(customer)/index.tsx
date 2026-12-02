@@ -42,7 +42,7 @@ export default function CustomerHomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
         title={`Welcome, ${user?.fullName || 'Client'}`}
-        subtitle="Mayfair & London Airport Concierge"
+        subtitle="London chauffeur journeys and airport transfers"
         showRoleBadge
       />
 
@@ -129,7 +129,7 @@ export default function CustomerHomeScreen() {
         ) : activeBooking ? (
           <TouchableOpacity
             style={styles.activeCard}
-            onPress={() => router.push(`/(customer)/trip/${activeBooking.publicReference}` as any)}
+            onPress={() => router.navigate({ pathname: '/(customer)/trip/[reference]', params: { reference: activeBooking.publicReference } } as any)}
             activeOpacity={0.85}
           >
             <View style={styles.activeCardTopAccent} />

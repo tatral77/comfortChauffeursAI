@@ -1,9 +1,12 @@
 'use client';
 
+import { bookingKindLabel } from '@/lib/bookingLabels';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, Search, Filter, Clock, MapPin, Eye } from 'lucide-react';
 import { getAdminBookings } from '@/lib/api';
+import { LoadingState } from '@/components/LoadingState';
+import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function AdminBookingsListPage() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -12,7 +15,7 @@ export default function AdminBookingsListPage() {
   const [search, setSearch] = useState('');
 
   const fetchBookings = async () => {
-    setLoading(true);
+    if (!bookings.length) setLoading(true);
     try {
       const data = await getAdminBookings(statusFilter || undefined, search || undefined);
       setBookings(data);
@@ -23,9 +26,10 @@ export default function AdminBookingsListPage() {
     }
   };
 
+  const tick = useLiveTick();
   useEffect(() => {
     fetchBookings();
-  }, [statusFilter]);
+  }, [statusFilter, tick]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,6 +50,9 @@ export default function AdminBookingsListPage() {
 
         {/* Search & Filters */}
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <Link href="/admin/bookings/new" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
+            + New booking
+          </Link>
           <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
@@ -96,7 +103,7 @@ export default function AdminBookingsListPage() {
         }}
       >
         {loading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading bookings...</div>
+          <LoadingState message="Loading bookings..." />
         ) : bookings.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>No bookings matching your criteria.</div>
         ) : (
@@ -105,6 +112,7 @@ export default function AdminBookingsListPage() {
               <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Ref</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Booker</th>
+                <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Booking Type</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Vehicle</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Route</th>
                 <th style={{ padding: '12px 16px', color: 'var(--color-gold)' }}>Pickup Time</th>
@@ -117,11 +125,13 @@ export default function AdminBookingsListPage() {
                 <tr key={b.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                   <td style={{ padding: '12px 16px', color: 'var(--color-gold)', fontWeight: 600 }}>
                     {b.publicReference}
+                    {b.bookingType === 'comprehensive' && <div style={{ fontSize: '0.68rem', letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: 2 }}>Event booking</div>}
                   </td>
                   <td style={{ padding: '12px 16px', color: '#FFF' }}>
                     {b.bookerName} <br />
                     <span style={{ fontSize: '0.78rem', color: '#888' }}>{b.bookerEmail}</span>
                   </td>
+                  <td style={{ padding: '12px 16px', color: '#CCC' }}>{bookingKindLabel(b.bookingType, b.job?.serviceType)}</td>
                   <td style={{ padding: '12px 16px', color: '#CCC' }}>
                     {b.job?.vehicleName}
                   </td>
@@ -162,7 +172,7 @@ export default function AdminBookingsListPage() {
                   </td>
                   <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                     <Link
-                      href={`/admin/bookings/${b.id}`}
+                      href={b.bookingType === 'comprehensive' ? `/admin/comprehensive/${b.id}` : `/admin/bookings/${b.id}`}
                       className="btn btn-outline"
                       style={{ padding: '6px 14px', fontSize: '0.78rem' }}
                     >

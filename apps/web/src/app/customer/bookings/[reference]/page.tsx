@@ -1,6 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import CustomerPayments from '@/components/CustomerPayments';
+import ReviewPanel from '@/components/ReviewPanel';
+import { CustomerWaitingPanel } from '@/components/WaitingPanels';
+import { CustomerChargesPanel } from '@/components/TripChargesPanels';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -25,8 +29,11 @@ import {
   submitChangeRequest,
   submitCancellationRequest
 } from '@/lib/api';
+import { useDialogs } from '@/components/DialogProvider';
+import { LoadingState } from '@/components/LoadingState';
 
 export default function BookingDetailPage() {
+  const dlg = useDialogs();
   const params = useParams();
   const reference = params?.reference as string;
 
@@ -104,7 +111,7 @@ export default function BookingDetailPage() {
       setMessages((prev) => [...prev, created]);
       setNewMessage('');
     } catch (err: any) {
-      alert(err.message || 'Failed to send message.');
+      dlg.notify(err.message || 'Failed to send message.', 'error');
     } finally {
       setSendingMsg(false);
     }
@@ -121,7 +128,7 @@ export default function BookingDetailPage() {
       await loadData();
       setTimeout(() => setShowChangeModal(false), 2000);
     } catch (err: any) {
-      alert(err.message || 'Failed to submit change request.');
+      dlg.notify(err.message || 'Failed to submit change request.', 'error');
     } finally {
       setChangeSubmitting(false);
     }
@@ -138,14 +145,14 @@ export default function BookingDetailPage() {
       await loadData();
       setTimeout(() => setShowCancelModal(false), 2000);
     } catch (err: any) {
-      alert(err.message || 'Failed to submit cancellation request.');
+      dlg.notify(err.message || 'Failed to submit cancellation request.', 'error');
     } finally {
       setCancelSubmitting(false);
     }
   };
 
   if (loading) {
-    return <div style={{ padding: '60px', textAlign: 'center', color: '#888' }}>Loading reservation details...</div>;
+    return <LoadingState message="Loading reservation details..." />;
   }
 
   if (error || !booking) {
@@ -258,6 +265,28 @@ export default function BookingDetailPage() {
                   Vehicle Class
                 </div>
                 <div style={{ color: '#FFFFFF', fontWeight: 600 }}>{job?.vehicleName || 'Executive Chauffeur Vehicle'}</div>
+              </div>
+
+              <div data-testid="your-chauffeur">
+                <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Your Chauffeur
+                </div>
+                {booking.chauffeurName ? (
+                  <div style={{ color: '#FFFFFF', lineHeight: 1.6 }}>
+                    <div style={{ fontWeight: 600 }}>{booking.chauffeurName}</div>
+                    {booking.vehicleDescription && <div>{booking.vehicleDescription}</div>}
+                    {booking.vehicleReg && <div>Registration: <strong>{booking.vehicleReg}</strong></div>}
+                    {booking.chauffeurPhone && (
+                      <div>
+                        Phone: <a href={`tel:${String(booking.chauffeurPhone).replace(/[^+\d]/g, '')}`} style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>{booking.chauffeurPhone}</a>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ color: 'var(--color-text-muted)' }}>
+                    We will confirm your chauffeur, vehicle and registration here and by email as soon as your chauffeur has accepted the journey.
+                  </div>
+                )}
               </div>
 
               <div>
@@ -668,6 +697,10 @@ export default function BookingDetailPage() {
           </div>
         </div>
       )}
+      {reference && <CustomerChargesPanel reference={reference} />}
+      {reference && <CustomerWaitingPanel reference={reference} />}
+      {reference && <CustomerPayments reference={reference} />}
+      {reference && <ReviewPanel reference={reference} />}
     </div>
   );
 }

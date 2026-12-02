@@ -13,6 +13,17 @@ async function isSecureStoreAvailable(): Promise<boolean> {
   }
 }
 
+/** The airport point chosen for an airport pickup (arrivals) or drop-off (departures). */
+export interface DraftAirportPoint {
+  pointId: string;
+  airportCode: string;
+  airportName: string;
+  terminalName: string;
+  pointName: string;
+  address: string;
+  placeId?: string | null;
+}
+
 export interface BookingDraftState {
   serviceType: 'point-to-point' | 'airport-pickup' | 'airport-dropoff' | 'hourly-hire';
   vehicleSlug: string;
@@ -21,6 +32,16 @@ export interface BookingDraftState {
   pickupDate: string; // YYYY-MM-DD
   pickupTime: string; // HH:mm
   hourlyHours: number;
+  airportPoint: DraftAirportPoint | null;
+  /** Codes of the optional services chosen (for example windsor_suite). */
+  services: string[];
+  /** How many of a service (for example porters), by service code. */
+  serviceQuantities: Record<string, number>;
+  /** The passenger travels back too: full per-mile rate both ways. */
+  returnJourney: boolean;
+  returnAddress: string;
+  returnDate: string; // YYYY-MM-DD
+  returnTime: string; // HH:mm
   passengers: number;
   largeSuitcases: number;
   cabinBags: number;
@@ -42,6 +63,8 @@ export interface BookingDraftState {
   scheduledFlightArrivalDateTime: string;
   requestedChauffeurPickupDateTime: string;
   meetAndGreetRequested: boolean;
+  airportParkingRequested: boolean;
+  childSeats: number;
   signboardName: string;
   // Airport departure specific
   departureAirport: string;
@@ -57,7 +80,14 @@ export const initialBookingDraft: BookingDraftState = {
   dropoffAddress: '',
   pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
   pickupTime: '10:00',
-  hourlyHours: 6,
+  hourlyHours: 3,
+  airportPoint: null,
+  services: [],
+  serviceQuantities: {},
+  returnJourney: false,
+  returnAddress: '',
+  returnDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+  returnTime: '14:00',
   passengers: 1,
   largeSuitcases: 1,
   cabinBags: 1,
@@ -77,7 +107,9 @@ export const initialBookingDraft: BookingDraftState = {
   flightDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
   scheduledFlightArrivalDateTime: '',
   requestedChauffeurPickupDateTime: '',
-  meetAndGreetRequested: true,
+  meetAndGreetRequested: false,
+  airportParkingRequested: false,
+  childSeats: 0,
   signboardName: '',
   departureAirport: 'Heathrow (LHR)',
   scheduledFlightDepartureDateTime: '',

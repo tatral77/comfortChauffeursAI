@@ -6,23 +6,24 @@ import { colors, layout, spacing, typography } from '../../src/theme/tokens';
 import { BrandHeader } from '../../src/components/BrandHeader';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
 export default function ContactScreen() {
   const router = useRouter();
 
   const handleCall = () => {
-    Linking.openURL('tel:+442080904926').catch(() => {});
+    Linking.openURL(BUSINESS_INFO.phoneTel).catch(() => {});
   };
 
   const handleEmail = () => {
-    Linking.openURL('mailto:info@comfortchauffeur.com').catch(() => {});
+    Linking.openURL(BUSINESS_INFO.emailMailto).catch(() => {});
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
-        title="Concierge & Contact"
-        subtitle="24/7 Operations & Mayfair Headquarters"
+        title="Contact Us"
+        subtitle="Comfort Chauffeurs London"
         onBack={() => router.back()}
       />
 
@@ -31,17 +32,17 @@ export default function ContactScreen() {
           <View style={styles.goldAccentLine} />
           <View style={styles.tagRow}>
             <View style={styles.goldDot} />
-            <Text style={styles.cardPre}>24/7 PRIORITY ASSISTANCE</Text>
+            <Text style={styles.cardPre}>OPERATIONS TEAM</Text>
           </View>
-          <Text style={styles.cardTitle}>Operations & Dispatch Control</Text>
+          <Text style={styles.cardTitle}>Talk to our team</Text>
           <Text style={styles.cardBody}>
-            Our Mayfair operations desk monitors active transfers, flight arrivals, and chauffeur allocations 24 hours a
-            day, 365 days a year across Greater London and UK private airfields.
+            For short-notice changes to a booking, multi-vehicle journeys or a detailed itinerary, call or email our
+            operations team. {BUSINESS_INFO.operatingHours}
           </Text>
 
           <View style={styles.actionRow}>
             <PrimaryButton
-              title="CALL DISPATCH DESK"
+              title="CALL US"
               onPress={handleCall}
               style={styles.actionBtn}
             />
@@ -59,9 +60,9 @@ export default function ContactScreen() {
               <Text style={styles.iconText}>⌖</Text>
             </View>
             <View style={styles.detailTextCol}>
-              <Text style={styles.detailLabel}>London Headquarters</Text>
-              <Text style={styles.detailValue}>Comfort Chauffeurs Ltd</Text>
-              <Text style={styles.detailSub}>Berkeley Square House, Mayfair, London, W1J 6BD</Text>
+              <Text style={styles.detailLabel}>Office Address</Text>
+              <Text style={styles.detailValue}>{BUSINESS_INFO.name}</Text>
+              <Text style={styles.detailSub}>{BUSINESS_INFO.address}</Text>
             </View>
           </View>
 
@@ -72,9 +73,9 @@ export default function ContactScreen() {
               <Text style={styles.iconText}>✆</Text>
             </View>
             <View style={styles.detailTextCol}>
-              <Text style={styles.detailLabel}>Direct Concierge Hotline</Text>
-              <Text style={styles.detailValue}>+44 (0) 20 8090 4926</Text>
-              <Text style={styles.detailSub}>24 Hours Priority Booking & Flight Monitoring</Text>
+              <Text style={styles.detailLabel}>Telephone</Text>
+              <Text style={styles.detailValue}>{BUSINESS_INFO.phone}</Text>
+              <Text style={styles.detailSub}>{BUSINESS_INFO.operatingHours}</Text>
             </View>
           </View>
 
@@ -86,8 +87,8 @@ export default function ContactScreen() {
             </View>
             <View style={styles.detailTextCol}>
               <Text style={styles.detailLabel}>Electronic Enquiries</Text>
-              <Text style={styles.detailValue}>info@comfortchauffeur.com</Text>
-              <Text style={styles.detailSub}>Private Client & Corporate Account Management</Text>
+              <Text style={styles.detailValue}>{BUSINESS_INFO.email}</Text>
+              <Text style={styles.detailSub}>Private client and corporate enquiries</Text>
             </View>
           </View>
         </View>

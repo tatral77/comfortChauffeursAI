@@ -256,6 +256,13 @@ export class ComprehensiveJobDto {
   @IsString({ each: true })
   specialEquipment?: string[];
 
+  /** Child seats needed in this vehicle, 0 to 2. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  childSeats?: number;
+
   @IsOptional()
   @IsNumber()
   standbyDurationHours?: number;
@@ -415,4 +422,14 @@ export class PartialCancellationDto {
   @IsInt()
   @Min(0)
   cancellationFeePence?: number;
+}
+
+export class DecideVariationDto {
+  @IsString()
+  @IsIn(['approved', 'rejected'])
+  decision: 'approved' | 'rejected';
+
+  @IsString()
+  @IsNotEmpty()
+  notes: string;
 }

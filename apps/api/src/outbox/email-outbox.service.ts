@@ -1,6 +1,13 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import * as nodemailer from 'nodemailer';
+import * as fs from 'fs';
+import * as path from 'path';
+import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { THEME, LOGO_CID, esc, sectionTitle, detailsTable, messageBox, codeBox, emailLayout, plainFooter } from './email-theme';
+
+// Inline logo (CID attachment). Falls back to a text wordmark when the file is missing.
+const LOGO_PATH = path.resolve(__dirname, '../../assets/email-logo.png');
 
 export interface EmailOutboxPayload {
   reference?: string;
@@ -12,6 +19,12 @@ export interface EmailOutboxPayload {
   rawContent?: string;
   fullData?: Record<string, any>;
   submittedAt?: string;
+  /** Friendly emails (partner decisions): own heading, badge, button and plain-text body. */
+  heading?: string;
+  badge?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  plainText?: string;
   [key: string]: any;
 }
 
@@ -21,6 +34,7 @@ export class EmailOutboxService implements OnModuleInit {
   private transporter: nodemailer.Transporter | null = null;
   private workerRunning = false;
   private simulateOutage = false;
+  private readonly workerId = `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 
   constructor(private readonly db: DatabaseService) {}
 
@@ -46,7 +60,10 @@ export class EmailOutboxService implements OnModuleInit {
     const isTestMode = process.env.EMAIL_TEST_MODE === 'true';
     const host = process.env.SMTP_HOST;
 
-    if (host && !isTestMode) {
+    if (this.usesResend()) {
+      this.logger.log('Email provider: Resend (HTTPS API). Set EMAIL_PROVIDER=smtp to go back to the mail server.');
+      this.transporter = nodemailer.createTransport({ streamTransport: true, buffer: true });
+    } else if (host && !isTestMode) {
       const port = parseInt(process.env.SMTP_PORT || '465', 10);
       const secure = process.env.SMTP_SECURE === 'true' || port === 465;
 
@@ -57,7 +74,10 @@ export class EmailOutboxService implements OnModuleInit {
         auth: {
           user: process.env.SMTP_USER,
           pass: process.env.SMTP_PASSWORD
-        }
+        },
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 30000
       });
       this.logger.log(`Configured production SMTP transport (${host}:${port}, secure=${secure})`);
     } else {
@@ -91,13 +111,22 @@ export class EmailOutboxService implements OnModuleInit {
     let processedCount = 0;
 
     try {
+      // Lease rows with SKIP LOCKED so several API/worker instances never send the same mail.
       const pendingRes = await this.db.query(
-        `SELECT * FROM email_outbox
-         WHERE status IN ('pending', 'failed')
-           AND next_attempt_at <= NOW()
-           AND attempts < max_attempts
-         ORDER BY created_at ASC
-         LIMIT 10`
+        `UPDATE email_outbox
+         SET locked_by = $1, locked_until = NOW() + INTERVAL '2 minutes'
+         WHERE id IN (
+           SELECT id FROM email_outbox
+           WHERE status IN ('pending', 'failed')
+             AND next_attempt_at <= NOW()
+             AND attempts < max_attempts
+             AND (locked_until IS NULL OR locked_until < NOW())
+           ORDER BY created_at ASC
+           LIMIT 10
+           FOR UPDATE SKIP LOCKED
+         )
+         RETURNING *`,
+        [this.workerId]
       );
 
       for (const item of pendingRes.rows) {
@@ -113,9 +142,38 @@ export class EmailOutboxService implements OnModuleInit {
     return processedCount;
   }
 
+  /**
+   * Reserved and test domains (RFC 2606/6761) can never be real mailboxes. Demo accounts and automated
+   * tests use them, so when real email is switched on we suppress them instead of sending junk and
+   * collecting bounces on the business mailbox. EMAIL_ALLOW_RESERVED_DOMAINS=true disables this.
+   */
+  private isReservedTestRecipient(address: string): boolean {
+    const domain = (address.split('@').pop() || '').toLowerCase().trim();
+    return (
+      /(^|\.)(example\.(com|net|org)|invalid|test|example|localhost)$/.test(domain) ||
+      domain === 'localhost'
+    );
+  }
+
   async deliverItem(item: any): Promise<boolean> {
     const payload: EmailOutboxPayload =
       typeof item.payload === 'object' ? item.payload : JSON.parse(item.payload);
+
+    // Real email mode only: skip addresses that cannot exist
+    if (
+      process.env.EMAIL_TEST_MODE !== 'true' &&
+      process.env.EMAIL_ALLOW_RESERVED_DOMAINS !== 'true' &&
+      this.isReservedTestRecipient(String(item.recipient || ''))
+    ) {
+      await this.db.query(
+        `UPDATE email_outbox
+         SET status = 'suppressed', last_error = 'Not sent: reserved/test domain', locked_by = NULL, locked_until = NULL, updated_at = NOW()
+         WHERE id = $1`,
+        [item.id]
+      );
+      this.logger.warn(`Outbox email ${item.id} suppressed (test/reserved domain recipient).`);
+      return true;
+    }
 
     // If outage simulation is active, trigger failure
     if (this.simulateOutage) {
@@ -139,16 +197,25 @@ export class EmailOutboxService implements OnModuleInit {
         (item.template && item.template.toLowerCase().includes('quote')) ||
         (payload.type && payload.type.toString().toLowerCase().includes('quote'));
 
+      const hasLogo = fs.existsSync(LOGO_PATH);
       const plainText = isQuote
         ? this.buildQuotationPlainText(payload, item)
-        : this.buildDefaultPlainText(payload, item);
+        : payload.plainText
+          ? `${payload.plainText}${plainFooter()}`
+          : this.buildDefaultPlainText(payload, item);
 
       const htmlContent = isQuote
-        ? this.renderQuotationEmail(payload, item)
-        : this.renderLuxuryEmail(payload, item);
+        ? this.renderQuotationEmail(payload, item, hasLogo)
+        : this.renderLuxuryEmail(payload, item, hasLogo);
 
       if (!this.transporter) {
         this.setupTransporter();
+      }
+
+      // EMAIL_PROVIDER=resend sends over HTTPS through Resend; the default (smtp) uses the mail server settings below.
+      if (this.usesResend()) {
+        const id = await this.sendViaResend({ from: `"Comfort Chauffeurs" <${fromEmail}>`, to: toRecipient, replyTo: safeReplyTo, subject: safeSubject, text: plainText, html: htmlContent, withLogo: hasLogo });
+        return this.markSent(item, id);
       }
 
       const info = await this.transporter!.sendMail({
@@ -157,10 +224,44 @@ export class EmailOutboxService implements OnModuleInit {
         replyTo: safeReplyTo,
         subject: safeSubject,
         text: plainText,
-        html: htmlContent
+        html: htmlContent,
+        attachments: hasLogo
+          ? [{ filename: 'comfort-chauffeurs-logo.png', path: LOGO_PATH, cid: LOGO_CID, contentDisposition: 'inline' as const }]
+          : []
       });
 
-      const messageId = info.messageId || `test-msg-${Date.now()}`;
+      return this.markSent(item, info.messageId);
+    } catch (err: any) {
+      await this.recordFailure(item, err);
+      return false;
+    }
+  }
+
+  /** True when real email goes through Resend instead of the SMTP server. Test mode never uses it. */
+  private usesResend(): boolean {
+    return (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase() === 'resend' && process.env.EMAIL_TEST_MODE !== 'true';
+  }
+
+  /** Resend's HTTPS API (no mail ports needed). The logo goes as an inline image the email refers to by its content id. */
+  private async sendViaResend(m: { from: string; to: string; replyTo: string; subject: string; text: string; html: string; withLogo: boolean }): Promise<string> {
+    const key = process.env.RESEND_API_KEY;
+    if (!key) throw new Error('RESEND_API_KEY is not set (EMAIL_PROVIDER=resend).');
+    const body: Record<string, any> = { from: m.from, to: [m.to], reply_to: m.replyTo, subject: m.subject, text: m.text, html: m.html };
+    if (m.withLogo) body.attachments = [{ filename: 'comfort-chauffeurs-logo.png', content: fs.readFileSync(LOGO_PATH).toString('base64'), content_id: LOGO_CID }];
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000)
+    });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${json?.message || json?.name || 'unknown error'}`);
+    return String(json.id || `resend-${Date.now()}`);
+  }
+
+  private async markSent(item: any, providerMessageId?: string): Promise<boolean> {
+    {
+      const messageId = providerMessageId || `test-msg-${Date.now()}`;
       await this.db.query(
         `UPDATE email_outbox
          SET status = 'sent',
@@ -168,24 +269,26 @@ export class EmailOutboxService implements OnModuleInit {
              provider_message_id = $1,
              sent_at = NOW(),
              last_error = NULL,
+             locked_by = NULL,
+             locked_until = NULL,
+             payload = CASE WHEN $3::boolean AND template IN ('claim_verification', 'email_verification', 'password_reset')
+                            THEN jsonb_build_object('type', payload->>'type', 'redacted', true)
+                            ELSE payload END,
              updated_at = NOW()
          WHERE id = $2`,
-        [messageId, item.id]
+        [messageId, item.id, process.env.EMAIL_TEST_MODE !== 'true']
       );
 
       this.logger.log(`Outbox email ${item.id} successfully sent (Message-ID: ${messageId})`);
       return true;
-    } catch (err: any) {
-      await this.recordFailure(item, err);
-      return false;
     }
   }
 
   private async recordFailure(item: any, err: any) {
     const nextAttempts = item.attempts + 1;
     const isExhausted = nextAttempts >= item.max_attempts;
-    // Exponential backoff: 10s, 30s, 90s, 270s...
-    const backoffSeconds = Math.pow(3, nextAttempts) * 10;
+    // Exponential backoff: 30s, 90s, 270s... capped at 30 minutes, so a mail-server outage of hours is waited out.
+    const backoffSeconds = Math.min(Math.pow(3, nextAttempts) * 10, 30 * 60);
     const nextAttemptAt = new Date(Date.now() + backoffSeconds * 1000);
     const newStatus = isExhausted ? 'exhausted' : 'failed';
 
@@ -200,6 +303,8 @@ export class EmailOutboxService implements OnModuleInit {
              attempts = $2,
              next_attempt_at = $3,
              last_error = $4,
+             locked_by = NULL,
+             locked_until = NULL,
              updated_at = NOW()
          WHERE id = $5`,
         [newStatus, nextAttempts, nextAttemptAt, err.message, item.id]
@@ -209,269 +314,132 @@ export class EmailOutboxService implements OnModuleInit {
     }
   }
 
-  private renderLuxuryEmail(payload: EmailOutboxPayload, item: any): string {
-    const ref = payload.reference || payload.invoiceNumber || payload.receiptNumber || 'N/A';
+  private renderLuxuryEmail(payload: EmailOutboxPayload, item: any, hasLogo = false): string {
+    const ref = payload.reference || payload.invoiceNumber || payload.receiptNumber || '';
     const rawType = (payload.type || payload.event || item.template || 'notification').toString().toLowerCase();
-    const subAt = payload.submittedAt
-      ? new Date(payload.submittedAt).toUTCString()
-      : new Date().toUTCString();
-    const sName = payload.senderName || payload.customerName || 'Client';
-    const sEmail = payload.senderEmail || payload.customerEmail || item.recipient || '';
+    const template = String(item.template || '').toLowerCase();
+    const submitted = payload.submittedAt ? new Date(payload.submittedAt) : new Date();
+    const dateLine = submitted.toLocaleString('en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Europe/London'
+    });
+    const sName = payload.senderName || payload.customerName || '';
+    const sEmail = payload.senderEmail || payload.customerEmail || '';
     const fullData = (payload.fullData && typeof payload.fullData === 'object') ? payload.fullData : {};
     const sPhone = payload.senderPhone || fullData.phone || fullData.bookerPhone || '';
     const webBaseUrl = process.env.WEB_BASE_URL || 'https://comfortchauffeur.com';
+    const bodyText = String(payload.rawContent || payload.message || '');
 
-    // Determine badge label and header title
-    let headerTitle = 'Operational Notification';
-    let badgeLabel = 'DISPATCH NOTICE';
+    let title = 'Notification';
+    let badge = 'Notice';
+    let clientFacing = true;
 
-    if (rawType.includes('booking_acknowledgment') || rawType.includes('booking_customer')) {
-      headerTitle = 'Booking Request Received';
-      badgeLabel = 'CLIENT CONFIRMATION';
+    if (rawType.includes('partner_decision')) {
+      title = payload.heading || 'Your application';
+      badge = payload.badge || 'Partner application';
+    } else if (rawType.includes('booking_acknowledgment') || rawType.includes('booking_customer')) {
+      title = 'Booking Request Received';
+      badge = 'Client confirmation';
     } else if (rawType.includes('booking')) {
-      headerTitle = 'New Booking Request';
-      badgeLabel = 'DISPATCH NOTICE';
+      title = 'New Booking Request';
+      badge = 'Office notice';
+      clientFacing = false;
     } else if (rawType.includes('contact_acknowledgement') || rawType.includes('contact_ack')) {
-      headerTitle = 'Thank You For Contacting Us';
-      badgeLabel = 'ENQUIRY CONFIRMATION';
+      title = 'Thank You For Contacting Us';
+      badge = 'Enquiry received';
     } else if (rawType.includes('contact')) {
-      headerTitle = 'New Client Website Enquiry';
-      badgeLabel = 'CONCIERGE NOTICE';
-    } else if (rawType.includes('quote_issued')) {
-      headerTitle = 'Quotation Prepared';
-      badgeLabel = 'OFFICIAL QUOTATION';
+      title = 'New Website Enquiry';
+      badge = 'Office notice';
+      clientFacing = false;
+    } else if (rawType.includes('acceptance_confirmation')) {
+      title = 'Quotation Accepted';
+      badge = 'Client confirmation';
     } else if (rawType.includes('quote_accepted')) {
-      headerTitle = 'Quotation Accepted by Client';
-      badgeLabel = 'BOOKING CONFIRMED';
-    } else if (rawType.includes('claim_verification')) {
-      headerTitle = 'Account Security Verification';
-      badgeLabel = 'SECURITY VERIFICATION';
+      title = 'Quotation Accepted by Client';
+      badge = 'Office notice';
+      clientFacing = false;
+    } else if (rawType.includes('password_reset')) {
+      title = 'Reset Your Password';
+      badge = 'Account security';
+    } else if (rawType.includes('verification')) {
+      title = 'Verify Your Email';
+      badge = 'Account security';
+    } else if (rawType.includes('payment_link')) {
+      title = 'Your Secure Payment Link';
+      badge = 'Payment';
+    } else if (rawType.includes('refund')) {
+      title = 'Refund Update';
+      badge = 'Refund';
     } else if (rawType.includes('payment')) {
-      headerTitle = 'Payment Confirmation Receipt';
-      badgeLabel = 'FINANCIAL RECEIPT';
+      title = 'Payment Receipt';
+      badge = 'Receipt';
     }
 
-    // Build Journey / Request detail rows
-    let detailRows = '';
-    const addDetailRow = (label: string, val: string | undefined | null, highlight = false) => {
-      if (!val) return;
-      detailRows += `
-        <tr>
-          <td style="padding: 10px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; width: 35%;">${this.escapeHtml(label)}</td>
-          <td style="padding: 10px 14px; border-bottom: 1px solid #232B32; color: ${highlight ? '#D7B65D' : '#FFFFFF'}; font-size: 13px; font-weight: ${highlight ? '700' : '500'};">${this.escapeHtml(val)}</td>
-        </tr>
-      `;
+    const money = (pence: unknown) => `£${(Number(pence) / 100).toFixed(2)}`;
+    const rows: Array<{ label: string; value: string; highlight?: boolean }> = [];
+    const add = (label: string, value: unknown, highlight = false) => {
+      if (value === undefined || value === null || value === '') return;
+      rows.push({ label, value: String(value), highlight });
     };
 
-    if (fullData.vehicleDisplayName) {
-      addDetailRow('Vehicle', fullData.vehicleDisplayName, true);
-    }
-    if (fullData.serviceType) {
-      addDetailRow('Service Type', fullData.serviceType.replace(/_/g, ' ').toUpperCase());
-    }
-    if (fullData.pickupAddress) {
-      const pickupCombined = fullData.pickupDateTime
-        ? `${fullData.pickupAddress} (${fullData.pickupDateTime})`
-        : fullData.pickupAddress;
-      addDetailRow('Pickup Location', pickupCombined);
-    }
-    if (fullData.dropoffAddress) {
-      const dropoffCombined = fullData.requestedDropoffDateTime
-        ? `${fullData.dropoffAddress} (${fullData.requestedDropoffDateTime})`
-        : fullData.dropoffAddress;
-      addDetailRow('Drop-off Location', dropoffCombined);
-    }
+    add('Vehicle', fullData.vehicleDisplayName, true);
+    add('Service', fullData.serviceType ? String(fullData.serviceType).replace(/[_-]/g, ' ').toUpperCase() : '');
+    add('Pickup', fullData.pickupAddress ? `${fullData.pickupAddress}${fullData.pickupDateTime ? ` (${fullData.pickupDateTime})` : ''}` : '');
+    add('Drop-off', fullData.dropoffAddress ? `${fullData.dropoffAddress}${fullData.requestedDropoffDateTime ? ` (${fullData.requestedDropoffDateTime})` : ''}` : '');
     if (fullData.passengers !== undefined) {
-      const capacityStr = `${fullData.passengers} Passenger(s) • ${fullData.largeSuitcases || 0} Large • ${fullData.cabinBags || 0} Cabin`;
-      addDetailRow('Capacity', capacityStr);
+      add('Passengers and luggage', `${fullData.passengers} passenger(s), ${fullData.largeSuitcases || 0} large, ${fullData.cabinBags || 0} cabin`);
     }
-    if (fullData.hourlyHours) {
-      addDetailRow('Duration', `${fullData.hourlyHours} Hours As Directed`);
-    }
+    add('Duration', fullData.hourlyHours ? `${fullData.hourlyHours} hours as directed` : '');
     if (fullData.airportDetails && typeof fullData.airportDetails === 'object') {
       const ap = fullData.airportDetails;
       if (ap.airport || ap.flightNumber) {
-        addDetailRow('Flight Details', `${ap.airline || ''} ${ap.flightNumber || ''} (${ap.airport || ''} ${ap.terminal || ''})`.trim());
+        add('Flight', `${ap.airline || ''} ${ap.flightNumber || ''} (${ap.airport || ''} ${ap.terminal || ''})`.replace(/\s+/g, ' ').trim());
       }
-      if (ap.meetAndGreetRequested && ap.signboardName) {
-        addDetailRow('Meet & Greet', `Signboard: "${ap.signboardName}"`);
-      }
+      if (ap.meetAndGreetRequested && ap.signboardName) add('Meet and greet', `Signboard: ${ap.signboardName}`);
     }
-    if (fullData.totalFormatted) {
-      addDetailRow('Quoted Total', `£${fullData.totalFormatted}`, true);
-    }
-    if (fullData.expiresAt) {
-      addDetailRow('Valid Until', fullData.expiresAt);
-    }
-    if (fullData.amountPence) {
-      addDetailRow('Amount Paid', `£${(fullData.amountPence / 100).toFixed(2)}`, true);
-    }
-    if (fullData.paymentStatus) {
-      addDetailRow('Payment Status', fullData.paymentStatus.toUpperCase(), true);
-    }
+    add('Quoted total', fullData.totalFormatted ? (String(fullData.totalFormatted).startsWith('£') ? fullData.totalFormatted : `£${fullData.totalFormatted}`) : '', true);
+    add('Valid until', fullData.expiresAt);
+    add('Amount paid', fullData.amountPence ? money(fullData.amountPence) : '', true);
+    add('Payment status', fullData.paymentStatus ? String(fullData.paymentStatus).toUpperCase() : '', true);
 
-    // Verification Code Box
-    let verificationBox = '';
     const token = fullData.token || payload.token;
-    if (token) {
-      verificationBox = `
-        <div style="background: #0E1215; border: 1px dashed #D7B65D; border-radius: 6px; padding: 20px; text-align: center; margin: 24px 0;">
-          <div style="font-size: 11px; letter-spacing: 2px; color: #8E9BA6; text-transform: uppercase; margin-bottom: 8px;">Your Verification Code</div>
-          <div style="font-size: 34px; letter-spacing: 8px; color: #D7B65D; font-family: 'Courier New', Courier, monospace; font-weight: 700;">${this.escapeHtml(token)}</div>
-          <div style="font-size: 11px; color: #8E9BA6; margin-top: 8px;">This code expires in 24 hours. For security, never share it with anyone.</div>
-        </div>
-      `;
+    const firstUrl = (bodyText.match(/https?:\/\/[^\s<>"]+/) || [])[0];
+
+    let content = '';
+    if (!clientFacing && (sName || sEmail || sPhone)) {
+      content += `<div style="margin:0 0 22px 0;">${sectionTitle('Client')}${detailsTable([
+        { label: 'Name', value: sName },
+        { label: 'Email', value: sEmail },
+        { label: 'Phone', value: String(sPhone) }
+      ])}</div>`;
+    }
+    if (token) content += codeBox(String(token), 'This code expires in 15 minutes. Never share it with anyone.');
+    if (bodyText) content += messageBox(clientFacing ? 'Summary' : 'Details', bodyText);
+    if (rows.length) content += `<div style="margin:22px 0;">${sectionTitle('Journey and request details')}${detailsTable(rows)}</div>`;
+
+    let cta: { label: string; url: string } | undefined;
+    if (rawType.includes('password_reset') && firstUrl) cta = { label: 'Reset password', url: firstUrl };
+    else if (rawType.includes('verification') && firstUrl) cta = { label: 'Verify email', url: firstUrl };
+    else if (rawType.includes('payment_link') && firstUrl) cta = { label: 'Pay securely', url: firstUrl };
+    else if (payload.ctaUrl) cta = { label: payload.ctaLabel || 'Open', url: String(payload.ctaUrl) };
+    else if (clientFacing && !token) cta = { label: 'Contact us', url: BUSINESS_INFO.emailMailto };
+
+    if (clientFacing && !token) {
+      content += `<p style="font-family:${'Mulish, Arial, sans-serif'};font-size:13px;color:${THEME.muted};line-height:1.7;margin:22px 0 0 0;">Need to change anything? Call <a href="${esc(BUSINESS_INFO.phoneTel)}" style="color:${THEME.gold};text-decoration:none;">${esc(BUSINESS_INFO.phone)}</a> or reply to this email${template ? '' : ''} and quote your reference.</p>`;
     }
 
-    // User Message / Note Body
-    let messageBox = '';
-    const bodyText = payload.rawContent || payload.message || '';
-    if (bodyText) {
-      messageBox = `
-        <div style="margin: 22px 0;">
-          <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #D7B65D; text-transform: uppercase; margin-bottom: 8px;">Message / Summary</div>
-          <div style="background: #182026; border-left: 3px solid #D7B65D; border-radius: 0 6px 6px 0; padding: 16px 18px; color: #E2E8F0; font-size: 13.5px; line-height: 1.65; white-space: pre-wrap; font-family: 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${this.escapeHtml(bodyText)}</div>
-        </div>
-      `;
-    }
-
-    // Structured Grid Box
-    let detailsTable = '';
-    if (detailRows) {
-      detailsTable = `
-        <div style="margin: 22px 0;">
-          <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #D7B65D; text-transform: uppercase; margin-bottom: 8px;">Journey & Request Details</div>
-          <table role="presentation" style="width: 100%; border-collapse: collapse; background: #182026; border: 1px solid #232B32; border-radius: 6px; overflow: hidden;">
-            <tbody>
-              ${detailRows}
-            </tbody>
-          </table>
-        </div>
-      `;
-    }
-
-    // Client Details Card
-    let clientCard = '';
-    if (sName || sEmail || sPhone) {
-      clientCard = `
-        <table role="presentation" style="width: 100%; border-collapse: collapse; background: #182026; border: 1px solid #232B32; border-radius: 6px; margin: 16px 0;">
-          <tr>
-            <td style="padding: 12px 16px;">
-              <div style="font-size: 10px; color: #8E9BA6; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 4px;">Client Details</div>
-              <div style="color: #FFFFFF; font-size: 14px; font-weight: 600;">${this.escapeHtml(sName)}</div>
-              <div style="color: #8E9BA6; font-size: 12px; margin-top: 2px;">
-                ${this.escapeHtml(sEmail)} ${sPhone ? `• ${this.escapeHtml(sPhone)}` : ''}
-              </div>
-            </td>
-          </tr>
-        </table>
-      `;
-    }
-
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Comfort Chauffeurs</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&family=Taviraj:wght@400;500;600&display=swap" rel="stylesheet">
-</head>
-<body style="margin: 0; padding: 0; background-color: #0E1215; font-family: 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #E2E8F0;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #0E1215; padding: 32px 12px;">
-    <tr>
-      <td align="center">
-        <!-- Main Card Container -->
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 620px; background-color: #141A1F; border: 1px solid rgba(215, 182, 93, 0.35); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);">
-          
-          <!-- Top Accent Gold Line -->
-          <tr>
-            <td style="background-color: #D7B65D; height: 3px; font-size: 0; line-height: 0;">&nbsp;</td>
-          </tr>
-
-          <!-- Header Banner -->
-          <tr>
-            <td style="padding: 28px 32px 20px 32px; text-align: center; background-color: #11161B; border-bottom: 1px solid rgba(215, 182, 93, 0.2);">
-              <div style="font-family: 'Taviraj', Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 500; color: #D7B65D; letter-spacing: 3px; text-transform: uppercase;">COMFORT CHAUFFEURS</div>
-              <div style="font-size: 9.5px; color: #8E9BA6; letter-spacing: 2.5px; text-transform: uppercase; margin-top: 4px; font-weight: 600;">LONDON • MAYFAIR • CHAUFFEURED LUXURY</div>
-            </td>
-          </tr>
-
-          <!-- Body Content Area -->
-          <tr>
-            <td style="padding: 32px;">
-              
-              <!-- Badge & Subject Header -->
-              <div style="margin-bottom: 24px;">
-                <div style="display: inline-block; background-color: rgba(215, 182, 93, 0.12); border: 1px solid rgba(215, 182, 93, 0.35); color: #D7B65D; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 4px 10px; border-radius: 4px; margin-bottom: 12px;">
-                  ${this.escapeHtml(badgeLabel)}
-                </div>
-                <h1 style="font-family: 'Taviraj', Georgia, serif; font-size: 22px; font-weight: 500; color: #FFFFFF; margin: 0 0 10px 0; line-height: 1.3;">
-                  ${this.escapeHtml(headerTitle)}
-                </h1>
-                <div style="font-size: 12px; color: #8E9BA6;">
-                  <span style="background: #182026; border: 1px solid #232B32; color: #D7B65D; font-family: 'Courier New', Courier, monospace; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px;">REF: ${this.escapeHtml(ref)}</span>
-                  <span style="margin: 0 8px;">•</span>
-                  <span>${this.escapeHtml(subAt)}</span>
-                </div>
-              </div>
-
-              <!-- Client Card -->
-              ${clientCard}
-
-              <!-- Verification Code (if applicable) -->
-              ${verificationBox}
-
-              <!-- Message Callout -->
-              ${messageBox}
-
-              <!-- Details Table (if applicable) -->
-              ${detailsTable}
-
-              <!-- Call To Action Button -->
-              <div style="text-align: center; margin: 32px 0 16px 0;">
-                <a href="${webBaseUrl}" style="background-color: #D7B65D; color: #0E1215; font-family: 'Mulish', Arial, sans-serif; font-size: 12.5px; font-weight: 700; text-decoration: none; padding: 13px 32px; border-radius: 4px; display: inline-block; letter-spacing: 1.5px; text-transform: uppercase; box-shadow: 0 4px 12px rgba(215, 182, 93, 0.25);">
-                  ACCESS COMFORT CHAUFFEURS
-                </a>
-              </div>
-
-              <!-- Security / Operational Notice -->
-              <div style="background-color: #0E1215; border-radius: 4px; padding: 12px 16px; margin-top: 24px; border: 1px solid #232B32;">
-                <p style="margin: 0; font-size: 11.5px; color: #8E9BA6; line-height: 1.5;">
-                  <strong style="color: #D7B65D;">Operational Note:</strong> For any immediate flight changes, pickup adjustments, or concierge inquiries, contact our 24/7 Operations Desk directly at <a href="mailto:info@comfortchauffeur.com" style="color: #D7B65D; text-decoration: none;">info@comfortchauffeur.com</a>.
-                </p>
-              </div>
-
-            </td>
-          </tr>
-
-          <!-- Footer Area -->
-          <tr>
-            <td style="padding: 24px 32px; background-color: #11161B; border-top: 1px solid #232B32; text-align: center;">
-              <div style="font-family: 'Taviraj', Georgia, serif; font-size: 14px; font-weight: 500; color: #D7B65D; letter-spacing: 1.5px; margin-bottom: 4px;">
-                COMFORT CHAUFFEURS LONDON
-              </div>
-              <div style="font-size: 11px; color: #8E9BA6; margin-bottom: 6px;">
-                Mayfair • London Heathrow • Central London • Private Aviation
-              </div>
-              <div style="font-size: 11px; color: #8E9BA6;">
-                Email: <a href="mailto:info@comfortchauffeur.com" style="color: #D7B65D; text-decoration: none;">info@comfortchauffeur.com</a>
-              </div>
-              <div style="font-size: 10px; color: #4B5563; margin-top: 16px; line-height: 1.4; border-top: 1px solid #1C2329; padding-top: 12px;">
-                All journeys operated under licensed Transport for London Private Hire Regulations.<br/>
-                © Comfort Chauffeurs London. All rights reserved.
-              </div>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-    `;
+    return emailLayout({
+      title,
+      badge,
+      reference: ref,
+      dateLine,
+      contentHtml: content,
+      cta,
+      hasLogo,
+      webBaseUrl,
+      preheader: bodyText.split('\n').find((l) => l.trim()) || title
+    });
   }
 
   private buildDefaultPlainText(payload: EmailOutboxPayload, item: any): string {
@@ -493,365 +461,156 @@ export class EmailOutboxService implements OnModuleInit {
     plainText += rawBody;
     plainText += `\n\n--- FULL STRUCTURED DETAILS ---\n`;
     plainText += JSON.stringify(payload.fullData || payload, null, 2);
-    return plainText;
+    return plainText + plainFooter();
   }
 
   private buildQuotationPlainText(payload: EmailOutboxPayload, item: any): string {
     const fullData = (payload.fullData && typeof payload.fullData === 'object') ? payload.fullData : payload;
     const ref = payload.reference || fullData.publicReference || fullData.reference || 'N/A';
     const version = fullData.versionNumber || payload.versionNumber || 1;
-    const clientName = fullData.customerName || payload.senderName || payload.customerName || 'Valued Client';
-    const expiresAt = fullData.expiresAtFormatted || fullData.expiresAt || payload.expiresAt || '72 hours from issuance';
+    const clientName = fullData.customerName || payload.senderName || payload.customerName || 'Client';
+    const expiresAt = fullData.expiresAtFormatted || fullData.expiresAt || payload.expiresAt || '';
     const itinerary = fullData.itinerary || {};
     const lines = Array.isArray(fullData.lines) ? fullData.lines : [];
     const webBaseUrl = process.env.WEB_BASE_URL || 'https://comfortchauffeur.com';
     const reviewUrl = fullData.reviewUrl || payload.reviewUrl || `${webBaseUrl}/customer/quotes/${fullData.quoteId || payload.quoteId || ''}`;
+    const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 
-    let text = `=======================================================\n`;
-    text += `       COMFORT CHAUFFEURS LONDON — MAYFAIR            \n`;
-    text += `             OFFICIAL BESPOKE QUOTATION               \n`;
-    text += `=======================================================\n\n`;
-    text += `Quote Reference: #${ref} (Version ${version})\n`;
-    text += `Issued To: ${clientName}\n`;
-    text += `Validity: Guaranteed until ${expiresAt}\n\n`;
+    let text = `COMFORT CHAUFFEURS — QUOTATION\n\n`;
+    text += `Reference: ${ref} (version ${version})\n`;
+    text += `Prepared for: ${clientName}\n`;
+    if (expiresAt) text += `Valid until: ${expiresAt}\n`;
 
-    text += `--- 1. JOURNEY SPECIFICATION ---\n`;
+    text += `\nJOURNEY\n`;
     if (itinerary.vehicle) text += `Vehicle: ${itinerary.vehicle}\n`;
-    if (itinerary.serviceType) text += `Service Type: ${itinerary.serviceType.replace(/_/g, ' ').toUpperCase()}\n`;
-    if (itinerary.pickupAddress) text += `Pickup: ${itinerary.pickupAddress} (${itinerary.pickupAt || 'As Scheduled'})\n`;
-    if (itinerary.dropoffAddress) text += `Drop-off: ${itinerary.dropoffAddress} (${itinerary.requestedDropoffAt || 'As Directed'})\n`;
-    if (itinerary.passengers !== undefined) text += `Capacity: ${itinerary.passengers} Passengers • ${itinerary.largeSuitcases || 0} Large Bags • ${itinerary.cabinBags || 0} Cabin Bags\n`;
-    if (itinerary.flightNumber) text += `Flight Details: ${itinerary.airline || ''} ${itinerary.flightNumber} (${itinerary.airport || ''} ${itinerary.terminal || ''})\n`;
-    if (itinerary.signboardName) text += `Meet & Greet Signboard: "${itinerary.signboardName}"\n`;
+    if (itinerary.serviceType) text += `Service: ${String(itinerary.serviceType).replace(/[_-]/g, ' ').toUpperCase()}\n`;
+    if (itinerary.pickupAddress) text += `Pickup: ${itinerary.pickupAddress}${itinerary.pickupAt ? ` (${itinerary.pickupAt})` : ''}\n`;
+    if (itinerary.dropoffAddress) text += `Drop-off: ${itinerary.dropoffAddress}${itinerary.requestedDropoffAt ? ` (${itinerary.requestedDropoffAt})` : ''}\n`;
+    if (itinerary.passengers !== undefined) text += `Passengers and luggage: ${itinerary.passengers} passenger(s), ${itinerary.largeSuitcases || 0} large, ${itinerary.cabinBags || 0} cabin\n`;
+    if (itinerary.flightNumber) text += `Flight: ${itinerary.airline || ''} ${itinerary.flightNumber} (${itinerary.airport || ''} ${itinerary.terminal || ''})\n`;
+    if (itinerary.signboardName) text += `Signboard name: ${itinerary.signboardName}\n`;
 
-    text += `\n--- 2. ITEMIZED PRICING BREAKDOWN ---\n`;
+    text += `\nPRICE\n`;
     for (const l of lines) {
-      const q = l.quantity || 1;
-      const totalStr = `£${((l.totalPricePence || 0) / 100).toFixed(2)}`;
-      text += `• ${l.description || 'Chauffeur Service'} (Qty: ${q}) : ${totalStr}\n`;
+      text += `- ${l.description || 'Chauffeur service'} x${l.quantity || 1}: ${gbp(l.totalPricePence || 0)}\n`;
+    }
+    if (fullData.subtotalPence !== undefined) text += `Subtotal: ${gbp(fullData.subtotalPence)}\n`;
+    if (fullData.vatPence) text += `VAT: ${gbp(fullData.vatPence)}\n`;
+    if (fullData.discountPence) text += `Discount: -${gbp(fullData.discountPence)}\n`;
+    const total = fullData.totalFormatted || (fullData.totalPence !== undefined ? gbp(fullData.totalPence) : 'N/A');
+    text += `TOTAL: ${String(total).startsWith('£') ? total : `£${total}`}\n`;
+
+    const inclusions = Array.isArray(fullData.inclusions) ? fullData.inclusions : [];
+    if (inclusions.length) {
+      text += `\nINCLUDED\n`;
+      for (const inc of inclusions) text += `- ${inc}\n`;
+    }
+    const exclusions = Array.isArray(fullData.exclusions) ? fullData.exclusions : [];
+    if (exclusions.length) {
+      text += `\nNOT INCLUDED\n`;
+      for (const exc of exclusions) text += `- ${exc}\n`;
     }
 
-    const subtotal = fullData.subtotalPence !== undefined ? `£${(fullData.subtotalPence / 100).toFixed(2)}` : 'N/A';
-    const vat = fullData.vatPence !== undefined ? `£${(fullData.vatPence / 100).toFixed(2)}` : 'N/A';
-    const total = fullData.totalFormatted || (fullData.totalPence !== undefined ? `£${(fullData.totalPence / 100).toFixed(2)}` : 'N/A');
-
-    text += `\nSubtotal: ${subtotal}\n`;
-    text += `VAT (20%): ${vat}\n`;
-    if (fullData.discountPence) text += `Discount: -£${(fullData.discountPence / 100).toFixed(2)}\n`;
-    text += `TOTAL QUOTED AMOUNT: ${total} GBP (Inclusive of VAT, Congestion & ULEZ)\n\n`;
-
-    text += `--- 3. SERVICE PRIVILEGES & INCLUSIONS ---\n`;
-    const inclusions = Array.isArray(fullData.inclusions) && fullData.inclusions.length > 0
-      ? fullData.inclusions
-      : [
-          'Professional TfL Licensed Executive Chauffeur in Dark Suit',
-          'Live Flight Tracking & 60-Minute Complimentary Airport Wait Time',
-          'Complimentary Chilled Bottled Mineral Water, On-board Wi-Fi & Device Chargers',
-          'All London Congestion Charges & ULEZ fees covered'
-        ];
-    for (const inc of inclusions) {
-      text += `[✓] ${inc}\n`;
-    }
-
-    text += `\n--- 4. REVIEW & ACCEPTANCE ---\n`;
-    text += `To review your full quotation and confirm your booking reservation, please visit:\n`;
-    text += `${reviewUrl}\n\n`;
-
-    text += `Commercial terms: Invoicing, corporate account billing, or card payments accepted upon confirmation.\n`;
-    text += `For immediate 24/7 assistance or schedule adjustments: info@comfortchauffeur.com\n\n`;
-    text += `Comfort Chauffeurs London • Transport for London Private Hire Operator\n`;
-    return text;
+    text += `\nReview and accept your quotation online:\n${reviewUrl}\n`;
+    return text + plainFooter();
   }
 
-  private renderQuotationEmail(payload: EmailOutboxPayload, item: any): string {
+  private renderQuotationEmail(payload: EmailOutboxPayload, item: any, hasLogo = false): string {
     const fullData = (payload.fullData && typeof payload.fullData === 'object') ? payload.fullData : payload;
-    const ref = payload.reference || fullData.publicReference || fullData.reference || 'N/A';
+    const ref = payload.reference || fullData.publicReference || fullData.reference || '';
     const version = fullData.versionNumber || payload.versionNumber || 1;
-    const clientName = fullData.customerName || payload.senderName || payload.customerName || 'Valued Client';
-    const clientEmail = fullData.customerEmail || payload.senderEmail || payload.customerEmail || item.recipient || '';
-    const clientPhone = fullData.customerPhone || payload.senderPhone || '';
-    const expiresAt = fullData.expiresAtFormatted || fullData.expiresAt || payload.expiresAt || '72 hours from issuance';
-    const subAt = payload.submittedAt ? new Date(payload.submittedAt).toUTCString() : new Date().toUTCString();
+    const clientName = fullData.customerName || payload.senderName || payload.customerName || '';
+    const expiresAt = fullData.expiresAtFormatted || fullData.expiresAt || payload.expiresAt || '';
+    const submitted = payload.submittedAt ? new Date(payload.submittedAt) : new Date();
+    const dateLine = `Issued ${submitted.toLocaleString('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' })}`;
     const webBaseUrl = process.env.WEB_BASE_URL || 'https://comfortchauffeur.com';
     const reviewUrl = fullData.reviewUrl || payload.reviewUrl || `${webBaseUrl}/customer/quotes/${fullData.quoteId || payload.quoteId || ''}`;
     const itinerary = fullData.itinerary || {};
     const lines = Array.isArray(fullData.lines) ? fullData.lines : [];
+    const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 
-    // Financial numbers
-    const subtotalPence = fullData.subtotalPence !== undefined ? fullData.subtotalPence : (fullData.subtotal ? Math.round(fullData.subtotal * 100) : 0);
-    const vatPence = fullData.vatPence !== undefined ? fullData.vatPence : (fullData.vat ? Math.round(fullData.vat * 100) : 0);
-    const discountPence = fullData.discountPence || 0;
-    const totalPence = fullData.totalPence !== undefined ? fullData.totalPence : (fullData.total ? Math.round(fullData.total * 100) : subtotalPence + vatPence - discountPence);
-    const totalFormatted = fullData.totalFormatted || `£${(totalPence / 100).toFixed(2)}`;
+    const subtotalPence = fullData.subtotalPence !== undefined ? Number(fullData.subtotalPence) : 0;
+    const vatPence = Number(fullData.vatPence || 0);
+    const discountPence = Number(fullData.discountPence || 0);
+    const totalPence = fullData.totalPence !== undefined ? Number(fullData.totalPence) : subtotalPence + vatPence - discountPence;
+    const totalText = fullData.totalFormatted
+      ? (String(fullData.totalFormatted).startsWith('£') ? String(fullData.totalFormatted) : `£${fullData.totalFormatted}`)
+      : gbp(totalPence);
 
-    // Build Line Items Rows
-    let lineItemsHtml = '';
-    if (lines.length > 0) {
-      lineItemsHtml = lines.map((l: any, idx: number) => {
-        const qty = l.quantity || 1;
-        const unitFormatted = l.unitPricePence !== undefined ? `£${(l.unitPricePence / 100).toFixed(2)}` : (l.unitPrice ? `£${Number(l.unitPrice).toFixed(2)}` : '-');
-        const totalLineFormatted = l.totalPricePence !== undefined ? `£${(l.totalPricePence / 100).toFixed(2)}` : (l.totalPrice ? `£${Number(l.totalPrice).toFixed(2)}` : unitFormatted);
-        const bg = idx % 2 === 0 ? '#182026' : '#141A1F';
-        return `
-          <tr style="background-color: ${bg};">
-            <td style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px; font-weight: 500;">
-              ${this.escapeHtml(l.description || 'Chauffeur Service')}
-            </td>
-            <td style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 13px; text-align: center;">
-              ${qty}
-            </td>
-            <td style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 13px; text-align: right;">
-              ${unitFormatted}
-            </td>
-            <td style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #D7B65D; font-size: 13px; font-weight: 600; text-align: right;">
-              ${totalLineFormatted}
-            </td>
-          </tr>
-        `;
-      }).join('');
-    } else {
-      lineItemsHtml = `
-        <tr style="background-color: #182026;">
-          <td colspan="3" style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px;">
-            Bespoke Chauffeur Service (${this.escapeHtml(itinerary.vehicle || 'Executive Vehicle')})
-          </td>
-          <td style="padding: 12px 14px; border-bottom: 1px solid #232B32; color: #D7B65D; font-size: 13px; font-weight: 600; text-align: right;">
-            ${totalFormatted}
-          </td>
-        </tr>
-      `;
+    const cellBase = `padding:11px 10px;border-bottom:1px solid ${THEME.border};font-family:Mulish,Arial,sans-serif;font-size:13px;`;
+    const head = (label: string, align = 'left') =>
+      `<th align="${align}" style="padding:11px 10px;background-color:${THEME.head};color:${THEME.muted};font-family:Mulish,Arial,sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;text-align:${align};">${label}</th>`;
+
+    const lineRows = lines.length
+      ? lines.map((l: any) => {
+          const unit = l.unitPricePence !== undefined ? gbp(l.unitPricePence) : '-';
+          const amount = l.totalPricePence !== undefined ? gbp(l.totalPricePence) : unit;
+          return `<tr>
+  <td style="${cellBase}color:${THEME.strong};">${esc(l.description || 'Chauffeur service')}</td>
+  <td align="center" style="${cellBase}color:${THEME.muted};">${esc(l.quantity || 1)}</td>
+  <td align="right" style="${cellBase}color:${THEME.muted};">${unit}</td>
+  <td align="right" style="${cellBase}color:${THEME.gold};font-weight:700;">${amount}</td>
+</tr>`;
+        }).join('')
+      : `<tr><td colspan="3" style="${cellBase}color:${THEME.strong};">Chauffeur service${itinerary.vehicle ? ` (${esc(itinerary.vehicle)})` : ''}</td><td align="right" style="${cellBase}color:${THEME.gold};font-weight:700;">${esc(totalText)}</td></tr>`;
+
+    const sumRow = (label: string, value: string, color: string = THEME.strong) =>
+      `<tr><td colspan="3" align="right" style="padding:8px 14px;color:${THEME.muted};font-family:Mulish,Arial,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:1px;">${label}</td><td align="right" style="padding:8px 14px;color:${color};font-family:Mulish,Arial,sans-serif;font-size:13px;font-weight:700;">${value}</td></tr>`;
+
+    const priceTable = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${THEME.panel}" style="width:100%;border-collapse:collapse;background-color:${THEME.panel};border:1px solid ${THEME.border};">
+<tr>${head('Description')}${head('Qty', 'center')}${head('Rate', 'right')}${head('Amount', 'right')}</tr>
+${lineRows}
+${subtotalPence ? sumRow('Subtotal', gbp(subtotalPence)) : ''}
+${vatPence > 0 ? sumRow('VAT', gbp(vatPence)) : ''}
+${discountPence > 0 ? sumRow('Discount', `-${gbp(discountPence)}`, THEME.positive) : ''}
+<tr><td colspan="3" align="right" bgcolor="${THEME.goldTint}" style="padding:14px;background-color:${THEME.goldTint};border-top:1px solid ${THEME.gold};color:${THEME.gold};font-family:Mulish,Arial,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;">Total (GBP)</td><td align="right" bgcolor="${THEME.goldTint}" style="padding:14px;background-color:${THEME.goldTint};border-top:1px solid ${THEME.gold};color:${THEME.gold};font-family:Taviraj,Georgia,serif;font-size:20px;font-weight:700;">${esc(totalText)}</td></tr>
+</table>`;
+
+    const journeyRows: Array<{ label: string; value: string; highlight?: boolean; html?: boolean }> = [];
+    const addRow = (label: string, value: unknown, highlight = false) => {
+      if (value === undefined || value === null || value === '') return;
+      journeyRows.push({ label, value: String(value), highlight });
+    };
+    addRow('Vehicle', itinerary.vehicle || fullData.vehicleDisplayName, true);
+    addRow('Service', (itinerary.serviceType || fullData.serviceType || '').toString().replace(/[_-]/g, ' ').toUpperCase());
+    addRow('Pickup', itinerary.pickupAddress ? `${itinerary.pickupAddress}${itinerary.pickupAt ? ` — ${itinerary.pickupAt}` : ''}` : '');
+    addRow('Drop-off', itinerary.dropoffAddress ? `${itinerary.dropoffAddress}${itinerary.requestedDropoffAt ? ` — ${itinerary.requestedDropoffAt}` : ''}` : '');
+    if (itinerary.passengers !== undefined) {
+      addRow('Passengers and luggage', `${itinerary.passengers} passenger(s), ${itinerary.largeSuitcases || 0} large, ${itinerary.cabinBags || 0} cabin`);
     }
+    if (itinerary.flightNumber || itinerary.airport) {
+      addRow('Flight', `${itinerary.airline || ''} ${itinerary.flightNumber || ''} (${itinerary.airport || ''} ${itinerary.terminal || ''})`.replace(/\s+/g, ' ').trim());
+    }
+    addRow('Signboard name', itinerary.signboardName);
 
-    // Build Inclusions List
-    const defaultInclusions = [
-      'PCO-Licensed Executive Chauffeur in formal dark business suit',
-      'Real-time flight tracking & 60 minutes complimentary airport wait time',
-      'Complimentary chilled bottled mineral water, Wi-Fi & mobile device chargers',
-      'London Congestion Charge & Ultra Low Emission Zone (ULEZ) surcharges included'
-    ];
-    const rawInclusions = Array.isArray(fullData.inclusions) && fullData.inclusions.length > 0 ? fullData.inclusions : defaultInclusions;
-    const inclusionsHtml = rawInclusions.map((inc: string) => `
-      <div style="display: flex; align-items: flex-start; margin-bottom: 8px;">
-        <span style="color: #D7B65D; font-weight: bold; margin-right: 10px; font-size: 14px;">✓</span>
-        <span style="color: #CBD5E1; font-size: 12.5px; line-height: 1.5;">${this.escapeHtml(inc)}</span>
-      </div>
-    `).join('');
+    const list = (items: unknown, marker: string, color: string) =>
+      (Array.isArray(items) ? items : [])
+        .map((t: string) => `<tr><td valign="top" width="22" style="padding:3px 0;color:${color};font-family:Mulish,Arial,sans-serif;font-size:14px;font-weight:700;">${marker}</td><td style="padding:3px 0;color:${THEME.text};font-family:Mulish,Arial,sans-serif;font-size:13.5px;line-height:1.5;">${esc(t)}</td></tr>`)
+        .join('');
+    const incl = list(fullData.inclusions, '&#10003;', THEME.gold);
+    const excl = list(fullData.exclusions, '&ndash;', THEME.muted);
 
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Comfort Chauffeurs — Official Quotation</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&family=Taviraj:wght@400;500;600&display=swap" rel="stylesheet">
-</head>
-<body style="margin: 0; padding: 0; background-color: #0A0D0F; font-family: 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #E2E8F0;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #0A0D0F; padding: 36px 12px;">
-    <tr>
-      <td align="center">
-        <!-- Main Card Container -->
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 640px; background-color: #12171B; border: 1px solid rgba(215, 182, 93, 0.4); border-radius: 8px; overflow: hidden; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);">
-          
-          <!-- Top Accent Gold Line -->
-          <tr>
-            <td style="background: linear-gradient(90deg, #B38E36 0%, #E8CA7A 50%, #B38E36 100%); height: 3px; font-size: 0; line-height: 0;">&nbsp;</td>
-          </tr>
+    let content = '';
+    if (expiresAt) {
+      content += `<div style="background-color:${THEME.goldTint};border:1px solid ${THEME.goldBorder};padding:12px 16px;margin:0 0 22px 0;font-family:Mulish,Arial,sans-serif;font-size:13px;color:${THEME.text};line-height:1.6;"><strong style="color:${THEME.gold};">Valid until</strong> ${esc(expiresAt)}</div>`;
+    }
+    content += `<p style="font-family:Mulish,Arial,sans-serif;font-size:14.5px;color:${THEME.text};line-height:1.7;margin:0 0 22px 0;">${clientName ? `Dear ${esc(clientName)},<br><br>` : ''}Thank you for choosing Comfort Chauffeurs. Your quotation for the journey below is ready to review.${version > 1 ? ` This is version ${esc(version)} and replaces any earlier quotation for this booking.` : ''}</p>`;
+    if (journeyRows.length) content += `<div style="margin:22px 0;">${sectionTitle('Your journey')}${detailsTable(journeyRows)}</div>`;
+    content += `<div style="margin:22px 0;">${sectionTitle('Price')}${priceTable}</div>`;
+    if (incl) content += `<div style="margin:22px 0;">${sectionTitle('Included')}<table role="presentation" cellspacing="0" cellpadding="0" border="0">${incl}</table></div>`;
+    if (excl) content += `<div style="margin:22px 0;">${sectionTitle('Not included')}<table role="presentation" cellspacing="0" cellpadding="0" border="0">${excl}</table></div>`;
+    content += `<p style="font-family:Mulish,Arial,sans-serif;font-size:13px;color:${THEME.muted};line-height:1.7;margin:22px 0 0 0;">To change timings or discuss anything else, call <a href="${esc(BUSINESS_INFO.phoneTel)}" style="color:${THEME.gold};text-decoration:none;">${esc(BUSINESS_INFO.phone)}</a> or reply to this email.</p>`;
 
-          <!-- Header Brand Masthead -->
-          <tr>
-            <td style="padding: 30px 32px 22px 32px; text-align: center; background-color: #0E1215; border-bottom: 1px solid rgba(215, 182, 93, 0.25);">
-              <div style="font-family: 'Taviraj', Georgia, 'Times New Roman', serif; font-size: 25px; font-weight: 500; color: #D7B65D; letter-spacing: 3.5px; text-transform: uppercase;">COMFORT CHAUFFEURS</div>
-              <div style="font-size: 9.5px; color: #8E9BA6; letter-spacing: 2.5px; text-transform: uppercase; margin-top: 5px; font-weight: 600;">LONDON • MAYFAIR • CHAUFFEURED LUXURY</div>
-            </td>
-          </tr>
-
-          <!-- Body Content Area -->
-          <tr>
-            <td style="padding: 32px;">
-              
-              <!-- Badge & Subject Header -->
-              <div style="margin-bottom: 24px;">
-                <div style="display: inline-block; background-color: rgba(215, 182, 93, 0.12); border: 1px solid rgba(215, 182, 93, 0.4); color: #D7B65D; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 5px 12px; border-radius: 4px; margin-bottom: 12px;">
-                  OFFICIAL BESPOKE QUOTATION • VER ${version}
-                </div>
-                <h1 style="font-family: 'Taviraj', Georgia, serif; font-size: 24px; font-weight: 500; color: #FFFFFF; margin: 0 0 10px 0; line-height: 1.3;">
-                  Your Chauffeur Service Quotation
-                </h1>
-                <div style="font-size: 12px; color: #8E9BA6;">
-                  <span style="background: #182026; border: 1px solid #232B32; color: #D7B65D; font-family: 'Courier New', Courier, monospace; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px;">REF: ${this.escapeHtml(ref)}</span>
-                  <span style="margin: 0 8px;">•</span>
-                  <span>Issued: ${this.escapeHtml(subAt)}</span>
-                </div>
-              </div>
-
-              <!-- Expiry Alert Banner -->
-              <div style="background: rgba(215, 182, 93, 0.08); border: 1px solid rgba(215, 182, 93, 0.3); border-radius: 6px; padding: 12px 16px; margin-bottom: 24px; display: flex; align-items: center;">
-                <div style="font-size: 12px; color: #E2E8F0; line-height: 1.5;">
-                  <strong style="color: #D7B65D;">Validity Guarantee:</strong> This bespoke quotation is reserved for you and guaranteed until <strong style="color: #FFFFFF;">${this.escapeHtml(expiresAt)}</strong>.
-                </div>
-              </div>
-
-              <!-- Client Greeting -->
-              <div style="margin-bottom: 22px; color: #CBD5E1; font-size: 13.5px; line-height: 1.65;">
-                Dear <strong style="color: #FFFFFF;">${this.escapeHtml(clientName)}</strong>,<br/><br/>
-                Thank you for selecting Comfort Chauffeurs London. We have prepared an exclusive quotation tailored precisely to your schedule. Please review your itinerary, bespoke vehicle selection, and itemized commercial details below.
-              </div>
-
-              <!-- 1. Journey Specification Card -->
-              <div style="margin: 26px 0;">
-                <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #D7B65D; text-transform: uppercase; margin-bottom: 8px;">
-                  1. Journey Specification
-                </div>
-                <table role="presentation" style="width: 100%; border-collapse: collapse; background: #182026; border: 1px solid #232B32; border-radius: 6px; overflow: hidden;">
-                  <tbody>
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; width: 32%;">Vehicle</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #D7B65D; font-size: 13.5px; font-weight: 700;">
-                        ${this.escapeHtml(itinerary.vehicle || fullData.vehicleDisplayName || 'Executive Chauffeur Vehicle')}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Service Type</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px; font-weight: 600;">
-                        ${this.escapeHtml((itinerary.serviceType || fullData.serviceType || 'Executive Transfer').replace(/_/g, ' ').toUpperCase())}
-                      </td>
-                    </tr>
-                    ${itinerary.pickupAddress ? `
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Pickup Location</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px;">
-                        ${this.escapeHtml(itinerary.pickupAddress)}
-                        ${itinerary.pickupAt ? `<div style="color: #D7B65D; font-size: 11.5px; font-weight: 600; margin-top: 3px;">Date & Time: ${this.escapeHtml(itinerary.pickupAt)}</div>` : ''}
-                      </td>
-                    </tr>` : ''}
-                    ${itinerary.dropoffAddress ? `
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Drop-off Location</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px;">
-                        ${this.escapeHtml(itinerary.dropoffAddress)}
-                        ${itinerary.requestedDropoffAt ? `<div style="color: #8E9BA6; font-size: 11.5px; margin-top: 3px;">Target Arrival: ${this.escapeHtml(itinerary.requestedDropoffAt)}</div>` : ''}
-                      </td>
-                    </tr>` : ''}
-                    ${itinerary.passengers !== undefined ? `
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Capacity</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px;">
-                        ${itinerary.passengers} Passenger(s) • ${itinerary.largeSuitcases || 0} Large Luggage • ${itinerary.cabinBags || 0} Cabin Bags
-                      </td>
-                    </tr>` : ''}
-                    ${(itinerary.flightNumber || itinerary.airport) ? `
-                    <tr>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #8E9BA6; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Flight Details</td>
-                      <td style="padding: 11px 14px; border-bottom: 1px solid #232B32; color: #FFFFFF; font-size: 13px;">
-                        ${this.escapeHtml(itinerary.airline || '')} ${this.escapeHtml(itinerary.flightNumber || '')} (${this.escapeHtml(itinerary.airport || '')} ${this.escapeHtml(itinerary.terminal || '')})
-                        ${itinerary.signboardName ? `<div style="color: #D7B65D; font-size: 11.5px; margin-top: 2px;">Signboard: "${this.escapeHtml(itinerary.signboardName)}"</div>` : ''}
-                      </td>
-                    </tr>` : ''}
-                  </tbody>
-                </table>
-              </div>
-
-              <!-- 2. Itemized Quotation Breakdown Table -->
-              <div style="margin: 26px 0;">
-                <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #D7B65D; text-transform: uppercase; margin-bottom: 8px;">
-                  2. Itemized Commercial Breakdown
-                </div>
-                <table role="presentation" style="width: 100%; border-collapse: collapse; background: #141A1F; border: 1px solid #232B32; border-radius: 6px; overflow: hidden;">
-                  <thead>
-                    <tr style="background-color: #0E1215; border-bottom: 2px solid #232B32;">
-                      <th style="padding: 11px 14px; color: #8E9BA6; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; text-align: left;">Description</th>
-                      <th style="padding: 11px 14px; color: #8E9BA6; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; text-align: center; width: 12%;">Qty</th>
-                      <th style="padding: 11px 14px; color: #8E9BA6; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; text-align: right; width: 20%;">Rate</th>
-                      <th style="padding: 11px 14px; color: #8E9BA6; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; text-align: right; width: 22%;">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${lineItemsHtml}
-                    <!-- Subtotals -->
-                    <tr style="background-color: #12171B; border-top: 1px solid #232B32;">
-                      <td colspan="3" style="padding: 9px 14px; color: #8E9BA6; font-size: 12px; text-align: right; text-transform: uppercase; letter-spacing: 1px;">Subtotal</td>
-                      <td style="padding: 9px 14px; color: #FFFFFF; font-size: 13px; font-weight: 600; text-align: right;">£${(subtotalPence / 100).toFixed(2)}</td>
-                    </tr>
-                    <tr style="background-color: #12171B;">
-                      <td colspan="3" style="padding: 7px 14px; color: #8E9BA6; font-size: 12px; text-align: right; text-transform: uppercase; letter-spacing: 1px;">VAT (20%)</td>
-                      <td style="padding: 7px 14px; color: #FFFFFF; font-size: 13px; font-weight: 600; text-align: right;">£${(vatPence / 100).toFixed(2)}</td>
-                    </tr>
-                    ${discountPence > 0 ? `
-                    <tr style="background-color: #12171B;">
-                      <td colspan="3" style="padding: 7px 14px; color: #4ADE80; font-size: 12px; text-align: right; text-transform: uppercase; letter-spacing: 1px;">Special Discount</td>
-                      <td style="padding: 7px 14px; color: #4ADE80; font-size: 13px; font-weight: 600; text-align: right;">-£${(discountPence / 100).toFixed(2)}</td>
-                    </tr>` : ''}
-                    <tr style="background-color: rgba(215, 182, 93, 0.1); border-top: 1.5px solid #D7B65D;">
-                      <td colspan="3" style="padding: 14px; color: #D7B65D; font-size: 13.5px; font-weight: 700; text-align: right; text-transform: uppercase; letter-spacing: 1.5px;">
-                        Total Quoted Price (GBP)
-                      </td>
-                      <td style="padding: 14px; color: #D7B65D; font-size: 18px; font-weight: 700; text-align: right;">
-                        ${totalFormatted}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <div style="font-size: 11px; color: #8E9BA6; margin-top: 8px; text-align: right;">
-                  Inclusive of 20% UK VAT, London Congestion Charge, and ULEZ.
-                </div>
-              </div>
-
-              <!-- 3. Inclusions Card -->
-              <div style="margin: 26px 0; background: #182026; border: 1px solid #232B32; border-radius: 6px; padding: 18px 20px;">
-                <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #D7B65D; text-transform: uppercase; margin-bottom: 12px;">
-                  3. Executive Service Privileges & Inclusions
-                </div>
-                ${inclusionsHtml}
-              </div>
-
-              <!-- Call To Action Button -->
-              <div style="text-align: center; margin: 34px 0 20px 0;">
-                <a href="${this.escapeHtml(reviewUrl)}" style="background: linear-gradient(135deg, #E8CA7A 0%, #D7B65D 50%, #B38E36 100%); color: #0E1215; font-family: 'Mulish', Arial, sans-serif; font-size: 13.5px; font-weight: 700; text-decoration: none; padding: 15px 38px; border-radius: 4px; display: inline-block; letter-spacing: 1.5px; text-transform: uppercase; box-shadow: 0 6px 20px rgba(215, 182, 93, 0.35);">
-                  REVIEW & ACCEPT QUOTATION
-                </a>
-                <div style="font-size: 11.5px; color: #8E9BA6; margin-top: 12px;">
-                  Confirm reservation instantly online. Commercial invoice, bank transfer, and card payment available.
-                </div>
-              </div>
-
-              <!-- Operational Assistance Notice -->
-              <div style="background-color: #0E1215; border-radius: 4px; padding: 14px 18px; margin-top: 26px; border: 1px solid #232B32;">
-                <p style="margin: 0; font-size: 11.5px; color: #8E9BA6; line-height: 1.6;">
-                  <strong style="color: #D7B65D;">Concierge & Dispatch:</strong> Need to adjust timings, request multiple vehicles, or discuss bespoke requirements? Our 24/7 Operations Desk is available directly at <a href="mailto:info@comfortchauffeur.com" style="color: #D7B65D; text-decoration: none; font-weight: 600;">info@comfortchauffeur.com</a>.
-                </p>
-              </div>
-
-            </td>
-          </tr>
-
-          <!-- Footer Area -->
-          <tr>
-            <td style="padding: 24px 32px; background-color: #0E1215; border-top: 1px solid #232B32; text-align: center;">
-              <div style="font-family: 'Taviraj', Georgia, serif; font-size: 14px; font-weight: 500; color: #D7B65D; letter-spacing: 1.5px; margin-bottom: 4px;">
-                COMFORT CHAUFFEURS LONDON
-              </div>
-              <div style="font-size: 11px; color: #8E9BA6; margin-bottom: 6px;">
-                Mayfair • London Heathrow • Farnborough • Biggin Hill • Northolt
-              </div>
-              <div style="font-size: 11px; color: #8E9BA6;">
-                Email: <a href="mailto:info@comfortchauffeur.com" style="color: #D7B65D; text-decoration: none;">info@comfortchauffeur.com</a>
-              </div>
-              <div style="font-size: 10px; color: #4B5563; margin-top: 16px; line-height: 1.4; border-top: 1px solid #1C2329; padding-top: 12px;">
-                Licensed Private Hire Operator under Transport for London (TfL) Regulations.<br/>
-                © Comfort Chauffeurs London. All rights reserved.
-              </div>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-    `;
+    return emailLayout({
+      title: 'Your Chauffeur Quotation',
+      badge: `Quotation${version > 1 ? ` · version ${version}` : ''}`,
+      reference: ref,
+      dateLine,
+      contentHtml: content,
+      cta: { label: 'Review quotation', url: reviewUrl },
+      hasLogo,
+      webBaseUrl,
+      preheader: `Your quotation is ${totalText}${expiresAt ? `, valid until ${expiresAt}` : ''}.`
+    });
   }
 }
-

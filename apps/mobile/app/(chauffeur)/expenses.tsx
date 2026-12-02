@@ -17,6 +17,7 @@ import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ChauffeurJob, getCachedJobs } from '../../src/storage/chauffeurOffline';
+import { API_BASE_URL } from '../../src/api/client';
 
 type ExpenseCategory = 'parking' | 'toll' | 'congestion_charge' | 'airport_dropoff' | 'other';
 
@@ -43,7 +44,7 @@ export default function ChauffeurExpensesScreen() {
 
       if (token) {
         try {
-          const res = await fetch('http://localhost:4000/api/v1/chauffeur/jobs', {
+          const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs`, {
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: 'application/json'
@@ -84,7 +85,7 @@ export default function ChauffeurExpensesScreen() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('http://localhost:4000/api/v1/chauffeur/expenses', {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/expenses`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

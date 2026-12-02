@@ -1,10 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Shield, Lock, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Shield, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { portalFor } from '@/lib/portals';
 import { loginUser } from '@/lib/auth';
+import PasswordInput from '@/components/PasswordInput';
+
+// Demo shortcuts expose seeded credentials: development builds only, and only when explicitly enabled.
+const SHOW_DEMO_LOGINS =
+  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === 'true';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,6 +18,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [resent, setResent] = useState(false);
+
+  // A link from the booking confirmation carries the email address so the customer only has to type the password.
+  useEffect(() => {
+    const e = new URLSearchParams(window.location.search).get('email');
+    if (e && /^[^\s@]+@[^\s@]+$/.test(e)) setEmail(e.slice(0, 254));
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,20 +34,17 @@ export default function LoginPage() {
 
     try {
       const res = await loginUser(email, password);
-      const isChauffeur = res.user.roles.includes('company_chauffeur');
-      const isStaff = res.user.roles.some((r) =>
-        ['admin', 'operations', 'finance', 'customer_support', 'content_editor'].includes(r)
-      );
-
-      if (isChauffeur) {
-        router.push('/chauffeur/dashboard');
-      } else if (isStaff) {
-        router.push('/admin/dashboard');
-      } else {
-        router.push('/customer/dashboard');
+      const next = typeof window !== 'undefined' ? (() => { const q = new URLSearchParams(window.location.search); return q.get('next') || q.get('redirect'); })() : null;
+      if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
+        window.location.assign(next);
+        return;
       }
+
+      router.push(portalFor(res.user.roles).href);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
+      setPending(/confirm your email/i.test(err.message || ''));
+      setResent(false);
     } finally {
       setLoading(false);
     }
@@ -45,7 +56,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
+    <div className="public-light" style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
       <div
         style={{
           width: '100%',
@@ -97,14 +108,35 @@ export default function LoginPage() {
             <span>{error}</span>
           </div>
         )}
+        {pending && email && (
+          <div style={{ margin: '-12px 0 24px', fontSize: '0.88rem', color: '#E5E7EB' }}>
+            {resent ? (
+              <span role="status">A new link is on its way to {email}. Check your inbox.</span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={async () => {
+                  await fetch('/api/proxy/auth/email/resend-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() }) }).catch(() => undefined);
+                  setResent(true);
+                }}
+              >
+                Send me a new confirmation link
+              </button>
+            )}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
+            <label htmlFor="auth-email-address" style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
               Email Address
             </label>
             <div style={{ position: 'relative' }}>
               <input
+                id="auth-email-address"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -128,31 +160,22 @@ export default function LoginPage() {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#FFFFFF', marginBottom: '8px' }}>
-              Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type="password"
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
+              <label htmlFor="auth-password" style={{ fontSize: '0.85rem', color: '#FFFFFF' }}>
+                Password
+              </label>
+              <Link href="/auth/forgot-password" style={{ fontSize: '0.8rem', color: 'var(--color-gold)', textDecoration: 'underline' }}>
+                Forgot password?
+              </Link>
+            </div>
+            <PasswordInput
+                id="auth-password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px 12px 40px',
-                  backgroundColor: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--color-border)',
-                  color: '#FFFFFF',
-                  fontSize: '0.95rem'
-                }}
               />
-              <Lock
-                size={18}
-                color="var(--color-gold)"
-                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}
-              />
-            </div>
           </div>
 
           <button
@@ -174,6 +197,7 @@ export default function LoginPage() {
         </div>
 
         {/* Quick Demo Logins Helper */}
+        {SHOW_DEMO_LOGINS && (
         <div style={{ marginTop: '32px', paddingTop: '20px', borderTop: '1px dashed var(--color-border)', fontSize: '0.8rem' }}>
           <div style={{ color: 'var(--color-gold)', fontWeight: 600, marginBottom: '8px' }}>Quick Demo Access:</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -207,6 +231,7 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

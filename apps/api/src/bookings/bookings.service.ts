@@ -6,7 +6,12 @@ import {
   Logger
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
+import { AuthService } from '../auth/auth.service';
+import { PricingService } from '../places/pricing.service';
+import { AirportsService } from '../airports/airports.service';
+import { PaymentLinksService } from '../finance/payment-links.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingResponseDto, SERVICE_TYPES, HOURLY_HIRE_MINIMUM_HOURS } from '@comfort-chauffeurs/contracts';
 
@@ -16,7 +21,12 @@ export class BookingsService {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly vehiclesService: VehiclesService
+    private readonly vehiclesService: VehiclesService,
+    private readonly notifications: NotificationsService,
+    private readonly auth: AuthService,
+    private readonly pricing: PricingService,
+    private readonly paymentLinks: PaymentLinksService,
+    private readonly airports: AirportsService
   ) {}
 
   private generateReference(): string {
@@ -32,6 +42,28 @@ export class BookingsService {
     // 1. Verify terms acceptance
     if (!dto.termsAccepted) {
       throw new BadRequestException('You must accept the terms and privacy notice to proceed.');
+    }
+
+    // An airport transfer names an airport point: it becomes the pickup (arrivals) or the drop-off (departures), so the distance,
+    // the fare and the chauffeur's directions use the exact place. The customer gives the other end of the journey.
+    let airportPoint: Awaited<ReturnType<AirportsService['point']>> | null = null;
+    if (dto.airportPointId) {
+      if (dto.serviceType !== SERVICE_TYPES.AIRPORT_PICKUP && dto.serviceType !== SERVICE_TYPES.AIRPORT_DROPOFF) {
+        throw new BadRequestException('An airport point can only be used for an airport pickup or drop-off.');
+      }
+      airportPoint = await this.airports.point(dto.airportPointId);
+      if (dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP) {
+        if (airportPoint.kind !== 'arrival_pickup') throw new BadRequestException('Choose an arrivals point for an airport pickup.');
+        dto.pickupAddress = airportPoint.address;
+        dto.pickupPlaceId = airportPoint.placeId || undefined;
+        dto.arrivalAirport = airportPoint.airportCode;
+      } else {
+        if (airportPoint.kind !== 'departure_dropoff') throw new BadRequestException('Choose a departures point for an airport drop-off.');
+        dto.dropoffAddress = airportPoint.address;
+        dto.dropoffPlaceId = airportPoint.placeId || undefined;
+        dto.departureAirport = airportPoint.airportCode;
+      }
+      dto.terminal = airportPoint.terminalName || dto.terminal;
     }
 
     // 2. Validate Vehicle
@@ -91,14 +123,99 @@ export class BookingsService {
       }
     }
 
-    // Check passenger capacity flag
+    // A vehicle cannot carry more passengers than it has seats.
     if (vehicle.verifiedPassengerCapacity && dto.passengers > vehicle.verifiedPassengerCapacity) {
-      reviewFlags.push('PASSENGERS_EXCEED_STANDARD_CAPACITY');
+      throw new BadRequestException(`The ${vehicle.displayName} seats up to ${vehicle.verifiedPassengerCapacity} passengers. Choose a larger vehicle or fewer passengers.`);
+    }
+
+    // Parking and meet and greet exist only for airport transfers; child seats are available on any booking.
+    const isAirportService = dto.serviceType === SERVICE_TYPES.AIRPORT_PICKUP || dto.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
+    const airportParking = isAirportService && dto.airportParkingRequested === true;
+    const childSeats = Math.max(0, Math.min(2, Math.trunc(dto.childSeats || 0)));
+
+    // Optional services (Windsor Suite, meet and greet, ...): each must be on offer for this kind of booking and airport. The price
+    // is kept with the choice, so a later price change does not alter this booking. Services charged after the journey are not in
+    // the fare now; they are drafted for the office to approve once the trip is done.
+    const requestedServices = Array.from(new Set<string>(dto.services || []));
+    if (isAirportService && dto.meetAndGreetRequested === true && !requestedServices.includes('meet_and_greet')) requestedServices.push('meet_and_greet');
+    const airportCode = (airportPoint?.airportCode || dto.arrivalAirport || dto.departureAirport || '').toUpperCase();
+    const chosenServices: Array<Record<string, any>> = [];
+    if (requestedServices.length) {
+      const rules = await this.pricing.activeCharges();
+      const vatCfg = await this.pricing.vatConfig();
+      for (const code of requestedServices) {
+        // Airport services (Windsor Suite, meet and greet, buggy, porter) are priced from the rates set for this airport.
+        if (await this.pricing.isAirportService(code)) {
+          const label = rules.find((x) => x.code === code)?.name || code;
+          const sp = await this.pricing.priceServices([code], dto.serviceType, airportCode, dto.passengers, dto.serviceQuantities || {}, vatCfg);
+          if (sp.problems.length) throw new BadRequestException(sp.problems[0].message);
+          const it = sp.items[0];
+          if (!it) throw new BadRequestException(`${label} is not available${airportCode ? ` at ${airportCode}` : ' for this booking'}.`);
+          chosenServices.push({
+            code, name: it.name, chargedWhen: 'after_trip', perPassenger: false, unitLabel: it.unitLabel, model: it.model, vatIncluded: it.vatIncluded,
+            quantity: it.quantity, netPence: it.netPence, vatPence: it.vatPence, totalPence: it.totalPence, description: it.description
+          });
+          continue;
+        }
+        const r = rules.find((x) => x.code === code && !x.mandatory && code !== 'child_seat' && code !== 'airport_parking');
+        if (!r) throw new BadRequestException(`The service '${code}' is not available.`);
+        if (r.serviceTypes.length && !r.serviceTypes.includes(dto.serviceType)) throw new BadRequestException(`${r.name} is not available for this kind of booking.`);
+        if ((r.airportCodes || []).length && !(r.airportCodes || []).includes(airportCode)) throw new BadRequestException(`${r.name} is only available at ${(r.airportCodes || []).join(', ')}.`);
+        const perPassenger = r.chargeType === 'per_passenger';
+        chosenServices.push({ code: r.code, name: r.name, perPassenger, unitPence: r.amountPence, quantity: perPassenger ? Math.max(1, dto.passengers) : 1, chargedWhen: r.chargedWhen || 'booking' });
+      }
+    }
+
+    // A return journey: the passenger travels back too. The return leg ends at the pickup unless the customer chose another place.
+    const returnJourney = dto.serviceType !== SERVICE_TYPES.HOURLY_HIRE && dto.returnJourney === true;
+    let returnDate: Date | null = null;
+    if (returnJourney) {
+      returnDate = dto.returnDateTime ? new Date(dto.returnDateTime) : null;
+      if (!returnDate || isNaN(returnDate.getTime())) throw new BadRequestException('Enter the date and time for the return journey.');
+      if (returnDate <= pickupDate) throw new BadRequestException('The return journey must be after the pickup.');
+    }
+    const returnAddress = returnJourney ? (dto.returnAddress || '').trim() || dto.pickupAddress : null;
+
+    // The fare, from the vehicle's own rates, with VAT on its own line. If it cannot be worked out (for example the map service
+    // is unavailable) the booking is still taken and the office confirms the price.
+    let quote: any = null;
+    try {
+      const q: any = await this.pricing.quote({
+        vehicleSlug: dto.vehicleSlug,
+        serviceType: dto.serviceType,
+        hours: dto.hourlyHours,
+        pickupDateTime: dto.pickupDateTime,
+        pickup: { placeId: dto.pickupPlaceId, address: dto.pickupAddress },
+        dropoff: { placeId: dto.dropoffPlaceId, address: dto.dropoffAddress },
+        returnJourney,
+        returnTo: returnJourney ? { placeId: dto.returnAddress ? dto.returnPlaceId : dto.pickupPlaceId, address: returnAddress || dto.pickupAddress } : undefined,
+        extras: { childSeats, airportParking, services: requestedServices, serviceQuantities: dto.serviceQuantities || {}, passengers: dto.passengers, airportCode }
+      });
+      if (q?.available) quote = q;
+    } catch (e: any) {
+      this.logger.warn(`Fare not worked out for the new booking: ${e?.message || e}`);
     }
 
     const reference = this.generateReference();
     const submittedAt = new Date().toISOString();
 
+    // A guest who chose a password gets a portal account. It cannot be used to sign in until they confirm their email.
+    let accountPending = false;
+    if (!customerUserId && dto.password) {
+      if (dto.confirmPassword !== undefined && dto.confirmPassword !== dto.password) {
+        throw new BadRequestException('The two passwords do not match.');
+      }
+      const made = await this.auth.createPendingCustomer({ email: dto.bookerEmail, fullName: dto.bookerName, phone: dto.bookerPhone, password: dto.password, bookingReference: reference });
+      if (made.created) {
+        customerUserId = made.userId;
+        accountPending = true;
+      }
+    }
+    // Passwords never go into emails, logs or stored payloads.
+    const { password: _pw, confirmPassword: _cpw, ...safeDto } = dto as any;
+
+    // A guest whose email already belongs to a customer account is told to sign in, not left thinking they have none.
+    let existingAccount = false;
     // Check if a registered user exists with bookerEmail to ensure proper attribution
     if (!customerUserId && dto.bookerEmail) {
       try {
@@ -108,6 +225,7 @@ export class BookingsService {
         );
         if (profileMatch.rows.length > 0) {
           customerUserId = profileMatch.rows[0].id;
+          existingAccount = true;
         }
       } catch (e) {
         // Fall back to provided customerUserId
@@ -115,6 +233,7 @@ export class BookingsService {
     }
 
     // 6. Atomic Transaction
+    let createdBookingId: string | null = null;
     await this.db.transaction(async (client) => {
       // Insert Booking
       const bookingRes = await client.query(
@@ -131,8 +250,12 @@ export class BookingsService {
           status,
           terms_version,
           privacy_version,
-          submitted_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          submitted_at,
+          fare_net_pence,
+          fare_vat_pence,
+          fare_total_pence,
+          fare_details
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         RETURNING id`,
         [
           reference,
@@ -147,11 +270,26 @@ export class BookingsService {
           'requested',
           '2026-v1',
           '2026-v1',
-          submittedAt
+          submittedAt,
+          quote ? quote.netPence : null,
+          quote ? quote.vatPence : null,
+          quote ? quote.totalPence : null,
+          quote
+            ? JSON.stringify({
+                lines: quote.lines,
+                vatRatePercent: quote.vatRatePercent,
+                miles: quote.miles ?? null,
+                legMiles: quote.legMiles,
+                returnJourney,
+                includedMiles: quote.includedMiles ?? null,
+                billableHours: quote.billableHours ?? null
+              })
+            : null
         ]
       );
 
       const bookingId = bookingRes.rows[0].id;
+      createdBookingId = bookingId;
 
       // Compile airport details
       const airportDetails =
@@ -161,12 +299,15 @@ export class BookingsService {
               arrivalAirport: dto.arrivalAirport,
               departureAirport: dto.departureAirport,
               terminal: dto.terminal,
+              airportName: airportPoint?.airportName,
+              airportPointName: airportPoint?.name,
+              airportPointInstructions: airportPoint?.instructions || undefined,
               flightNumber: dto.flightNumber,
               airline: dto.airline,
               flightDate: dto.flightDate,
               scheduledFlightArrivalDateTime: dto.scheduledFlightArrivalDateTime,
               requestedChauffeurPickupDateTime: dto.requestedChauffeurPickupDateTime,
-              meetAndGreetRequested: dto.meetAndGreetRequested,
+              meetAndGreetRequested: requestedServices.includes('meet_and_greet'),
               signboardName: dto.signboardName,
               scheduledFlightDepartureDateTime: dto.scheduledFlightDepartureDateTime,
               desiredAirportArrivalDateTime: dto.desiredAirportArrivalDateTime
@@ -191,8 +332,15 @@ export class BookingsService {
           hourly_hours,
           notes,
           airport_details,
-          review_flags
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          review_flags,
+          child_seats,
+          airport_parking,
+          return_journey,
+          return_address,
+          return_at,
+          quoted_miles,
+          services
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
         [
           bookingId,
           vehicle.id,
@@ -209,7 +357,14 @@ export class BookingsService {
           dto.hourlyHours || null,
           dto.journeyNotes || null,
           airportDetails ? JSON.stringify(airportDetails) : null,
-          JSON.stringify(reviewFlags)
+          JSON.stringify(reviewFlags),
+          childSeats,
+          airportParking,
+          returnJourney,
+          returnAddress,
+          returnDate ? returnDate.toISOString() : null,
+          quote && quote.type === 'transfer' ? quote.miles : null,
+          JSON.stringify(chosenServices)
         ]
       );
 
@@ -226,7 +381,7 @@ export class BookingsService {
         subject: `New Booking Request: ${reference} (${vehicle.displayName})`,
         rawContent: `Booking Request for ${vehicle.displayName}\nService: ${dto.serviceType}\nPickup: ${dto.pickupAddress} at ${dto.pickupDateTime}\nDropoff: ${dto.dropoffAddress} at ${dto.requestedDropoffDateTime}\nPassengers: ${dto.passengers}, Luggage: ${dto.largeSuitcases} large, ${dto.cabinBags} cabin\nBooker: ${dto.bookerName} (${dto.bookerEmail}, ${dto.bookerPhone})\nNotes: ${dto.journeyNotes || 'None'}`,
         fullData: {
-          ...dto,
+          ...safeDto,
           vehicleDisplayName: vehicle.displayName,
           reference,
           reviewFlags
@@ -270,7 +425,7 @@ export class BookingsService {
           subject: `Booking Request Received: ${reference} - Comfort Chauffeurs`,
           rawContent: `Dear ${dto.bookerName},\n\nThank you for choosing Comfort Chauffeurs. We have received your booking request (${reference}) for a ${vehicle.displayName}.\n\nJourney Details:\n• Reference: ${reference}\n• Vehicle: ${vehicle.displayName}\n• Service: ${dto.serviceType}\n• Pickup: ${dto.pickupAddress} (${dto.pickupDateTime})\n• Drop-off: ${dto.dropoffAddress} (${dto.requestedDropoffDateTime})\n• Passengers: ${dto.passengers}\n• Luggage: ${dto.largeSuitcases} large suitcases, ${dto.cabinBags} cabin bags\n\nOur operations team is reviewing your schedule and will confirm chauffeur assignment shortly.\n\nWarm regards,\nComfort Chauffeurs Concierge\ninfo@comfortchauffeur.com`,
           fullData: {
-            ...dto,
+            ...safeDto,
             vehicleDisplayName: vehicle.displayName,
             reference
           },
@@ -306,34 +461,63 @@ export class BookingsService {
 
     this.logger.log(`Created booking request ${reference} successfully`);
 
+    // Tell the operations team straight away (in-app and push). Never blocks or fails the booking.
+    this.notifications
+      .notifyRoles({
+        title: 'New booking request',
+        body: `${reference}: ${dto.bookerName}, ${dto.pickupAddress} to ${dto.dropoffAddress}`.slice(0, 220),
+        category: 'booking_update',
+        reference,
+        route: createdBookingId ? `/(admin)/booking/${createdBookingId}` : '/(admin)/bookings'
+      })
+      .catch(() => undefined);
+
+    // A link the customer can use to pay the fare straight away. It is optional: unpaid bookings can be paid later.
+    let paymentToken: string | undefined;
+    if (quote && createdBookingId && quote.totalPence > 0) {
+      try {
+        const link: any = await this.paymentLinks.createCustomerLink((customerUserId || null) as any, {
+          booking_id: createdBookingId,
+          idempotency_key: `booking-pay-${createdBookingId}`,
+          expires_in_hours: 72
+        });
+        paymentToken = link.token;
+        // The payment link by email too, so the customer (or whoever pays for them) can pay any time in the next 72 hours.
+        const web = (process.env.WEB_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        await this.notifications.queueEmail({
+          eventKey: `booking-paylink-${createdBookingId}`, recordType: 'booking', recordId: createdBookingId, template: 'payment_link', to: dto.bookerEmail,
+          subject: `Pay for booking ${reference}`,
+          payload: { reference, type: 'payment', rawContent: `Dear ${dto.bookerName},\n\nYour fare for booking ${reference} is £${(quote.totalPence / 100).toFixed(2)} including VAT. You can pay it securely by card (Visa, Mastercard or debit card) here:\n${web}/pay/${link.token}\n\nThis link works for 72 hours. You do not have to pay now: you can also pay later from your customer account.` }
+        });
+      } catch (e: any) {
+        this.logger.warn(`Payment link not created for ${reference}: ${e?.message || e}`);
+      }
+    }
+
     return {
       reference,
+      fare: quote
+        ? {
+            netPence: quote.netPence, vatPence: quote.vatPence, totalPence: quote.totalPence, vatRatePercent: quote.vatRatePercent, lines: quote.lines,
+            // The services chosen, charged after the journey: shown with the fare so the customer sees what everything will cost.
+            services: chosenServices.filter((x) => typeof x.netPence === 'number').map((x) => ({ code: x.code, name: x.name, description: x.description, netPence: x.netPence, vatPence: x.vatPence, totalPence: x.totalPence, vatIncluded: !!x.vatIncluded })),
+            servicesTotalPence: chosenServices.reduce((s, x) => s + (typeof x.totalPence === 'number' ? x.totalPence : 0), 0),
+            grandTotalPence: quote.totalPence + chosenServices.reduce((s, x) => s + (typeof x.totalPence === 'number' ? x.totalPence : 0), 0)
+          }
+        : undefined,
+      paymentToken,
       status: 'requested',
-      message:
-        'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
-      submittedAt
+      message: accountPending
+        ? 'Your request has been received and is subject to availability and confirmation by Comfort Chauffeurs. We have emailed you a link: confirm your email address to open your customer portal.'
+        : 'Your request has been received. Your booking is subject to availability and confirmation by Comfort Chauffeurs.',
+      submittedAt,
+      accountPending,
+      existingAccount
     };
   }
 
   async getCustomerBookings(customerUserId: string) {
-    // 1. Resolve user profile email and auto-link any bookings matching this customer's email
-    let userEmail: string | null = null;
-    try {
-      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
-      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
-      if (userEmail) {
-        await this.db.query(
-          `UPDATE bookings
-           SET customer_user_id = $1
-           WHERE LOWER(booker_email) = $2
-             AND (customer_user_id IS NULL OR customer_user_id != $1)`,
-          [customerUserId, userEmail]
-        );
-      }
-    } catch (e) {
-      this.logger.warn(`Failed to auto-link customer bookings for ${customerUserId}: ${(e as any)?.message}`);
-    }
-
+    // Only bookings already owned by this account are listed (claims go through ClaimsService).
     const res = await this.db.query(
       `SELECT b.id, b.public_reference, b.booking_type, b.booker_name, b.booker_email,
               b.booker_phone, b.is_passenger_booker, b.passenger_name, b.passenger_phone,
@@ -341,15 +525,18 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
-              v.public_image_path
+              j.airport_details, j.services, j.return_journey, j.return_address, j.return_at, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
+              v.public_image_path,
+              EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
-       LEFT JOIN booking_jobs j ON j.booking_id = b.id
+       LEFT JOIN LATERAL (
+         SELECT * FROM booking_jobs x WHERE x.booking_id = b.id
+         ORDER BY x.is_cancelled, x.job_sequence NULLS LAST, x.created_at LIMIT 1
+       ) j ON TRUE
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
        WHERE b.customer_user_id = $1
-          OR ($2::text IS NOT NULL AND LOWER(b.booker_email) = $2)
        ORDER BY b.created_at DESC`,
-      [customerUserId, userEmail]
+      [customerUserId]
     );
 
     return res.rows.map((r) => ({
@@ -380,11 +567,38 @@ export class BookingsService {
         hourlyHours: r.hourly_hours,
         notes: r.job_notes,
         airportDetails: r.airport_details,
+        childSeats: r.child_seats ?? 0,
+        airportParking: !!r.airport_parking,
         vehicleName: r.vehicle_name,
         vehicleCategory: r.vehicle_category,
-        vehicleImagePath: r.public_image_path
+        vehicleImagePath: r.public_image_path,
+        // True only once the chauffeur has accepted the job; until then the customer is not told who is driving.
+        chauffeurConfirmed: !!r.chauffeur_confirmed
       }
     }));
+  }
+
+  /** The accepted chauffeur and vehicle for a journey, as a customer may see them. Null until a chauffeur has accepted. */
+  private async confirmedChauffeur(jobId: string) {
+    const r = (
+      await this.db.query(
+        `SELECT c.full_name, c.phone, pv.make, pv.model, pv.colour, pv.registration_plate
+         FROM assignments a
+         JOIN chauffeurs c ON c.id = a.chauffeur_id
+         JOIN booking_jobs j ON j.id = a.job_id
+         LEFT JOIN physical_vehicles pv ON pv.id = j.assigned_vehicle_id
+         WHERE a.job_id = $1 AND a.status = 'acknowledged' AND NOT j.is_cancelled
+         ORDER BY a.acknowledged_at DESC NULLS LAST LIMIT 1`,
+        [jobId]
+      )
+    ).rows[0];
+    if (!r) return null;
+    return {
+      firstName: String(r.full_name || '').trim().split(/\s+/)[0] || null,
+      phone: r.phone || null,
+      vehicle: [r.colour, r.make, r.model].filter(Boolean).join(' ') || null,
+      registration: r.registration_plate || null
+    };
   }
 
   async getCustomerBookingByReference(reference: string, customerUserId: string) {
@@ -396,8 +610,9 @@ export class BookingsService {
               j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
-              j.airport_details, v.display_name as vehicle_name, v.category as vehicle_category,
-              v.public_image_path
+              j.airport_details, j.services, j.return_journey, j.return_address, j.return_at, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
+              v.public_image_path,
+              EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status = 'acknowledged') AS chauffeur_confirmed
        FROM bookings b
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
@@ -411,25 +626,13 @@ export class BookingsService {
 
     const b = res.rows[0];
 
-    // Check ownership by customer_user_id or matching profile email
-    let userEmail: string | null = null;
-    try {
-      const userRes = await this.db.query('SELECT email FROM profiles WHERE id = $1', [customerUserId]);
-      userEmail = userRes.rows[0]?.email?.toLowerCase() || null;
-    } catch {}
-
-    const isOwner =
-      b.customer_user_id === customerUserId ||
-      (userEmail && b.booker_email?.toLowerCase() === userEmail);
-
-    if (!isOwner) {
+    // Ownership is strictly by customer_user_id; email matching is not proof of identity.
+    if (b.customer_user_id !== customerUserId) {
       throw new ForbiddenException('You do not have access to view this booking.');
     }
 
-    // Auto-link to customerUserId if unlinked
-    if (b.customer_user_id !== customerUserId) {
-      await this.db.query('UPDATE bookings SET customer_user_id = $1 WHERE id = $2', [customerUserId, b.id]).catch(() => {});
-    }
+    // Who is driving: only once the chauffeur has accepted the job (first name, vehicle, registration and phone).
+    const driver = b.chauffeur_confirmed && b.job_id ? await this.confirmedChauffeur(b.job_id) : null;
 
     // Fetch quotes and requests
     const [quotesRes, changesRes, cancRes] = await Promise.all([
@@ -464,6 +667,10 @@ export class BookingsService {
       assignedQuoteVersionId: b.assigned_quote_version_id,
       submittedAt: b.submitted_at,
       createdAt: b.created_at,
+      chauffeurName: driver?.firstName ?? null,
+      chauffeurPhone: driver?.phone ?? null,
+      vehicleDescription: driver?.vehicle ?? null,
+      vehicleReg: driver?.registration ?? null,
       job: {
         id: b.job_id,
         serviceType: b.service_type,
@@ -478,9 +685,16 @@ export class BookingsService {
         hourlyHours: b.hourly_hours,
         notes: b.job_notes,
         airportDetails: b.airport_details,
+        services: b.services || [],
+        returnJourney: !!b.return_journey,
+        returnAddress: b.return_address || null,
+        returnAt: b.return_at || null,
+        childSeats: b.child_seats ?? 0,
+        airportParking: !!b.airport_parking,
         vehicleName: b.vehicle_name,
         vehicleCategory: b.vehicle_category,
-        vehicleImagePath: b.public_image_path
+        vehicleImagePath: b.public_image_path,
+        chauffeurConfirmed: !!b.chauffeur_confirmed
       },
       quotes: quotesRes.rows,
       changeRequests: changesRes.rows,
