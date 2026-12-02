@@ -23,15 +23,19 @@ export default function BookingReceiptScreen() {
   let fare: any = null;
   try { fare = params.fare ? JSON.parse(params.fare as string) : null; } catch { fare = null; }
   const paymentToken = (params.paymentToken as string) || '';
+  // Chosen already in the booking flow (card, link, cash or later), or already paid: then the fare is not asked about again.
+  const chosenInFlow = ((params.payChoice as string) || '') as '' | 'card' | 'link' | 'cash' | 'later';
+  const alreadyPaid = params.paid === 'true';
   // How the customer chooses to pay: card now (Stripe's page), an emailed link, cash, or later.
   const [payBusy, setPayBusy] = useState<string | null>(null);
-  const [payMessage, setPayMessage] = useState<string | null>(null);
+  const [payMessage, setPayMessage] = useState<string | null>((params.payMessage as string) || null);
+  const [chosenHere, setChosenHere] = useState<string>('');
   const choosePay = async (choice: 'card' | 'link' | 'cash' | 'later') => {
     setPayBusy(choice);
     try {
       const r = await api.choosePayment(paymentToken, choice);
       if (choice === 'card') await Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined);
-      else setPayMessage(r.message);
+      else { setPayMessage(r.message); setChosenHere(choice); }
     } catch (e: any) {
       setPayMessage(e?.message || 'Could not save your choice. Please try again.');
     } finally {
@@ -100,9 +104,22 @@ export default function BookingReceiptScreen() {
             {Array.isArray(fare.services) && fare.services.length > 0 && (
               <ServicesSummary services={fare.services.map((x: any) => ({ ...x, quantity: 1, unitPence: 0, perPassenger: false }))} fareTotalPence={fare.totalPence} grandTotalPence={fare.grandTotalPence} />
             )}
-            {!!paymentToken && (
+            {!!paymentToken && alreadyPaid && (
               <View style={{ marginTop: spacing.md }}>
-                <Text style={styles.sectionTitle}>HOW WOULD YOU LIKE TO PAY THE FARE?</Text>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
+                <Text style={styles.payNote}>Paid. Thank you.</Text>
+              </View>
+            )}
+            {!!paymentToken && !alreadyPaid && (chosenInFlow !== '' || chosenHere !== '') && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
+                {!!payMessage && <Text style={styles.payNote}>{payMessage}</Text>}
+                <SecondaryButton title={`PAY ${gbp(fare.totalPence)} BY CARD NOW`} onPress={() => Linking.openURL(`${WEB_BASE_URL}/pay/${paymentToken}`).catch(() => undefined)} style={styles.secondaryBtn} />
+              </View>
+            )}
+            {!!paymentToken && !alreadyPaid && chosenInFlow === '' && chosenHere === '' && (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={styles.sectionTitle}>PAYMENT</Text>
                 {payMessage ? (
                   <Text style={styles.payNote}>{payMessage}</Text>
                 ) : (

@@ -1,3 +1,4 @@
+import { jobTimelines } from '../common/job-timeline';
 import {
   Injectable,
   NotFoundException,
@@ -462,6 +463,9 @@ export class DispatchService {
        LIMIT 500`,
       params
     );
+    // Each card shows what has happened to the job and when (assigned, acknowledged, on the way, arrived ...).
+    const timelines = await jobTimelines(this.db, res.rows.map((r: any) => r.id));
+    for (const r of res.rows) r.timeline = timelines.get(r.id) || [];
     const groups: Record<string, any[]> = { unassigned: [], offered_externally: [], assigned: [], in_progress: [], completed: [], cancelled: [] };
     for (const r of res.rows) groups[r.board_group].push(r);
     const counts = Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.length]));

@@ -1,5 +1,6 @@
 'use client';
 
+import { JobTimelineStrip } from '@/components/StatusTimeline';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getDispatchOverview,
@@ -319,6 +320,7 @@ export default function AdminDispatchPage() {
             const overdue = job.assignment_status === 'assigned' && job.acknowledgement_due_at && new Date(job.acknowledgement_due_at) < new Date();
             return (
               <div key={job.id} style={{ background: '#1A2127', border: `1px solid ${needsAction ? '#EF4444' : '#28313E'}`, borderRadius: '8px', padding: '16px', display: 'grid', gridTemplateColumns: '1fr auto', gap: '16px', alignItems: 'center' }}>
+                <div style={{ gridColumn: '1 / -1', paddingBottom: 10, borderBottom: '1px solid #28313E' }}><JobTimelineStrip items={job.timeline || []} /></div>
                 <div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
                     <a href={`/admin/bookings/${job.booking_id}`} style={{ fontSize: '0.75rem', fontWeight: 800, color: '#D7B65D', background: '#0F1318', padding: '2px 8px', borderRadius: '4px', textDecoration: 'none' }}>{job.booking_reference}</a>

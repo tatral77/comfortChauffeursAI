@@ -9,7 +9,8 @@ import {
   Switch,
   Alert,
   ActivityIndicator,
-  KeyboardAvoidingView
+  KeyboardAvoidingView,
+  Linking
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -27,7 +28,7 @@ import {
 import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
-import { FareCard } from '../../src/components/FareCard';
+import { FareCard, WEB_BASE_URL } from '../../src/components/FareCard';
 import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
 
 const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6'; // older drafts used this as the starting address
@@ -49,6 +50,8 @@ export default function CustomerBookScreen() {
   const initializedRef = useRef(false);
 
   const [step, setStep] = useState<number>(1);
+  // How the customer says they will pay (step 6). Recorded when the request is sent; nothing is charged by choosing.
+  const [payChoice, setPayChoice] = useState<'card' | 'link' | 'cash' | 'later'>('card');
   // The optional services on offer (Windsor Suite, meet and greet, ...), with prices before VAT.
   const [serviceOptions, setServiceOptions] = useState<any[]>([]);
   const [draft, setDraft] = useState<BookingDraftState>(initialBookingDraft);
@@ -318,7 +321,7 @@ export default function CustomerBookScreen() {
 
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((prev) => Math.min(prev + 1, 5));
+      setStep((prev) => Math.min(prev + 1, 6));
     }
   };
 
@@ -461,6 +464,18 @@ export default function CustomerBookScreen() {
       // Clear draft on authoritative server persistence
       await bookingDraftStorage.clearDraft();
 
+      // Record how they chose to pay (card opens Stripe's page, the link is emailed, cash is noted for the office).
+      let payMessage = '';
+      if (res.paymentToken) {
+        try {
+          const r = await api.choosePayment(res.paymentToken, payChoice);
+          payMessage = r.message || '';
+          if (payChoice === 'card') await Linking.openURL(`${WEB_BASE_URL}/pay/${res.paymentToken}`).catch(() => undefined);
+        } catch {
+          payMessage = 'Your request is in. You can pay from the link in your confirmation email.';
+        }
+      }
+
       // Navigate to booking receipt screen
       router.replace({
         pathname: '/(customer)/receipt',
@@ -472,7 +487,9 @@ export default function CustomerBookScreen() {
           dropoffAddress: draft.dropoffAddress,
           pickupDateTime: pickupDateTimeISO,
           fare: res.fare ? JSON.stringify(res.fare) : '',
-          paymentToken: res.paymentToken || ''
+          paymentToken: res.paymentToken || '',
+          payChoice: res.paymentToken ? payChoice : '',
+          payMessage
         }
       });
     } catch (err: any) {
@@ -499,7 +516,7 @@ export default function CustomerBookScreen() {
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
         title="Reserve Transfer"
-        subtitle={`Step ${step} of 5: ${
+        subtitle={`Step ${step} of 6: ${
           step === 1
             ? 'Service'
             : step === 2
@@ -508,14 +525,16 @@ export default function CustomerBookScreen() {
             ? 'Vehicle & Load'
             : step === 4
             ? 'Passenger Contact'
-            : 'Review & Request'
+            : step === 5
+            ? 'Review'
+            : 'Payment'
         }`}
         onBack={step > 1 ? handleBack : undefined}
       />
 
       {/* Step Progress Indicator */}
       <View style={styles.stepIndicatorRow}>
-        {[1, 2, 3, 4, 5].map((s) => (
+        {[1, 2, 3, 4, 5, 6].map((s) => (
           <View
             key={s}
             style={[
@@ -1223,15 +1242,65 @@ export default function CustomerBookScreen() {
               </View>
             )}
             <PrimaryButton
-              title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : 'CONFIRM & SUBMIT REQUEST'}
-              onPress={handleSubmitBooking}
-              disabled={isSubmitting}
+              title="CONTINUE TO PAYMENT"
+              onPress={() => setStep(6)}
               style={styles.submitBtn}
             />
 
             <SecondaryButton
               title="EDIT DETAILS"
               onPress={() => setStep(1)}
+              style={styles.editBtn}
+            />
+          </View>
+        )}
+
+        {/* ---------------- STEP 6: PAYMENT ---------------- */}
+        {step === 6 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.stepTitle}>Payment</Text>
+            <Text style={styles.stepSubtitle}>
+              Choose how you would like to pay the fare. Nothing is charged until you pay: choosing only tells us what to expect. Waiting time, parking, tolls and other charges that apply after your journey are added later.
+            </Text>
+
+            <FareCard request={fareRequest} hourly={draft.serviceType === 'hourly-hire'} />
+
+            {([
+              ['card', '💳', 'Pay by card now', 'Visa, Mastercard or debit card on a secure Stripe page, opened as soon as you send the request.'],
+              ['link', '✉️', 'Email me a payment link', `We email a secure link to ${draft.bookerEmail || 'you'}. Pay when ready, or forward it to whoever is paying.`],
+              ['cash', '💷', 'I will pay cash', 'To your chauffeur or at our office. We record it when it is received.'],
+              ['later', '🕓', 'Pay later', 'Use the payment link in your confirmation email, or pay from My Journeys.']
+            ] as const).map(([value, icon, title, hint]) => (
+              <TouchableOpacity
+                key={value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: payChoice === value }}
+                style={[styles.serviceOption, payChoice === value && styles.serviceOptionSelected]}
+                onPress={() => setPayChoice(value)}
+              >
+                <Text style={styles.serviceIcon}>{icon}</Text>
+                <View style={styles.serviceTextCol}>
+                  <Text style={styles.serviceName}>{title}</Text>
+                  <Text style={styles.serviceDesc}>{hint}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+
+            {!!errorMessage && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>⚠️ {errorMessage}</Text>
+              </View>
+            )}
+            <PrimaryButton
+              title={isSubmitting ? 'TRANSMITTING TO DISPATCH...' : payChoice === 'card' ? 'SEND REQUEST & PAY BY CARD' : 'CONFIRM & SUBMIT REQUEST'}
+              onPress={handleSubmitBooking}
+              disabled={isSubmitting}
+              style={styles.submitBtn}
+            />
+
+            <SecondaryButton
+              title="BACK TO REVIEW"
+              onPress={() => setStep(5)}
               style={styles.editBtn}
             />
           </View>

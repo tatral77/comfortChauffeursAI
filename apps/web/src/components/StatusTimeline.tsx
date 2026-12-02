@@ -43,3 +43,32 @@ export default function StatusTimeline({ items }: { items: TimelineItem[] }) {
     </div>
   );
 }
+
+const SHORT: Record<string, string> = {
+  submitted: 'Requested', assigned: 'Assigned', acknowledged: 'Acknowledged', declined: 'Declined', released: 'Released', en_route: 'On the way',
+  arrived: 'Arrived', passenger_onboard: 'On board', in_progress: 'In progress', completed: 'Completed', no_show: 'No-show', incident: 'Incident'
+};
+const shortWhen = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** One line for a job card: each step reached with its time, oldest first. Shows what is awaited when the chauffeur has not acknowledged yet. */
+export function JobTimelineStrip({ items }: { items: TimelineItem[] }) {
+  const last = items[items.length - 1];
+  const awaiting = last?.kind === 'assigned';
+  return (
+    <ol aria-label="Job status timeline" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      {items.length === 0 && <li style={{ color: '#6B7280', fontSize: '0.75rem' }}>Not assigned yet</li>}
+      {items.map((it, i) => {
+        const colour = DONE.has(it.kind) ? '#4ADE80' : WARN.has(it.kind) ? '#FBBF24' : '#D7B65D';
+        return (
+          <li key={`${it.kind}-${it.at}-${i}`} title={it.detail ? `${it.label}: ${it.detail}` : it.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {i > 0 && <span aria-hidden style={{ width: 14, height: 1, background: '#374151' }} />}
+            <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: colour, flexShrink: 0 }} />
+            <span style={{ fontSize: '0.75rem', color: '#E5E7EB', fontWeight: 600 }}>{SHORT[it.kind] || it.label}</span>
+            <time dateTime={it.at} style={{ fontSize: '0.72rem', color: '#9CA3AF' }}>{shortWhen(it.at)}</time>
+          </li>
+        );
+      })}
+      {awaiting && <li style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FBBF24', fontSize: '0.72rem' }}><span aria-hidden style={{ width: 14, height: 1, background: '#374151' }} />Awaiting acknowledgement</li>}
+    </ol>
+  );
+}

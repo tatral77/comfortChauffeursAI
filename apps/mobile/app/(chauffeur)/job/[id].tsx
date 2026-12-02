@@ -41,6 +41,8 @@ export default function ChauffeurJobDetailScreen() {
 
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Why the transfer could not be loaded (shown instead of a bare failure message), so the chauffeur knows whether to retry or sign in again.
+  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Waiting sessions (an overlay on the ride; the ride status is never changed by waiting)
@@ -68,7 +70,7 @@ export default function ChauffeurJobDetailScreen() {
   const [noShowModalVisible, setNoShowModalVisible] = useState(false);
   const [noShowNotes, setNoShowNotes] = useState('');
 
-  const fetchJob = useCallback(async () => {
+  const fetchJob = useCallback(async (attempt = 0): Promise<void> => {
     if (!token || !id) return;
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${id}`, {
@@ -80,6 +82,17 @@ export default function ChauffeurJobDetailScreen() {
       if (res.ok) {
         const data = await res.json();
         setJob(data);
+        setLoadProblem(null);
+      } else if (res.status !== 403 && attempt === 0 && res.status !== 401) {
+        // Opened straight from a notification the moment the job was assigned: try once more before giving up.
+        await new Promise((r) => setTimeout(r, 1500));
+        return fetchJob(1);
+      } else if (res.status === 401) {
+        setLoadProblem('Your sign-in has expired. Please sign out and sign in again.');
+      } else if (res.status === 404) {
+        setLoadProblem('This transfer no longer exists. It may have been cancelled or removed by operations.');
+      } else if (res.status >= 500) {
+        setLoadProblem(`The server had a problem loading this transfer (error ${res.status}). Please try again in a moment.`);
       } else if (res.status === 403) {
         Alert.alert(
           'Access Denied',
@@ -88,7 +101,11 @@ export default function ChauffeurJobDetailScreen() {
         );
       }
     } catch {
-      // offline
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1500));
+        return fetchJob(1);
+      }
+      setLoadProblem('No connection to the server. Check your internet and try again.');
     } finally {
       setIsLoading(false);
     }
@@ -415,6 +432,12 @@ export default function ChauffeurJobDetailScreen() {
         <BrandHeader title="Job Details" showRoleBadge />
         <View style={styles.centered}>
           <Text style={styles.errorText}>Transfer details could not be loaded.</Text>
+          {!!loadProblem && <Text style={[styles.errorText, { fontSize: 12, marginTop: spacing.xs }]}>{loadProblem}</Text>}
+          <PrimaryButton
+            title="TRY AGAIN"
+            onPress={() => { setIsLoading(true); setLoadProblem(null); fetchJob(); }}
+            style={{ marginTop: spacing.md }}
+          />
           <SecondaryButton
             title="BACK TO TODAY"
             onPress={() => router.replace('/(chauffeur)')}
