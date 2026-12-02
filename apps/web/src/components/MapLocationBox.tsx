@@ -53,7 +53,7 @@ export default function MapLocationBox({ value, onChange }: { value: MapLocation
     }
   };
 
-  const usePasted = (text: string) => {
+  const applyPastedLink = (text: string) => {
     setLink(text);
     const c = coordinatesFromMapsLink(text);
     if (c) { onChange({ ...value, latitude: c.latitude, longitude: c.longitude, placeId: value.placeId }); setNote({ text: `Position read from the link: ${c.latitude}, ${c.longitude}.`, ok: true }); }
@@ -70,7 +70,7 @@ export default function MapLocationBox({ value, onChange }: { value: MapLocation
           <label style={lab} htmlFor="ml-search">Search Google Maps</label>
           <AddressInput id="ml-search" className="" style={inp} value={search} onChange={pick} placeholder="e.g. Heathrow Airport Terminal 5" />
           <label style={{ ...lab, marginTop: 10 }} htmlFor="ml-link">Or paste a Google Maps link</label>
-          <input id="ml-link" style={inp} value={link} onChange={(e) => usePasted(e.target.value)} placeholder="https://www.google.com/maps/place/…" />
+          <input id="ml-link" style={inp} value={link} onChange={(e) => applyPastedLink(e.target.value)} placeholder="https://www.google.com/maps/place/…" />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
             <div><label style={lab} htmlFor="ml-lat">Latitude</label><input id="ml-lat" style={inp} inputMode="decimal" value={value.latitude ?? ''} onChange={(e) => setNum('latitude', e.target.value)} placeholder="51.4700" /></div>
             <div><label style={lab} htmlFor="ml-lng">Longitude</label><input id="ml-lng" style={inp} inputMode="decimal" value={value.longitude ?? ''} onChange={(e) => setNum('longitude', e.target.value)} placeholder="-0.4543" /></div>
