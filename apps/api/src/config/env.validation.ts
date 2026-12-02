@@ -17,9 +17,12 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): void {
       if (!env.RESEND_API_KEY) errors.push('RESEND_API_KEY is required in production when EMAIL_PROVIDER=resend.');
     } else if (!env.SMTP_HOST) errors.push('SMTP_HOST is required in production.');
     // Real card payments: the pretend payment provider never runs in production, so Stripe must be configured (see docs/stripe-setup.md).
+    // PAYMENTS_DISABLED=true runs without card payments until Stripe keys exist.
+    if (env.PAYMENTS_DISABLED !== 'true') {
     if (!env.STRIPE_SECRET_KEY) errors.push('STRIPE_SECRET_KEY is required in production (card payments).');
     if (!env.STRIPE_PUBLISHABLE_KEY) errors.push('STRIPE_PUBLISHABLE_KEY is required in production (the card form).');
     if (!env.STRIPE_WEBHOOK_SECRET) errors.push('STRIPE_WEBHOOK_SECRET is required in production (payment confirmations).');
+    }
   }
 
   if (errors.length) {

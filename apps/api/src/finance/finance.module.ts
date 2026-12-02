@@ -7,6 +7,7 @@ import { StripePaymentAdapter } from './stripe-payment.adapter';
 import { PaymentLinksService } from './payment-links.service';
 import { RefundsService } from './refunds.service';
 import { PaymentsController } from './payments.controller';
+import { DisabledPaymentAdapter } from './disabled-payment.adapter';
 import { DatabaseModule } from '../database/database.module';
 import { LedgerModule } from '../ledger/ledger.module';
 
@@ -16,7 +17,7 @@ import { LedgerModule } from '../ledger/ledger.module';
   providers: [
     FinanceService,
     // Stripe when its keys are configured, otherwise the sandbox (never in production).
-    { provide: PaymentAdapter, useFactory: (): PaymentAdapter => (process.env.STRIPE_SECRET_KEY ? StripePaymentAdapter.fromEnv() : new SandboxPaymentAdapter()) },
+    { provide: PaymentAdapter, useFactory: (): PaymentAdapter => (process.env.PAYMENTS_DISABLED === 'true' ? new DisabledPaymentAdapter() : process.env.STRIPE_SECRET_KEY ? StripePaymentAdapter.fromEnv() : new SandboxPaymentAdapter()) },
     PaymentLinksService,
     RefundsService
   ],

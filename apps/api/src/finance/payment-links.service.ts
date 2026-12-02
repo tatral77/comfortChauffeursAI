@@ -183,7 +183,7 @@ export class PaymentLinksService {
   }
 
   /** Which payment provider is running: 'stripe' (real cards) or 'sandbox' (pretend). */
-  get provider(): 'stripe' | 'sandbox' {
+  get provider(): 'stripe' | 'sandbox' | 'disabled' {
     return this.adapter.provider;
   }
 

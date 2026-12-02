@@ -26,7 +26,7 @@ export interface CardDetails {
 }
 
 export abstract class PaymentAdapter {
-  abstract readonly provider: 'sandbox' | 'stripe';
+  abstract readonly provider: 'sandbox' | 'stripe' | 'disabled';
   /** The key the browser needs to show the card form (safe to publish). Null for the sandbox. */
   abstract readonly publishableKey: string | null;
 
