@@ -34,6 +34,7 @@ import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
+import CountInput from './CountInput';
 
 interface BookingWizardProps {
   vehicles: Vehicle[];
@@ -772,15 +773,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                   hint="Minimum 3 hours. Each hour includes 10 miles; extra time or miles are charged after the journey."
                   required
                 >
-                  <input
-                    id="hourlyHours"
-                    type="number"
-                    min={3}
-                    max={72}
-                    className="form-input"
-                    value={formData.hourlyHours || 3}
-                    onChange={(e) => handleChange('hourlyHours', parseInt(e.target.value, 10))}
-                  />
+                  <CountInput id="hourlyHours" min={3} max={72} className="form-input" value={Number(formData.hourlyHours) || 3} onChange={(n) => handleChange('hourlyHours', n)} />
                 </FormField>
               </div>
             )}
@@ -985,39 +978,15 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             {/* Passenger & Luggage Counts */}
             <div className="grid-3">
               <FormField id="passengers" label={`Passengers (up to ${seatLimit})`} required hint={selectedVehicleSeats ? `This vehicle seats ${selectedVehicleSeats}. Choose a larger vehicle for more.` : undefined}>
-                <input
-                  id="passengers"
-                  type="number"
-                  min={1}
-                  max={seatLimit}
-                  className="form-input"
-                  value={formData.passengers}
-                  onChange={(e) => handleChange('passengers', parseInt(e.target.value, 10) || 1)}
-                />
+                <CountInput id="passengers" min={1} max={seatLimit} className="form-input" value={Number(formData.passengers) || 1} onChange={(n) => handleChange('passengers', n)} />
               </FormField>
 
               <FormField id="largeSuitcases" label="Large Suitcases (>= 0)" required>
-                <input
-                  id="largeSuitcases"
-                  type="number"
-                  min={0}
-                  max={20}
-                  className="form-input"
-                  value={formData.largeSuitcases}
-                  onChange={(e) => handleChange('largeSuitcases', parseInt(e.target.value, 10) || 0)}
-                />
+                <CountInput id="largeSuitcases" min={0} max={20} className="form-input" value={Number(formData.largeSuitcases) || 0} onChange={(n) => handleChange('largeSuitcases', n)} />
               </FormField>
 
               <FormField id="cabinBags" label="Cabin Bags (>= 0)" required>
-                <input
-                  id="cabinBags"
-                  type="number"
-                  min={0}
-                  max={20}
-                  className="form-input"
-                  value={formData.cabinBags}
-                  onChange={(e) => handleChange('cabinBags', parseInt(e.target.value, 10) || 0)}
-                />
+                <CountInput id="cabinBags" min={0} max={20} className="form-input" value={Number(formData.cabinBags) || 0} onChange={(n) => handleChange('cabinBags', n)} />
               </FormField>
             </div>
 
@@ -1066,7 +1035,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                         </label>
                         {on && o.perUnit && !outOfRange && (
                           <FormField id={`qty-${o.code}`} label={`How many ${o.unitLabel || 'units'}? (up to ${o.maxQuantity})`}>
-                            <input id={`qty-${o.code}`} type="number" min={1} max={o.maxQuantity} className="form-input" value={(formData.serviceQuantities || {})[o.code] || 1} onChange={(e) => setServiceQuantity(o.code, Math.min(o.maxQuantity, parseInt(e.target.value, 10) || 1))} />
+                            <CountInput id={`qty-${o.code}`} min={1} max={o.maxQuantity} className="form-input" value={(formData.serviceQuantities || {})[o.code] || 1} onChange={(n) => setServiceQuantity(o.code, n)} />
                           </FormField>
                         )}
                         {on && o.code === 'meet_and_greet' && (

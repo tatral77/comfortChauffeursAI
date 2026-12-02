@@ -9,6 +9,7 @@ import { BookingPaymentPanel } from '@/components/admin/BookingPaymentPanel';
 import AddressInput from '@/components/AddressInput';
 import FareEstimate from '@/components/FareEstimate';
 import AirportSelect, { AirportPick } from '@/components/AirportSelect';
+import CountInput from '@/components/CountInput';
 
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' };
 const input: React.CSSProperties = { width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#FFF' };
@@ -193,7 +194,7 @@ export default function AdminNewBookingPage() {
                   {o.name} <span style={{ color: 'var(--color-gold)' }}>{o.summary || `£${(o.amountPence / 100).toFixed(2)}${o.perPassenger ? ' per passenger' : ''} + VAT`}</span>
                 </label>
                 {!fits(o) && <div style={{ color: '#F59E0B', fontSize: '0.8rem', marginTop: 4 }}>For groups of {o.minPassengers} to {o.maxPassengers} passengers only.</div>}
-                {chosen.includes(o.code) && o.perUnit && <div style={{ marginTop: 8 }}><label htmlFor={`nb-q-${o.code}`} style={label}>How many {o.unitLabel || 'units'}? (up to {o.maxQuantity})</label><input id={`nb-q-${o.code}`} type="number" min={1} max={o.maxQuantity} style={input} value={quantities[o.code] || 1} onChange={(e) => setQuantities((q) => ({ ...q, [o.code]: Math.min(o.maxQuantity, parseInt(e.target.value, 10) || 1) }))} /></div>}
+                {chosen.includes(o.code) && o.perUnit && <div style={{ marginTop: 8 }}><label htmlFor={`nb-q-${o.code}`} style={label}>How many {o.unitLabel || 'units'}? (up to {o.maxQuantity})</label><CountInput id={`nb-q-${o.code}`} min={1} max={o.maxQuantity} style={input} value={quantities[o.code] || 1} onChange={(n) => setQuantities((q) => ({ ...q, [o.code]: n }))} /></div>}
                 {chosen.includes(o.code) && o.code === 'meet_and_greet' && <div style={{ marginTop: 8 }}><label htmlFor="nb-sign" style={label}>Name on the signboard</label><input id="nb-sign" style={input} value={f.signboard} onChange={(e) => set('signboard', e.target.value)} /></div>}
               </div>
             ))}

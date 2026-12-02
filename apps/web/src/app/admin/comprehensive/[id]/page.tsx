@@ -7,6 +7,7 @@ import { getComprehensiveBooking, issueItineraryQuote, decideComprehensiveVariat
 import { Field, Notice, Panel, Pill, Stat, fmtDate, fmtWhen, input, poundsFromPence, td, th } from '@/components/EventUi';
 import { useDialogs } from '@/components/DialogProvider';
 import { useLiveTick } from '@/lib/useLiveTick';
+import CountInput from '@/components/CountInput';
 
 interface Line { key: string; jobId?: string; description: string; quantity: number; price: string }
 
@@ -183,7 +184,7 @@ export default function AdminEventBookingPage() {
                   {lines.map((l) => (
                     <tr key={l.key}>
                       <td style={td}><input aria-label="Description" style={input} value={l.description} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, description: e.target.value } : x)))} /></td>
-                      <td style={td}><input aria-label="Quantity" style={input} type="number" min={1} value={l.quantity} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, quantity: Number(e.target.value) } : x)))} /></td>
+                      <td style={td}><CountInput id={`qty-${l.key}`} ariaLabel="Quantity" style={input} min={1} value={Number(l.quantity) || 1} onChange={(n) => setLines(lines.map((x) => (x.key === l.key ? { ...x, quantity: n } : x)))} /></td>
                       <td style={td}><input aria-label="Price each" style={input} inputMode="decimal" value={l.price} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, price: e.target.value } : x)))} placeholder="0.00" /></td>
                       <td style={{ ...td, textAlign: 'right' }}>{poundsFromPence(toPence(l.price) * (Number(l.quantity) || 0))}</td>
                       <td style={td}><button type="button" aria-label="Remove line" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} style={{ background: 'none', border: 'none', color: '#B42318', cursor: 'pointer', fontSize: '1.1rem' }}>&times;</button></td>
