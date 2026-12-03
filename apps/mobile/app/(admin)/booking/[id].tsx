@@ -78,6 +78,33 @@ export default function AdminBookingDetail() {
             </View>
           </Card>
 
+          {d.payment && (() => {
+            const p = d.payment;
+            const paid = p.status === 'paid';
+            const part = p.status === 'part_paid';
+            const refunded = p.status === 'refunded' || p.status === 'part_refunded';
+            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later' };
+            return (
+              <>
+                <SectionTitle>Payment</SectionTitle>
+                <Card accent={paid ? '#16A34A' : '#FBBF24'}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: colors.white, fontSize: 16 }}>{paid ? 'Payment received' : part ? 'Part paid' : refunded ? 'Refunded' : 'Payment pending'}</Text>
+                    <Pill text={label(p.status)} tone={paid ? 'good' : 'warn'} />
+                  </View>
+                  <Row k="Method chosen" v={p.method ? methodLabel[p.method] || p.method : 'Customer has not chosen yet'} />
+                  <Row k="Chosen on" v={p.methodChosenAt ? fmtDateTime(p.methodChosenAt) : undefined} />
+                  <Row k="Fare (incl. VAT)" v={p.farePence != null ? money(p.farePence) : 'Not priced yet'} />
+                  <Row k="Received" v={money(p.paidPence || 0)} />
+                  {!paid && p.farePence != null && <Row k="Still to pay" v={money(Math.max(0, p.farePence - (p.paidPence || 0)))} />}
+                  <Row k="Paid on" v={p.paidAt ? fmtDateTime(p.paidAt) : undefined} />
+                  {!paid && p.linkStatus === 'active' && <Row k="Card link" v={`Open until ${fmtDateTime(p.linkExpiresAt)}`} />}
+                  {!paid && !!p.linkStatus && p.linkStatus !== 'active' && <Row k="Card link" v={label(p.linkStatus)} />}
+                </Card>
+              </>
+            );
+          })()}
+
           <SectionTitle>Journey</SectionTitle>
           <Card>
             <Row k="Service" v={label(job.serviceType)} />

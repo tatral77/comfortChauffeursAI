@@ -97,6 +97,13 @@ export default function BookingReceiptScreen() {
           </View>
         </View>
 
+        {!paymentToken && !!payMessage && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>PAYMENT</Text>
+            <Text style={styles.payNote}>{payMessage}</Text>
+          </View>
+        )}
+
         {fare && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>YOUR FARE</Text>

@@ -474,6 +474,8 @@ export default function CustomerBookScreen() {
         } catch {
           payMessage = 'Your request is in. You can pay from the link in your confirmation email.';
         }
+      } else if (payChoice === 'card') {
+        payMessage = 'We could not open the card payment page just now. Your request is saved and nothing has been charged. Our team will send you a payment link, or you can call us to pay.';
       }
 
       // Navigate to booking receipt screen
