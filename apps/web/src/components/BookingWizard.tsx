@@ -819,7 +819,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <AddressInput
                   id="pickupAddress"
                   className="form-input"
-                  placeholder="e.g. 515 Battersea Park Rd, London SW11 8BN"
+                  placeholder="e.g. 515 Battersea Park Road, London SW11 3BN"
                   value={formData.pickupAddress}
                   onChange={(text, placeId) => {
                     setFormData((prev) => ({ ...prev, pickupAddress: text, ...(prev.returnJourney && !returnTouched ? { returnAddress: text } : {}) }));

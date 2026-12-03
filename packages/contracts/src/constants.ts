@@ -5,7 +5,7 @@ export const BUSINESS_INFO = {
   phoneTel: 'tel:+442036171118',
   email: 'info@comfortchauffeur.com',
   emailMailto: 'mailto:info@comfortchauffeur.com',
-  address: '515 Battersea Park Rd, London SW11 8BN, United Kingdom',
+  address: '515 Battersea Park Road, London SW11 3BN',
   operatingHours: 'Available Monday to Sunday for advance bookings.',
   serviceArea: 'London & major UK airports',
   defaultTimeZone: 'Europe/London',

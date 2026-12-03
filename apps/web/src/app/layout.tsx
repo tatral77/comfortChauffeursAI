@@ -79,9 +79,9 @@ export default function RootLayout({
     email: BUSINESS_INFO.email,
     address: {
       '@type': 'PostalAddress',
-      streetAddress: '515 Battersea Park Rd',
+      streetAddress: '515 Battersea Park Road',
       addressLocality: 'London',
-      postalCode: 'SW11 8BN',
+      postalCode: 'SW11 3BN',
       addressCountry: 'GB'
     },
     // Opening hours are intentionally not declared: the owner has not confirmed them for search engines.

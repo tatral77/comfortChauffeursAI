@@ -9,7 +9,7 @@ import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 export const metadata: Metadata = {
   title: 'Contact Us — Comfort Chauffeurs London',
   description:
-    'Contact Comfort Chauffeurs London. Telephone: +44 20 3617 1118, Email: info@comfortchauffeur.com, Address: 515 Battersea Park Rd, London SW11 8BN.'
+    'Contact Comfort Chauffeurs London. Telephone: +44 20 3617 1118, Email: info@comfortchauffeur.com, Address: 515 Battersea Park Road, London SW11 3BN.'
 };
 
 export default function ContactUsPage() {
