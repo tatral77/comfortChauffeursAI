@@ -8,6 +8,13 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): void {
     errors.push('JWT_SECRET is required and must be at least 32 characters.');
   }
 
+  // Links in emails (payment, password reset, quotes) are built from WEB_BASE_URL. If it was not set in production, use the first
+  // allowed website address instead of falling back to localhost, which would put a dead link in every email.
+  if (isProd && !env.WEB_BASE_URL && env.ALLOWED_ORIGINS) {
+    const first = env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).find((o) => /^https:\/\//.test(o));
+    if (first) env.WEB_BASE_URL = first.replace(/\/+$/, '');
+  }
+
   if (isProd) {
     if (!env.ALLOWED_ORIGINS) errors.push('ALLOWED_ORIGINS is required in production.');
     if (env.EMAIL_TEST_MODE === 'true') errors.push('EMAIL_TEST_MODE must not be true in production.');

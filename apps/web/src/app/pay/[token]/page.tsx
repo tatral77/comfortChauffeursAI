@@ -21,33 +21,43 @@ function CardForm({ amountPence, onSubmitted }: { amountPence: number; onSubmitt
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (!stripe || !elements) return;
     setBusy(true);
     setMessage('');
-    const { error, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      // Needed only for cards that ask the bank to confirm on another page (3D Secure) and for some wallets: the customer comes back here.
-      confirmParams: { return_url: `${window.location.origin}${window.location.pathname}?returned=1` },
-      redirect: 'if_required'
-    });
-    if (error) {
-      setMessage(error.message || 'The payment did not go through. Please check your card details or try another card.');
+    try {
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        // Needed only for cards that ask the bank to confirm on another page (3D Secure) and for some wallets: the customer comes back here.
+        confirmParams: { return_url: `${window.location.origin}${window.location.pathname}?returned=1` },
+        redirect: 'if_required'
+      });
+      if (error) {
+        setMessage(error.message || 'The payment did not go through. Please check your card details or try another card.');
+        return;
+      }
+      // Stripe has the payment. We mark the booking paid only when Stripe's confirmation reaches our server, which the page waits for.
+      if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing' || paymentIntent.status === 'requires_capture')) onSubmitted();
+      else setMessage('Your card was declined or the payment could not be completed. Nothing has been charged. Please check your card details or try another card.');
+    } catch {
+      setMessage('We could not reach the card service. Nothing has been charged. Please check your connection and try again.');
+    } finally {
       setBusy(false);
-      return;
     }
-    // Stripe has the payment. We mark the booking paid only when Stripe's confirmation reaches our server, which the page waits for.
-    if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing' || paymentIntent.status === 'requires_capture')) onSubmitted();
-    else setMessage('Your card was declined or the payment could not be completed. Nothing has been charged. Please check your card details or try another card.');
-    setBusy(false);
   }
 
   return (
     <form onSubmit={pay}>
-      <PaymentElement options={{ layout: 'tabs' }} />
-      <button type="submit" disabled={!stripe || busy} className="btn btn-primary" style={{ width: '100%', padding: 12, marginTop: 14 }}>
+      <PaymentElement options={{ layout: 'tabs' }} onReady={() => setLoadFailed(false)} onLoadError={() => setLoadFailed(true)} />
+      {loadFailed && (
+        <p role="alert" style={{ color: '#B91C1C', marginTop: 10 }}>
+          The card form could not be loaded. This payment may already have been taken, or the link is no longer valid. Nothing more will be charged. Please refresh the page, and if it still shows this, contact Comfort Chauffeurs.
+        </p>
+      )}
+      <button type="submit" disabled={!stripe || busy || loadFailed} className="btn btn-primary" style={{ width: '100%', padding: 12, marginTop: 14 }}>
         {busy ? 'Taking payment...' : `Pay ${gbp(amountPence)}`}
       </button>
       {message && <p role="alert" style={{ color: '#B91C1C', marginTop: 10 }}>{message}</p>}
