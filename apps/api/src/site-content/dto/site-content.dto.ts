@@ -37,3 +37,12 @@ export class SiteValueDto {
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
 }
+
+/** Edit a gallery photo's details (the picture itself is set when it is added). */
+export class GalleryItemDto {
+  @IsOptional() @IsString() @MaxLength(80) category?: string;
+  @IsOptional() @IsString() @MaxLength(160) title?: string;
+  @IsOptional() @IsString() @MaxLength(300) altText?: string;
+  @IsOptional() @IsBoolean() isPublished?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(100000) sortOrder?: number;
+}

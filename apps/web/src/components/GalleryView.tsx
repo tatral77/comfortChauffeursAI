@@ -65,7 +65,7 @@ export default function GalleryView({ items }: { items: GalleryItem[] }) {
               <li key={item.id}>
                 <figure className="gallery-card">
                   <button type="button" className="gallery-thumb" onClick={(e) => show(i, e.currentTarget)} aria-label={`View larger: ${item.title}`}>
-                    <Image src={item.image} alt={item.alt} fill sizes="(max-width: 768px) 100vw, (max-width: 1100px) 50vw, 33vw" quality={70} style={{ objectFit: 'cover' }} />
+                    <Image src={item.image} alt={item.alt} unoptimized={item.image.startsWith('/gallery-media/')} fill sizes="(max-width: 768px) 100vw, (max-width: 1100px) 50vw, 33vw" quality={70} style={{ objectFit: 'cover' }} />
                     <span className="gallery-zoom" aria-hidden="true"><ZoomIn size={18} /></span>
                   </button>
                   <figcaption>

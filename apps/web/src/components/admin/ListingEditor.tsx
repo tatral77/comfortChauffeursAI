@@ -41,6 +41,8 @@ interface FormState {
   seatLabel: string;
   bagLabel: string;
   verifiedCap: string;
+  maxLarge: string;
+  maxCabin: string;
   luggageRules: string;
   opReview: boolean;
   active: boolean;
@@ -58,7 +60,7 @@ interface FormState {
 
 const EMPTY: FormState = {
   slug: '', displayName: '', category: '', shortDescription: '', fullDescription: '', features: '', bestFor: '', fuelType: '', transmission: '',
-  hourly: '', minHours: '6', seatLabel: '', bagLabel: '', verifiedCap: '', luggageRules: '', opReview: true, active: true,
+  hourly: '', minHours: '6', seatLabel: '', bagLabel: '', verifiedCap: '', maxLarge: '', maxCabin: '', luggageRules: '', opReview: true, active: true,
   displayOrder: '100', seoTitle: '', seoDescription: '', day: '', excess: '', mile: '', lhr: '', gatwick: '', stansted: '', luton: ''
 };
 
@@ -76,6 +78,8 @@ const fromListing = (l: AdminListing): FormState => ({
   minHours: String(l.publishedMinHours ?? 6),
   seatLabel: l.publishedSeatLabel,
   bagLabel: l.publishedBagLabel,
+  maxLarge: l.maxLargeSuitcases == null ? '' : String(l.maxLargeSuitcases),
+  maxCabin: l.maxCabinBags == null ? '' : String(l.maxCabinBags),
   verifiedCap: l.verifiedPassengerCapacity === null || l.verifiedPassengerCapacity === undefined ? '' : String(l.verifiedPassengerCapacity),
   luggageRules: l.verifiedLuggageRules || '',
   opReview: !!l.operationalReviewRequired,
@@ -118,6 +122,8 @@ const toPayload = (f: FormState, groups: GroupForm[]) => ({
   publishedBagLabel: f.bagLabel.trim(),
   verifiedPassengerCapacity: f.verifiedCap === '' ? null : Math.max(1, parseInt(f.verifiedCap, 10)),
   verifiedLuggageRules: f.luggageRules.trim() || null,
+  maxLargeSuitcases: f.maxLarge === '' ? null : Math.max(0, parseInt(f.maxLarge, 10)),
+  maxCabinBags: f.maxCabin === '' ? null : Math.max(0, parseInt(f.maxCabin, 10)),
   operationalReviewRequired: f.opReview,
   active: f.active,
   displayOrder: parseInt(f.displayOrder || '100', 10),
@@ -494,7 +500,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
       <Section title="Rates and capacity" hint="Published rates in pounds. Final quotes are still confirmed by the office.">
         <Grid cols={4}>
           <Text label="Hourly rate (£) *" required type="number" min="0" step="0.01" value={form.hourly} onChange={(e) => set('hourly', e.target.value)} />
-          <Text label="Minimum hours *" required type="number" min="1" max="24" value={form.minHours} onChange={(e) => set('minHours', e.target.value)} />
+          <Text label="Minimum hours (used only until a rate is set in Admin > Pricing) *" required type="number" min="1" max="24" value={form.minHours} onChange={(e) => set('minHours', e.target.value)} />
           <Text label="Seats label *" required maxLength={50} value={form.seatLabel} onChange={(e) => set('seatLabel', e.target.value)} placeholder="4 Seats" />
           <Text label="Bags label *" required maxLength={50} value={form.bagLabel} onChange={(e) => set('bagLabel', e.target.value)} placeholder="2 Bags" />
         </Grid>
@@ -513,6 +519,10 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
         <Grid cols={2}>
           <Text label="Number of passenger seats *" required type="number" min="1" max="16" value={form.verifiedCap} onChange={(e) => set('verifiedCap', e.target.value)} hint="Passengers only, not the chauffeur. A booking for this vehicle cannot have more passengers than this." />
           <Text label="Verified luggage rules" value={form.luggageRules} onChange={(e) => set('luggageRules', e.target.value)} placeholder="Up to 2 large suitcases ..." />
+        </Grid>
+        <Grid cols={2}>
+          <Text label="Most large suitcases" type="number" min="0" max="50" value={form.maxLarge} onChange={(e) => set('maxLarge', e.target.value)} hint="A booking cannot ask for more. Leave empty for no limit." />
+          <Text label="Most cabin bags" type="number" min="0" max="50" value={form.maxCabin} onChange={(e) => set('maxCabin', e.target.value)} hint="A booking cannot ask for more. Leave empty for no limit." />
         </Grid>
         <Check label="Operations must review capacity and luggage before confirming bookings" checked={form.opReview} onChange={(v) => set('opReview', v)} />
       </Section>

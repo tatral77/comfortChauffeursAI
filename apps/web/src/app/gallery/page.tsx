@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Calendar } from 'lucide-react';
 import GalleryView, { GalleryItem } from '../../components/GalleryView';
+import { getGallery } from '../../lib/api';
 
 export const metadata: Metadata = {
   title: 'Gallery — Fleet, Chauffeurs & Airport Transfers',
@@ -66,9 +67,11 @@ const FOLDER_ITEMS: GalleryItem[] = FOLDER_PHOTOS.map(([file, category, title]) 
   alt: `${title}, Comfort Chauffeurs`
 }));
 
-export default function GalleryPage() {
-  // The fleet's own vehicle photos (E-Class, S-Class 350, V-Class, S-Class 580 E) are deliberately left out of the gallery.
-  const items = [...STATIC_ITEMS.slice(0, 2), ...STATIC_ITEMS.slice(2), ...FOLDER_ITEMS];
+export default async function GalleryPage() {
+  // The photos are managed in Admin > Gallery. The built-in list below is only used if the list cannot be read from the server.
+  // (The fleet's own vehicle photos are deliberately left out of the gallery.)
+  const managed = await getGallery();
+  const items: GalleryItem[] = managed ? managed.map((m) => ({ id: m.id, category: m.category, title: m.title, image: m.image, alt: m.alt })) : [...STATIC_ITEMS, ...FOLDER_ITEMS];
 
   return (
     <>

@@ -44,11 +44,14 @@ export class VehiclesService {
       images,
       publishedHourlyRatePence: row.published_hourly_rate_pence,
       currency: row.currency,
-      publishedMinHours: row.published_min_hours,
+      // The minimum set in Admin > Pricing for the vehicle is the one customers see and are held to; the listing figure is only a fallback.
+      publishedMinHours: row.rate_min_hours != null ? Number(row.rate_min_hours) : row.published_min_hours,
       publishedSeatLabel: row.published_seat_label,
       publishedBagLabel: row.published_bag_label,
       verifiedPassengerCapacity: row.verified_passenger_capacity,
       verifiedLuggageRules: row.verified_luggage_rules,
+      maxLargeSuitcases: row.max_large_suitcases ?? null,
+      maxCabinBags: row.max_cabin_bags ?? null,
       operationalReviewRequired: row.operational_review_required,
       active: row.active,
       displayOrder: row.display_order,
@@ -78,7 +81,7 @@ export class VehiclesService {
   async findAll(): Promise<Vehicle[]> {
     try {
       const res = await this.db.query(
-        `SELECT * FROM vehicles WHERE active = true ORDER BY display_order ASC, published_hourly_rate_pence ASC`
+        `SELECT v.*, r.minimum_hours AS rate_min_hours FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.active = true ORDER BY v.display_order ASC, v.published_hourly_rate_pence ASC`
       );
       if (res.rows.length > 0) {
         const images = await this.imagesFor(res.rows.map((r: any) => r.id));
@@ -93,7 +96,7 @@ export class VehiclesService {
   async findBySlug(slug: string): Promise<Vehicle> {
     try {
       const res = await this.db.query(
-        `SELECT * FROM vehicles WHERE slug = $1 AND active = true LIMIT 1`,
+        `SELECT v.*, r.minimum_hours AS rate_min_hours FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.slug = $1 AND v.active = true LIMIT 1`,
         [slug]
       );
       if (res.rows.length > 0) {

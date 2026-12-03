@@ -101,9 +101,15 @@ export class BookingsService {
     if (dto.serviceType === SERVICE_TYPES.HOURLY_HIRE) {
       const diffHours = (dropoffDate.getTime() - pickupDate.getTime()) / (1000 * 60 * 60);
       const specifiedHours = dto.hourlyHours || Math.round(diffHours);
-      if (specifiedHours < HOURLY_HIRE_MINIMUM_HOURS) {
+      // The minimum set for this vehicle in Admin > Pricing; the shared default only if the vehicle has no rate yet.
+      let minHours = HOURLY_HIRE_MINIMUM_HOURS;
+      try {
+        const rate = dto.vehicleSlug ? await this.pricing.rateForVehicle(dto.vehicleSlug) : null;
+        if (rate && Number.isFinite(rate.minimumHours) && rate.minimumHours > 0) minHours = rate.minimumHours;
+      } catch { /* keep the default */ }
+      if (specifiedHours < minHours) {
         throw new BadRequestException(
-          `Hourly hire requires a minimum of ${HOURLY_HIRE_MINIMUM_HOURS} consecutive hours.`
+          `Hourly hire requires a minimum of ${minHours} consecutive hours.`
         );
       }
     }
@@ -124,6 +130,12 @@ export class BookingsService {
     }
 
     // A vehicle cannot carry more passengers than it has seats.
+    if (vehicle.maxLargeSuitcases != null && dto.largeSuitcases > vehicle.maxLargeSuitcases) {
+      throw new BadRequestException(`The ${vehicle.displayName} takes up to ${vehicle.maxLargeSuitcases} large suitcases. Choose a larger vehicle or fewer suitcases.`);
+    }
+    if (vehicle.maxCabinBags != null && dto.cabinBags > vehicle.maxCabinBags) {
+      throw new BadRequestException(`The ${vehicle.displayName} takes up to ${vehicle.maxCabinBags} cabin bags. Choose a larger vehicle or fewer bags.`);
+    }
     if (vehicle.verifiedPassengerCapacity && dto.passengers > vehicle.verifiedPassengerCapacity) {
       throw new BadRequestException(`The ${vehicle.displayName} seats up to ${vehicle.verifiedPassengerCapacity} passengers. Choose a larger vehicle or fewer passengers.`);
     }

@@ -23,7 +23,7 @@ export const SERVICE_FAQS: Record<string, Faq[]> = {
     { q: 'Can I get one quote for everything?', a: 'Yes. The event booking produces one quote covering every vehicle and leg.' }
   ],
   'hourly-hire': [
-    { q: 'What is the minimum booking?', a: 'Hourly hire is listed with a minimum of 3 hours. The minimum does not apply to fixed airport transfers.' },
+    { q: 'What is the minimum booking?', a: 'Hourly hire has a minimum number of hours, shown for each vehicle. The minimum does not apply to fixed airport transfers.' },
     { q: 'What happens if I go over my hours?', a: 'Excess hours are charged at the published excess-hour rate for your vehicle. Our team confirms this with your booking.' },
     { q: 'Can I go outside London?', a: 'Yes. Outside-London mileage is shown in the published rates and confirmed before you travel.' }
   ]

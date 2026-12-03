@@ -53,3 +53,26 @@ export const listValues = () => request<AdminSiteValue[]>('/values');
 export const createValue = (data: Record<string, unknown>) => request<AdminSiteValue>('/values', json('POST', data));
 export const updateValue = (id: string, data: Record<string, unknown>) => request<AdminSiteValue>(`/values/${id}`, json('PUT', data));
 export const deleteValue = (id: string) => request<{ deleted: boolean }>(`/values/${id}`, json('DELETE'));
+
+/* ---- gallery ---- */
+export interface AdminGalleryItem {
+  id: string;
+  category: string;
+  title: string;
+  alt: string;
+  image: string;
+  isPublished: boolean;
+  sortOrder: number;
+  /** True for a photo uploaded here; false for a photo that ships with the site. */
+  uploaded: boolean;
+}
+export const listGallery = () => request<AdminGalleryItem[]>('/gallery');
+export const addGalleryPhoto = (file: File, meta: { category: string; title: string; alt: string }) =>
+  request<AdminGalleryItem>(`/gallery?${new URLSearchParams({ category: meta.category, title: meta.title, alt: meta.alt }).toString()}`, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type },
+    body: file
+  });
+export const updateGalleryPhoto = (id: string, data: Record<string, unknown>) => request<AdminGalleryItem>(`/gallery/${id}`, json('PUT', data));
+export const moveGalleryPhoto = (id: string, direction: 'up' | 'down') => request<AdminGalleryItem[]>(`/gallery/${id}/move`, json('POST', { direction }));
+export const deleteGalleryPhoto = (id: string) => request<{ deleted: boolean }>(`/gallery/${id}`, json('DELETE'));

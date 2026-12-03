@@ -46,6 +46,18 @@ export async function getTestimonials(): Promise<Testimonial[]> {
   return [];
 }
 
+/** Published gallery photos, in the order set in Admin > Gallery. Returns null when the list cannot be read (the page then uses its built-in photos). */
+export async function getGallery(): Promise<{ id: string; category: string; title: string; alt: string; image: string }[] | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/gallery`, { next: { revalidate: 60 } });
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list)) return list;
+    }
+  } catch (err) {}
+  return null;
+}
+
 /** Published team members for the About page. */
 export async function getTeam(): Promise<TeamMember[]> {
   try {

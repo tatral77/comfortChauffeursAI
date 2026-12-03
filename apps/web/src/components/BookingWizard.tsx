@@ -201,7 +201,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   }, []);
 
   // Point-to-point and hourly bookings have no drop-off time to enter: it is worked out from the pickup (a 2 hour estimate, or the hire duration).
-  const derivesEnd = formData.serviceType === SERVICE_TYPES.POINT_TO_POINT || formData.serviceType === SERVICE_TYPES.HOURLY_HIRE;
+  const derivesEnd = formData.serviceType === SERVICE_TYPES.POINT_TO_POINT || formData.serviceType === SERVICE_TYPES.HOURLY_HIRE || formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
   useEffect(() => {
     if (!derivesEnd || !formData.pickupDateTime) return;
     const start = new Date(formData.pickupDateTime);
@@ -227,6 +227,23 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   // The number of passenger seats is set per vehicle in the fleet admin; a booking cannot exceed it.
   const selectedVehicle = vehicles.find((v) => v.slug === formData.vehicleSlug);
   const selectedVehicleSeats: number | null = selectedVehicle?.verifiedPassengerCapacity || null;
+  // The fewest hours this vehicle can be hired for, as set in Admin > Pricing. Whole hours are entered, so a half hour rounds up.
+  const minHireHours = Math.max(1, Math.ceil(Number(selectedVehicle?.publishedMinHours) || HOURLY_HIRE_MINIMUM_HOURS));
+  // The most luggage this vehicle takes, as set in Admin > Fleet (no limit when none is set).
+  const maxLarge: number | null = selectedVehicle?.maxLargeSuitcases ?? null;
+  const maxCabin: number | null = selectedVehicle?.maxCabinBags ?? null;
+  // Choosing a smaller vehicle brings the luggage counts down to what it takes.
+  useEffect(() => {
+    setFormData((prev) => {
+      const large = maxLarge != null && Number(prev.largeSuitcases) > maxLarge ? maxLarge : prev.largeSuitcases;
+      const cabin = maxCabin != null && Number(prev.cabinBags) > maxCabin ? maxCabin : prev.cabinBags;
+      return large === prev.largeSuitcases && cabin === prev.cabinBags ? prev : { ...prev, largeSuitcases: large, cabinBags: cabin };
+    });
+  }, [maxLarge, maxCabin]);
+  // If the minimum is raised (or another vehicle with a higher minimum is picked), the hours box never stays below it.
+  useEffect(() => {
+    setFormData((prev) => (Number(prev.hourlyHours) < minHireHours ? { ...prev, hourlyHours: minHireHours } : prev));
+  }, [minHireHours]);
   const seatLimit = selectedVehicleSeats || 16;
 
   // The services on offer for this kind of booking and airport (the server lists the ones that have a price at the airport).
@@ -308,8 +325,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       }
 
       if (formData.serviceType === SERVICE_TYPES.HOURLY_HIRE) {
-        if ((formData.hourlyHours || 0) < HOURLY_HIRE_MINIMUM_HOURS) {
-          errs.push(`Hourly hire requires a minimum of ${HOURLY_HIRE_MINIMUM_HOURS} hours.`);
+        if ((formData.hourlyHours || 0) < minHireHours) {
+          errs.push(`Hourly hire requires a minimum of ${minHireHours} hours.`);
         }
       }
 
@@ -332,6 +349,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       if (selectedVehicleSeats && formData.passengers > selectedVehicleSeats) errs.push(`The ${selectedVehicle?.displayName} seats up to ${selectedVehicleSeats} passengers. Choose a larger vehicle or fewer passengers.`);
       if (formData.largeSuitcases < 0) errs.push('Large suitcase count cannot be negative.');
       if (formData.cabinBags < 0) errs.push('Cabin bag count cannot be negative.');
+      if (maxLarge != null && formData.largeSuitcases > maxLarge) errs.push(`The ${selectedVehicle?.displayName} takes up to ${maxLarge} large suitcases. Choose a larger vehicle or fewer suitcases.`);
+      if (maxCabin != null && formData.cabinBags > maxCabin) errs.push(`The ${selectedVehicle?.displayName} takes up to ${maxCabin} cabin bags. Choose a larger vehicle or fewer bags.`);
     }
 
     if (s === 3) {
@@ -775,11 +794,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               >
                 <FormField
                   id="hourlyHours"
-                  label="Hire Duration (Minimum 3 Hours)"
-                  hint="Minimum 3 hours. Each hour includes 10 miles; extra time or miles are charged after the journey."
+                  label={`Hire Duration (Minimum ${minHireHours} Hours)`}
+                  hint={`Minimum ${minHireHours} hours. Each hour includes 10 miles; extra time or miles are charged after the journey.`}
                   required
                 >
-                  <CountInput id="hourlyHours" min={3} max={72} className="form-input" value={Number(formData.hourlyHours) || 3} onChange={(n) => handleChange('hourlyHours', n)} />
+                  <CountInput id="hourlyHours" min={minHireHours} max={72} className="form-input" value={Number(formData.hourlyHours) || minHireHours} onChange={(n) => handleChange('hourlyHours', n)} />
                 </FormField>
               </div>
             )}
@@ -987,12 +1006,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <CountInput id="passengers" min={1} max={seatLimit} className="form-input" value={Number(formData.passengers) || 1} onChange={(n) => handleChange('passengers', n)} />
               </FormField>
 
-              <FormField id="largeSuitcases" label="Large Suitcases (>= 0)" required>
-                <CountInput id="largeSuitcases" min={0} max={20} className="form-input" value={Number(formData.largeSuitcases) || 0} onChange={(n) => handleChange('largeSuitcases', n)} />
+              <FormField id="largeSuitcases" label={maxLarge != null ? `Large Suitcases (up to ${maxLarge})` : 'Large Suitcases (>= 0)'} required hint={maxLarge != null ? `This vehicle takes up to ${maxLarge}. Choose a larger vehicle for more.` : undefined}>
+                <CountInput id="largeSuitcases" min={0} max={maxLarge ?? 20} className="form-input" value={Number(formData.largeSuitcases) || 0} onChange={(n) => handleChange('largeSuitcases', n)} />
               </FormField>
 
-              <FormField id="cabinBags" label="Cabin Bags (>= 0)" required>
-                <CountInput id="cabinBags" min={0} max={20} className="form-input" value={Number(formData.cabinBags) || 0} onChange={(n) => handleChange('cabinBags', n)} />
+              <FormField id="cabinBags" label={maxCabin != null ? `Cabin Bags (up to ${maxCabin})` : 'Cabin Bags (>= 0)'} required hint={maxCabin != null ? `This vehicle takes up to ${maxCabin}. Choose a larger vehicle for more.` : undefined}>
+                <CountInput id="cabinBags" min={0} max={maxCabin ?? 20} className="form-input" value={Number(formData.cabinBags) || 0} onChange={(n) => handleChange('cabinBags', n)} />
               </FormField>
             </div>
 

@@ -151,7 +151,7 @@ export default function AirportTransfersPage() {
               </table>
             </div>
             <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '12px', textAlign: 'center' }}>
-              Note: Car park and drop-off charges are charged at cost. The 6-hour minimum for hourly hire does not apply to fixed-rate airport transfers.
+              Note: Car park and drop-off charges are charged at cost. The minimum hours for hourly hire do not apply to fixed-rate airport transfers.
             </p>
           </div>
 

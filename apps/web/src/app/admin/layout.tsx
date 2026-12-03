@@ -78,7 +78,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/audit', label: 'Audit Log', icon: Shield, roles: ['admin'] },
     { href: '/admin/settings', label: 'Settings', icon: Settings, roles: ['admin'] },
     { href: '/admin/content', label: 'CMS Content', icon: FileCode, roles: ['admin', 'content_editor'] },
-    { href: '/admin/site-content', label: 'Site Content', icon: FileText, roles: ['admin', 'operations', 'content_editor'] }
+    { href: '/admin/site-content', label: 'Site Content', icon: FileText, roles: ['admin', 'operations', 'content_editor'] },
+    { href: '/admin/gallery', label: 'Gallery', icon: FileText, roles: ['admin', 'operations', 'content_editor'] }
   ];
 
   const visibleItems = navItems.filter((item) =>

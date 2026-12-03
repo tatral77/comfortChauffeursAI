@@ -118,6 +118,16 @@ export default function CustomerBookScreen() {
 
   const selectedVehicle =
     vehicles.find((v) => v.slug === draft.vehicleSlug) || vehicles[0];
+  // The fewest hours this vehicle can be hired for, as set in Admin > Pricing. A half hour rounds up to the next whole hour.
+  const minHireHours = Math.max(1, Math.ceil(Number(selectedVehicle?.publishedMinHours) || 3));
+  // The hours chosen, never below that minimum (also covers a minimum raised after the customer started).
+  const hireHours = Math.max(draft.hourlyHours || minHireHours, minHireHours);
+  // The most luggage this vehicle takes, as set in Admin > Fleet (null = no limit). Counts never show or send more than that,
+  // even if the customer picked a smaller vehicle after entering them.
+  const maxLarge: number | null = selectedVehicle?.maxLargeSuitcases ?? null;
+  const maxCabin: number | null = selectedVehicle?.maxCabinBags ?? null;
+  const largeBags = maxLarge != null ? Math.min(draft.largeSuitcases, maxLarge) : draft.largeSuitcases;
+  const cabinBagsCount = maxCabin != null ? Math.min(draft.cabinBags, maxCabin) : draft.cabinBags;
 
   // Fills the pickup address from where the phone is now.
   const [locating, setLocating] = useState(false);
@@ -224,8 +234,8 @@ export default function CustomerBookScreen() {
       }
 
       if (draft.serviceType === 'hourly-hire') {
-        if (!draft.hourlyHours || draft.hourlyHours < 3) {
-          setErrorMessage('Hourly hire requires a minimum of 3 consecutive hours.');
+        if (!draft.hourlyHours || draft.hourlyHours < minHireHours) {
+          setErrorMessage(`Hourly hire requires a minimum of ${minHireHours} consecutive hours.`);
           return false;
         }
       }
@@ -255,10 +265,12 @@ export default function CustomerBookScreen() {
         );
         return false;
       }
-      if (draft.largeSuitcases > 2 && selectedVehicle.category.includes('Saloon')) {
-        setErrorMessage(
-          `Executive Saloons support up to 2 large suitcases. For ${draft.largeSuitcases} suitcases, please select the Mercedes V-Class.`
-        );
+      if (maxLarge != null && draft.largeSuitcases > maxLarge) {
+        setErrorMessage(`The ${selectedVehicle.displayName} takes up to ${maxLarge} large suitcases. Choose a larger vehicle or fewer suitcases.`);
+        return false;
+      }
+      if (maxCabin != null && draft.cabinBags > maxCabin) {
+        setErrorMessage(`The ${selectedVehicle.displayName} takes up to ${maxCabin} cabin bags. Choose a larger vehicle or fewer bags.`);
         return false;
       }
       return true;
@@ -348,7 +360,7 @@ export default function CustomerBookScreen() {
         airportCode: draft.airportPoint?.airportCode
       }
     };
-    if (draft.serviceType === 'hourly-hire') return { ...base, hours: draft.hourlyHours || 3 };
+    if (draft.serviceType === 'hourly-hire') return { ...base, hours: hireHours };
     if (draft.pickupAddress.trim().length < 5 || draft.dropoffAddress.trim().length < 5) return null;
     const isReturn = !!draft.returnJourney;
     return {
@@ -382,7 +394,7 @@ export default function CustomerBookScreen() {
     const pMin = timeParts[1] ?? 0;
 
     const pickupDateObj = new Date(pYear, pMonth, pDay, pHour, pMin, 0);
-    const durationHours = draft.serviceType === 'hourly-hire' ? Math.max(draft.hourlyHours || 3, 3) : 2;
+    const durationHours = draft.serviceType === 'hourly-hire' ? hireHours : 2;
     const dropoffDateObj = new Date(pickupDateObj.getTime() + durationHours * 3600000);
 
     const pickupDateTimeISO = toLocalIso(pickupDateObj);
@@ -406,8 +418,8 @@ export default function CustomerBookScreen() {
       pickupDateTime: pickupDateTimeISO,
       requestedDropoffDateTime: requestedDropoffDateTimeISO,
       passengers: draft.passengers,
-      largeSuitcases: draft.largeSuitcases,
-      cabinBags: draft.cabinBags,
+      largeSuitcases: largeBags,
+      cabinBags: cabinBagsCount,
       specialBaggageNotes: draft.specialBaggageNotes.trim() || undefined,
       bookerName: draft.bookerName.trim(),
       bookerEmail: draft.bookerEmail.trim(),
@@ -416,7 +428,7 @@ export default function CustomerBookScreen() {
       passengerName: draft.isPassengerBooker ? undefined : draft.passengerName.trim(),
       passengerPhone: draft.isPassengerBooker ? undefined : draft.passengerPhone.trim(),
       journeyNotes: draft.journeyNotes.trim() || undefined,
-      hourlyHours: draft.serviceType === 'hourly-hire' ? draft.hourlyHours : undefined,
+      hourlyHours: draft.serviceType === 'hourly-hire' ? hireHours : undefined,
       termsAccepted: draft.termsAccepted,
       arrivalAirport:
         draft.serviceType === 'airport-pickup' ? draft.arrivalAirport : undefined,
@@ -650,7 +662,7 @@ export default function CustomerBookScreen() {
               <View style={styles.serviceTextCol}>
                 <Text style={styles.serviceName}>Hourly As-Directed Hire</Text>
                 <Text style={styles.serviceDesc}>
-                  Dedicated chauffeur & vehicle at your disposal. Minimum 3 hours required.
+                  Dedicated chauffeur & vehicle at your disposal. Minimum hours depend on the vehicle and are shown once you choose one.
                 </Text>
               </View>
             </TouchableOpacity>
@@ -764,22 +776,22 @@ export default function CustomerBookScreen() {
               <View style={styles.subCard}>
                 <Text style={styles.subCardTitle}>⏱ AS-DIRECTED HIRE DURATION</Text>
                 <Text style={styles.subCardDesc}>
-                  Minimum 3 hours; each hour includes 10 miles.
+                  {`Minimum ${minHireHours} hours; each hour includes 10 miles.`}
                 </Text>
                 <View style={styles.counterRow}>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.max(3, (draft.hourlyHours || 3) - 1) })
+                      updateDraft({ hourlyHours: Math.max(minHireHours, hireHours - 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>-</Text>
                   </TouchableOpacity>
-                  <Text style={styles.counterValue}>{draft.hourlyHours || 3} Hours</Text>
+                  <Text style={styles.counterValue}>{hireHours} Hours</Text>
                   <TouchableOpacity
                     style={styles.counterBtn}
                     onPress={() =>
-                      updateDraft({ hourlyHours: Math.min(24, (draft.hourlyHours || 3) + 1) })
+                      updateDraft({ hourlyHours: Math.min(24, hireHours + 1) })
                     }
                   >
                     <Text style={styles.counterBtnText}>+</Text>
@@ -947,19 +959,19 @@ export default function CustomerBookScreen() {
               <View style={styles.loadRow}>
                 <View style={styles.loadLabelGroup}>
                   <Text style={styles.loadLabel}>Large Suitcases (Check-in)</Text>
-                  <Text style={styles.loadSub}>Standard 23kg-32kg luggage</Text>
+                  <Text style={styles.loadSub}>{maxLarge != null ? `Up to ${maxLarge} in this vehicle` : 'Standard 23kg-32kg luggage'}</Text>
                 </View>
                 <View style={styles.counterRowSmall}>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ largeSuitcases: Math.max(0, draft.largeSuitcases - 1) })}
+                    onPress={() => updateDraft({ largeSuitcases: Math.max(0, largeBags - 1) })}
                   >
                     <Text style={styles.counterBtnText}>-</Text>
                   </TouchableOpacity>
-                  <Text style={styles.counterValueSmall}>{draft.largeSuitcases}</Text>
+                  <Text style={styles.counterValueSmall}>{largeBags}</Text>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ largeSuitcases: draft.largeSuitcases + 1 })}
+                    onPress={() => updateDraft({ largeSuitcases: maxLarge != null ? Math.min(maxLarge, largeBags + 1) : largeBags + 1 })}
                   >
                     <Text style={styles.counterBtnText}>+</Text>
                   </TouchableOpacity>
@@ -970,19 +982,19 @@ export default function CustomerBookScreen() {
               <View style={styles.loadRow}>
                 <View style={styles.loadLabelGroup}>
                   <Text style={styles.loadLabel}>Cabin / Hand Luggage</Text>
-                  <Text style={styles.loadSub}>Wheeled cabin bags or briefcases</Text>
+                  <Text style={styles.loadSub}>{maxCabin != null ? `Up to ${maxCabin} in this vehicle` : 'Wheeled cabin bags or briefcases'}</Text>
                 </View>
                 <View style={styles.counterRowSmall}>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ cabinBags: Math.max(0, draft.cabinBags - 1) })}
+                    onPress={() => updateDraft({ cabinBags: Math.max(0, cabinBagsCount - 1) })}
                   >
                     <Text style={styles.counterBtnText}>-</Text>
                   </TouchableOpacity>
-                  <Text style={styles.counterValueSmall}>{draft.cabinBags}</Text>
+                  <Text style={styles.counterValueSmall}>{cabinBagsCount}</Text>
                   <TouchableOpacity
                     style={styles.counterBtnSmall}
-                    onPress={() => updateDraft({ cabinBags: draft.cabinBags + 1 })}
+                    onPress={() => updateDraft({ cabinBags: maxCabin != null ? Math.min(maxCabin, cabinBagsCount + 1) : cabinBagsCount + 1 })}
                   >
                     <Text style={styles.counterBtnText}>+</Text>
                   </TouchableOpacity>
@@ -1206,7 +1218,7 @@ export default function CustomerBookScreen() {
               <View style={styles.summaryRow}>
                 <Text style={styles.sumKey}>Party</Text>
                 <Text style={styles.sumVal}>
-                  {draft.passengers} Passengers · {draft.largeSuitcases} Bags · {draft.cabinBags} Cabin
+                  {draft.passengers} Passengers · {largeBags} Bags · {cabinBagsCount} Cabin
                 </Text>
               </View>
 

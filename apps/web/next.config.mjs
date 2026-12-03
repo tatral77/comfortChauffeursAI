@@ -45,7 +45,8 @@ const nextConfig = {
     const api = (process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000').replace(/\/$/, '');
     return [
       { source: '/vehicle-media/:id', destination: `${api}/api/v1/vehicles/media/:id` },
-      { source: '/team-media/:id', destination: `${api}/api/v1/team/:id/photo` }
+      { source: '/team-media/:id', destination: `${api}/api/v1/team/:id/photo` },
+      { source: '/gallery-media/:id', destination: `${api}/api/v1/gallery/:id/image` }
     ];
   },
   async redirects() {

@@ -22,6 +22,7 @@ import { AuthKeepAlive } from '../components/AuthKeepAlive';
 import { WhatsAppButton } from '../components/WhatsAppButton';
 import { MobileCtaBar } from '../components/MobileCtaBar';
 import { CookieConsent } from '../components/CookieConsent';
+import { BookNowReset } from '../components/BookNowReset';
 import { ScrollRevealFallback } from '../components/ScrollRevealFallback';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 
@@ -103,6 +104,7 @@ export default function RootLayout({
         <DialogProvider>
           <AuthKeepAlive />
           <TopContactBar />
+          <BookNowReset />
           <Header />
           <AccountBar />
           <main id="main-content" style={{ flexGrow: 1 }}>

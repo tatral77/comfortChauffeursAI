@@ -1,20 +1,43 @@
-import { Body, Controller, Delete, Get, Headers, NotFoundException, Param, Post, Put, Request, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, NotFoundException, Param, Post, Put, Query, Request, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { SiteContentService } from './site-content.service';
-import { SiteStatDto, SiteValueDto, TeamMemberDto, TestimonialDto } from './dto/site-content.dto';
+import { GalleryItemDto, SiteStatDto, SiteValueDto, TeamMemberDto, TestimonialDto } from './dto/site-content.dto';
 import { AboutContentService } from './about-content.service';
+import { GalleryService } from './gallery.service';
 
 /** Public, cacheable reads: only published items are ever returned. */
 @Controller('api/v1')
 export class SiteContentPublicController {
   constructor(
     private readonly content: SiteContentService,
-    private readonly about: AboutContentService
+    private readonly about: AboutContentService,
+    private readonly gallery: GalleryService
   ) {}
+
+  /** The published gallery photos, in the order set in Admin > Gallery. */
+  @SkipThrottle()
+  @Get('gallery')
+  galleryList() {
+    return this.gallery.publicList();
+  }
+
+  /** An uploaded gallery photo (the storage bucket itself stays private). */
+  @SkipThrottle()
+  @Get('gallery/:id/image')
+  async galleryImage(@Param('id') id: string, @Res() res: Response) {
+    const img = await this.gallery.readPublicImage(id);
+    if (!img) throw new NotFoundException();
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.send(img.data);
+  }
 
   @SkipThrottle()
   @Get('testimonials')
@@ -62,8 +85,44 @@ export class SiteContentPublicController {
 export class SiteContentAdminController {
   constructor(
     private readonly content: SiteContentService,
-    private readonly about: AboutContentService
+    private readonly about: AboutContentService,
+    private readonly gallery: GalleryService
   ) {}
+
+  /* ---- gallery ---- */
+
+  @Get(['admin/site/gallery', 'api/v1/admin/site/gallery'])
+  listGallery() {
+    return this.gallery.adminList();
+  }
+
+  /** Raw image bytes (image/jpeg | image/png | image/webp); the details travel in the query string. */
+  @Post(['admin/site/gallery', 'api/v1/admin/site/gallery'])
+  addGalleryPhoto(
+    @Query('category') category: string,
+    @Query('title') title: string,
+    @Query('alt') alt: string,
+    @Headers('content-type') contentType: string,
+    @Body() body: unknown,
+    @Request() req: any
+  ) {
+    return this.gallery.create(req.user.id, req.user.roles || [], { category, title, alt }, contentType, body);
+  }
+
+  @Put(['admin/site/gallery/:id', 'api/v1/admin/site/gallery/:id'])
+  updateGalleryPhoto(@Param('id') id: string, @Body() dto: GalleryItemDto, @Request() req: any) {
+    return this.gallery.update(req.user.id, req.user.roles || [], id, dto);
+  }
+
+  @Post(['admin/site/gallery/:id/move', 'api/v1/admin/site/gallery/:id/move'])
+  moveGalleryPhoto(@Param('id') id: string, @Body() body: { direction?: string }, @Request() req: any) {
+    return this.gallery.move(req.user.id, req.user.roles || [], id, String(body?.direction || ''));
+  }
+
+  @Delete(['admin/site/gallery/:id', 'api/v1/admin/site/gallery/:id'])
+  deleteGalleryPhoto(@Param('id') id: string, @Request() req: any) {
+    return this.gallery.remove(req.user.id, req.user.roles || [], id);
+  }
 
   @Get(['admin/site/testimonials', 'api/v1/admin/site/testimonials'])
   listTestimonials() {

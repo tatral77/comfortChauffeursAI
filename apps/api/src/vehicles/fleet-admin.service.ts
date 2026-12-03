@@ -37,6 +37,8 @@ const LISTING_COLUMNS: Record<string, { col: string; json?: boolean }> = {
   publishedBagLabel: { col: 'published_bag_label' },
   verifiedPassengerCapacity: { col: 'verified_passenger_capacity' },
   verifiedLuggageRules: { col: 'verified_luggage_rules' },
+  maxLargeSuitcases: { col: 'max_large_suitcases' },
+  maxCabinBags: { col: 'max_cabin_bags' },
   operationalReviewRequired: { col: 'operational_review_required' },
   active: { col: 'active' },
   displayOrder: { col: 'display_order' },

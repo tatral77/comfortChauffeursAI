@@ -41,8 +41,8 @@ export function airportFaqs(a: AirportDef) {
       a: `Reference rates to Mayfair are shown above and are subject to VAT, car park and drop-off charges. Our team confirms the price for your exact journey.`
     },
     {
-      q: 'Does the 6-hour minimum apply to airport transfers?',
-      a: 'No. The 6-hour minimum applies to hourly hire, not to fixed airport transfer requests.'
+      q: 'Does the hourly hire minimum apply to airport transfers?',
+      a: 'No. The minimum hours apply to hourly hire, not to fixed airport transfer requests.'
     }
   ];
 }
@@ -50,7 +50,7 @@ export function airportFaqs(a: AirportDef) {
 export const HOURLY_FAQS = [
   {
     q: 'What is the minimum booking for hourly hire?',
-    a: 'Hourly hire is listed with a minimum of 3 hours.'
+    a: 'Hourly hire has a minimum number of hours, shown for each vehicle.'
   },
   {
     q: 'What is the 10-hour day rate?',

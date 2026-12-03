@@ -19,7 +19,7 @@ const SERVICES = [
   { value: 'point-to-point', label: 'Point to point' },
   { value: 'airport-pickup', label: 'Airport pickup (arrival)' },
   { value: 'airport-dropoff', label: 'Airport drop-off (departure)' },
-  { value: 'hourly-hire', label: 'Hourly hire (minimum 3 hours)' }
+  { value: 'hourly-hire', label: 'Hourly hire' }
 ];
 const SOURCES = [
   { value: 'phone', label: 'Phone call' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'walk_in', label: 'Walk-in' }, { value: 'other', label: 'Other' }
@@ -78,6 +78,8 @@ export default function AdminNewBookingPage() {
   const chosen = f.services.filter((c: string) => available.some((o: any) => o.code === c && fits(o)));
   const toggleService = (code: string, on: boolean) => set('services', on ? Array.from(new Set([...f.services, code])) : f.services.filter((c) => c !== code));
   const seats: number | null = vehicles.find((v) => v.slug === f.vehicle)?.verifiedPassengerCapacity || null;
+  // The fewest hours this vehicle can be hired for, as set in Admin > Pricing.
+  const minHours = Math.max(1, Math.ceil(Number(vehicles.find((v) => v.slug === f.vehicle)?.publishedMinHours) || 3));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +87,7 @@ export default function AdminNewBookingPage() {
     if (!pickupIso) return dlg.notify('Enter the pickup date and time (London time).', 'error');
     const hours = isHourly ? Number(f.hours) : undefined;
     if (seats && Number(f.pax) > seats) return dlg.notify(`This vehicle seats up to ${seats} passengers.`, 'error');
-    if (isHourly && (!hours || hours < 3)) return dlg.notify('Hourly hire needs at least 3 hours.', 'error');
+    if (isHourly && (!hours || hours < minHours)) return dlg.notify(`Hourly hire needs at least ${minHours} hours.`, 'error');
     if ((isArrival || isDeparture) && !airportPoint) return dlg.notify(isArrival ? 'Choose the arrival airport and terminal.' : 'Choose the departure airport and terminal.', 'error');
     const dropIso = new Date(new Date(pickupIso).getTime() + (hours || 2) * 3600000).toISOString();
     const body: Record<string, unknown> = {
@@ -169,8 +171,8 @@ export default function AdminNewBookingPage() {
           <div><label htmlFor="nb-drop" style={label}>Drop-off address *</label>
             <AddressInput id="nb-drop" style={input} value={f.dropoff} onChange={(t, id) => { set('dropoff', t); setDropPlace(id); }} required /></div>
         ))}
-        {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum 3) *</label>
-          <input id="nb-hours" type="number" min={3} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
+        {isHourly && <div><label htmlFor="nb-hours" style={label}>Hire duration (hours, minimum {minHours}) *</label>
+          <input id="nb-hours" type="number" min={minHours} max={24} style={input} value={f.hours} onChange={(e) => set('hours', e.target.value)} required /></div>}
         {(isArrival || isDeparture) && (
           <>
             <div><label htmlFor="nb-flight" style={label}>Flight number</label><input id="nb-flight" style={input} value={f.flight} onChange={(e) => set('flight', e.target.value)} /></div>

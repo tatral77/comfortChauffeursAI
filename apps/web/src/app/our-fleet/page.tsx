@@ -55,7 +55,7 @@ export default async function OurFleetPage() {
             <div style={{ fontSize: '0.88rem', color: 'var(--t-muted)', lineHeight: 1.7 }}>
               <strong style={{ color: 'var(--t-heading)' }}>Commercial Rate Information:</strong> Published rates
               are reference prices. All prices are subject to VAT, car park, and airport drop-off charges.
-              Hourly hire listings are subject to a minimum 6-hour continuous reservation. For multi-vehicle
+              Hourly hire is subject to a minimum number of continuous hours, shown for each vehicle. For multi-vehicle
               itineraries or custom journeys outside London, please contact our office for a detailed quote.
             </div>
           </div>

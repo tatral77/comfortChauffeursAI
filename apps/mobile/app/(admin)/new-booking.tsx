@@ -76,7 +76,7 @@ export default function AdminNewBookingScreen() {
           {f.service === 'airport-pickup' && <Field label="Flight number" value={f.flight} onChangeText={set('flight')} />}
           <Field label="Pickup date * (2026-12-01)" value={f.date} onChangeText={set('date')} />
           <Field label="Pickup time * (14:30, London time)" value={f.time} onChangeText={set('time')} />
-          <Field label={f.service === 'hourly-hire' ? 'Hours (minimum 6)' : 'Journey length in hours'} value={f.hours} onChangeText={set('hours')} keyboardType="number-pad" />
+          <Field label={f.service === 'hourly-hire' ? 'Hours (see the vehicle minimum in Pricing)' : 'Journey length in hours'} value={f.hours} onChangeText={set('hours')} keyboardType="number-pad" />
           <Field label="Passengers" value={f.pax} onChangeText={set('pax')} keyboardType="number-pad" />
           <Field label="Large suitcases" value={f.large} onChangeText={set('large')} keyboardType="number-pad" />
           <Field label="Cabin bags" value={f.cabin} onChangeText={set('cabin')} keyboardType="number-pad" />

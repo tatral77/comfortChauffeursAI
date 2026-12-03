@@ -142,7 +142,7 @@ export const FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'What does the hourly minimum mean?',
-    a: 'Hourly hire is listed with a minimum of 3 hours. The minimum applies to hourly hire, not to fixed airport transfer requests.'
+    a: 'Hourly hire has a minimum number of hours, shown for each vehicle. The minimum applies to hourly hire, not to fixed airport transfer requests.'
   },
   {
     q: 'What is included in the prices shown?',

@@ -72,6 +72,8 @@ export class VehicleListingDto {
   @IsOptional() @IsString() @MaxLength(50) publishedBagLabel?: string;
   @IsOptional() @IsInt() @Min(0) @Max(60) verifiedPassengerCapacity?: number | null;
   @IsOptional() @IsString() @MaxLength(1000) verifiedLuggageRules?: string | null;
+  @IsOptional() @IsInt() @Min(0) @Max(50) maxLargeSuitcases?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(50) maxCabinBags?: number | null;
   @IsOptional() @IsBoolean() operationalReviewRequired?: boolean;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(10_000) displayOrder?: number;

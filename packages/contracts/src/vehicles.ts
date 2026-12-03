@@ -55,6 +55,9 @@ export interface Vehicle {
   publishedBagLabel: string;
   verifiedPassengerCapacity: number | null;
   verifiedLuggageRules: string | null;
+  /** The most large suitcases and cabin bags a booking can bring. null = no limit set. */
+  maxLargeSuitcases?: number | null;
+  maxCabinBags?: number | null;
   operationalReviewRequired: boolean;
   active: boolean;
   priceSchedule: VehiclePriceSchedule;
