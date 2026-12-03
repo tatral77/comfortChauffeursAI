@@ -192,6 +192,7 @@ export class BookingsService {
         extras: { childSeats, airportParking, services: requestedServices, serviceQuantities: dto.serviceQuantities || {}, passengers: dto.passengers, airportCode }
       });
       if (q?.available) quote = q;
+      else this.logger.warn(`No fare for the new booking (vehicle ${dto.vehicleSlug}, service ${dto.serviceType}): no rate found, so no payment link will be made`);
     } catch (e: any) {
       this.logger.warn(`Fare not worked out for the new booking: ${e?.message || e}`);
     }

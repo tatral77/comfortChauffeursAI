@@ -510,6 +510,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <a className="btn btn-outline" href={`/pay/${submissionResult.paymentToken}`}>Pay {money(submissionResult.fare.totalPence)} by card now</a>
               </div>
             )}
+            {!submissionResult.paymentToken && payChoice === 'card' && (
+              <div style={{ marginTop: 16 }} role="alert">
+                <p style={{ color: '#FFFFFF', fontWeight: 600, margin: '0 0 6px' }}>Payment</p>
+                <p style={{ color: '#FBBF24', margin: 0 }}>We could not open the card payment page just now. Your request is saved and nothing has been charged. Our team will send you a payment link, or you can call us to pay.</p>
+              </div>
+            )}
             <LaterChargesNotice />
           </div>
         )}
