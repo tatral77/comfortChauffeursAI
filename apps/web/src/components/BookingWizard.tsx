@@ -47,6 +47,15 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const preselectedVehicle = searchParams.get('vehicle');
 
   const [step, setStep] = useState(1);
+  // Furthest step the customer has reached: earlier steps (and ones already visited) can be jumped to from the step bar.
+  const [maxStep, setMaxStep] = useState(1);
+  useEffect(() => { setMaxStep((m) => Math.max(m, step)); }, [step]);
+  const goToStep = (n: number) => {
+    if (n === step || n > maxStep) return;
+    setErrors([]);
+    setStep(n);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<BookingResponseDto | null>(null);
@@ -634,10 +643,20 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
           { num: 3, title: 'Contact' },
           { num: 4, title: 'Review' },
           { num: 5, title: 'Payment' }
-        ].map((s) => (
+        ].map((s) => {
+          const canJump = s.num !== step && s.num <= maxStep;
+          return (
           <div
             key={s.num}
+            role={canJump ? 'button' : undefined}
+            tabIndex={canJump ? 0 : undefined}
+            aria-label={canJump ? `Go to step ${s.num}: ${s.title}` : undefined}
+            aria-current={s.num === step ? 'step' : undefined}
+            title={canJump ? `Go to ${s.title}` : undefined}
+            onClick={canJump ? () => goToStep(s.num) : undefined}
+            onKeyDown={canJump ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToStep(s.num); } } : undefined}
             style={{
+              cursor: canJump ? 'pointer' : 'default',
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
@@ -666,6 +685,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 fontSize: '0.9rem',
                 fontFamily: 'var(--font-serif)',
                 display: 'none',
+                textDecoration: canJump ? 'underline' : 'none',
                 color: step === s.num ? 'var(--color-gold)' : step > s.num ? '#FFFFFF' : '#A8B3C0'
               }}
               className="step-title-desktop"
@@ -673,7 +693,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
               {s.title}
             </span>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <ErrorSummary errors={errors} />
@@ -951,27 +972,33 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             <div className="veh-grid" role="radiogroup" aria-label="Choose a vehicle">
               {vehicles.map((v) => {
                 const isSelected = formData.vehicleSlug === v.slug;
+                const luggage =
+                  v.maxLargeSuitcases != null
+                    ? `${v.maxLargeSuitcases} large suitcase${v.maxLargeSuitcases === 1 ? '' : 's'}${v.maxCabinBags != null ? ` · ${v.maxCabinBags} cabin` : ''}`
+                    : v.publishedBagLabel;
                 return (
                   <label key={v.slug} className={`veh-card${isSelected ? ' is-selected' : ''}`}>
-                    <span className="veh-main">
-                      <input
-                        type="radio"
-                        name="vehicleSelection"
-                        className="veh-radio"
-                        checked={isSelected}
-                        onChange={() => handleChange('vehicleSlug', v.slug)}
-                      />
-                      <span className="veh-photo">
-                        <Image src={v.publicImagePath} alt="" width={140} height={80} sizes="140px" />
-                      </span>
-                      <span className="veh-body">
-                        <span className="veh-name">{v.displayName}</span>
-                        <span className="veh-specs">{v.verifiedPassengerCapacity ? `Up to ${v.verifiedPassengerCapacity} passengers` : v.publishedSeatLabel} | {v.publishedBagLabel}</span>
-                      </span>
+                    <input
+                      type="radio"
+                      name="vehicleSelection"
+                      className="veh-radio"
+                      checked={isSelected}
+                      onChange={() => handleChange('vehicleSlug', v.slug)}
+                    />
+                    <span className="veh-photo">
+                      <Image src={v.publicImagePath} alt="" fill sizes="(max-width: 700px) 100vw, 420px" />
+                      <span className="veh-check" aria-hidden="true">{isSelected ? '✓' : ''}</span>
                     </span>
-                    <span className="veh-price">
-                      <b>£{(v.publishedHourlyRatePence / 100).toFixed(0)} / hr</b>
-                      <small>Min {v.publishedMinHours}h</small>
+                    <span className="veh-body">
+                      <span className="veh-name">{v.displayName}</span>
+                      {v.category ? <span className="veh-cat">{v.category}</span> : null}
+                      <span className="veh-chips">
+                        <span className="veh-chip">👥 Up to {v.verifiedPassengerCapacity || 3} passengers</span>
+                        {luggage ? <span className="veh-chip">🧳 {luggage}</span> : null}
+                        {formData.serviceType === 'hourly-hire' && v.publishedMinHours ? (
+                          <span className="veh-chip">⏱ Minimum {v.publishedMinHours} hours</span>
+                        ) : null}
+                      </span>
                     </span>
                   </label>
                 );
@@ -1236,8 +1263,8 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             </FormField>
 
             {!signedIn && (
-              <div style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid #232B32' }}>
-                <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Optional</h4>
+              <div style={{ marginTop: 12, padding: '20px', border: '1.5px solid var(--color-gold)', background: 'rgba(215, 182, 93, 0.07)', borderRadius: 10 }}>
+                <h4 style={{ color: 'var(--color-gold)', fontSize: '0.8rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '0 0 12px' }}>Recommended: create your free account</h4>
                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -1246,7 +1273,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                     style={{ width: '18px', height: '18px', marginTop: 2, accentColor: 'var(--color-gold)' }}
                   />
                   <span style={{ fontSize: '0.92rem', color: '#E2E8F0' }}>
-                    Also create an account to manage my bookings
+                    <b style={{ color: '#FFFFFF' }}>Create an account to manage my bookings</b>
                     <span style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', marginTop: 2 }}>
                       Track your trips, quotes and receipts online. Already have an account? <Link href="/auth/login?next=/book" style={{ color: 'var(--color-gold)' }}>Sign in</Link> first.
                     </span>

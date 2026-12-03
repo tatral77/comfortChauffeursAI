@@ -10,7 +10,8 @@ import {
   Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking
+  Linking,
+  Image
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -29,6 +30,7 @@ import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
 import { FareCard, WEB_BASE_URL } from '../../src/components/FareCard';
+import { vehicleImageFor } from '../../src/data/vehicleImages';
 import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
 
 const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6'; // older drafts used this as the starting address
@@ -898,32 +900,62 @@ export default function CustomerBookScreen() {
             {vehicles.map((v) => {
               const isSelected = draft.vehicleSlug === v.slug;
               const cap = v.verifiedPassengerCapacity || 3;
+              const photo = vehicleImageFor(v.slug);
+              // Luggage this vehicle takes, as set in Admin > Fleet; the descriptive label if no limit is set.
+              const luggage =
+                v.maxLargeSuitcases != null
+                  ? `${v.maxLargeSuitcases} large suitcase${v.maxLargeSuitcases === 1 ? '' : 's'}${v.maxCabinBags != null ? ` · ${v.maxCabinBags} cabin` : ''}`
+                  : v.publishedBagLabel;
               return (
                 <TouchableOpacity
                   key={v.id}
                   style={[styles.vehicleOption, isSelected && styles.vehicleOptionSelected]}
                   onPress={() => updateDraft({ vehicleSlug: v.slug })}
+                  activeOpacity={0.85}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={`${v.displayName}, up to ${cap} passengers`}
                 >
-                  <View style={styles.vehHeader}>
-                    <Text style={styles.vehName}>{v.displayName}</Text>
-                    <Text style={styles.vehCategory}>{v.category}</Text>
-                  </View>
-
-                  <View style={styles.specBadgesRow}>
-                    <View style={styles.specBadge}>
-                      <Text style={styles.specBadgeText}>👥 Verified: {cap} Passengers</Text>
-                    </View>
-                    <View style={styles.specBadge}>
-                      <Text style={styles.specBadgeText}>🧳 {v.publishedBagLabel}</Text>
-                    </View>
-                    {v.operationalReviewRequired && (
-                      <View style={styles.specBadgeGold}>
-                        <Text style={styles.specBadgeGoldText}>VIP Specification</Text>
-                      </View>
+                  <View style={styles.vehImageWrap}>
+                    {photo ? (
+                      <Image source={photo} style={styles.vehImage} resizeMode="cover" accessibilityIgnoresInvertColors />
+                    ) : (
+                      <Text style={styles.vehImagePlaceholder}>COMFORT CHAUFFEURS</Text>
                     )}
+                    <View style={[styles.vehCheck, isSelected && styles.vehCheckOn]}>
+                      {isSelected && <Text style={styles.vehCheckMark}>✓</Text>}
+                    </View>
                   </View>
 
-                  <Text style={styles.vehDesc}>{v.shortDescription}</Text>
+                  <View style={styles.vehInfo}>
+                    <View style={styles.vehHeader}>
+                      <Text style={styles.vehName}>{v.displayName}</Text>
+                      <Text style={styles.vehCategory}>{v.category}</Text>
+                    </View>
+
+                    <View style={styles.specBadgesRow}>
+                      <View style={styles.specBadge}>
+                        <Text style={styles.specBadgeText}>👥 Up to {cap} passengers</Text>
+                      </View>
+                      {!!luggage && (
+                        <View style={styles.specBadge}>
+                          <Text style={styles.specBadgeText}>🧳 {luggage}</Text>
+                        </View>
+                      )}
+                      {draft.serviceType === 'hourly-hire' && v.publishedMinHours ? (
+                        <View style={styles.specBadge}>
+                          <Text style={styles.specBadgeText}>⏱ Minimum {v.publishedMinHours} hours</Text>
+                        </View>
+                      ) : null}
+                      {v.operationalReviewRequired && (
+                        <View style={styles.specBadgeGold}>
+                          <Text style={styles.specBadgeGoldText}>VIP Specification</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {!!v.shortDescription && <Text style={styles.vehDesc} numberOfLines={3}>{v.shortDescription}</Text>}
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -1519,16 +1551,41 @@ const styles = StyleSheet.create({
   },
   vehicleOption: {
     backgroundColor: colors.charcoalSurface,
-    borderRadius: layout.cardBorderRadius,
-    borderWidth: 1,
+    borderRadius: 14,
+    borderWidth: 1.5,
     borderColor: colors.charcoalBorder,
-    padding: spacing.md,
+    overflow: 'hidden',
     marginBottom: spacing.md
   },
   vehicleOptionSelected: {
     borderColor: colors.gold,
     backgroundColor: 'rgba(215, 182, 93, 0.08)'
   },
+  vehImageWrap: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#0E1215',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  vehImage: { width: '100%', height: '100%' },
+  vehImagePlaceholder: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  vehCheck: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.8)',
+    backgroundColor: 'rgba(14,18,21,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  vehCheckOn: { backgroundColor: colors.gold, borderColor: colors.gold },
+  vehCheckMark: { color: '#192026', fontSize: 15, fontWeight: '900', lineHeight: 18 },
+  vehInfo: { padding: spacing.md },
   vehHeader: {
     flexDirection: 'column',
     alignItems: 'flex-start',
@@ -1539,7 +1596,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: colors.white,
     fontFamily: typography.fontFamily.serif,
-    fontSize: typography.fontSize.body,
+    fontSize: 18,
     fontWeight: '700'
   },
   vehCategory: {
@@ -1551,30 +1608,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
-    marginBottom: 6
+    marginBottom: 8
   },
   specBadge: {
     maxWidth: '100%',
     flexShrink: 1,
     backgroundColor: colors.charcoalCard,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.charcoalBorder
   },
   specBadgeText: {
     flexShrink: 1,
     color: colors.textSecondary,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600'
   },
   specBadgeGold: {
     maxWidth: '100%',
     backgroundColor: 'rgba(215, 182, 93, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.gold
   },

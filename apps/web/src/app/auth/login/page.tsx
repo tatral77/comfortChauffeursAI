@@ -189,11 +189,20 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div style={{ marginTop: '24px', textAlign: 'center', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
-          Don't have an account yet?{' '}
-          <Link href="/auth/register" style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>
-            Register as Customer
+        <div style={{ marginTop: '28px', paddingTop: '22px', borderTop: '1px solid var(--color-border)', textAlign: 'center' }}>
+          <div style={{ fontSize: '0.8rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
+            New to Comfort Chauffeurs?
+          </div>
+          <Link
+            href="/auth/register"
+            className="btn"
+            style={{ width: '100%', padding: '14px', justifyContent: 'center', fontSize: '0.95rem', border: '1.5px solid var(--color-gold)', color: 'var(--color-gold)', background: 'rgba(215, 182, 93, 0.08)' }}
+          >
+            Create a free account
           </Link>
+          <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: '8px' }}>
+            Track your trips, quotes and receipts in one place.
+          </div>
         </div>
 
         {/* Quick Demo Logins Helper */}

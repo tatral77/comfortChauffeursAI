@@ -237,12 +237,21 @@ export default function LoginScreen() {
             </TouchableOpacity>
 
             {/* Register Link */}
-            <View style={styles.registerPromptRow}>
-              <Text style={styles.registerPromptText}>New private client? </Text>
-              <TouchableOpacity onPress={() => router.replace('/(auth)/register')}>
-                <Text style={styles.registerLinkText}>Create a private account</Text>
-              </TouchableOpacity>
+            <View style={styles.registerDivider}>
+              <View style={styles.registerDividerLine} />
+              <Text style={styles.registerPromptText}>NEW TO COMFORT CHAUFFEURS?</Text>
+              <View style={styles.registerDividerLine} />
             </View>
+            <TouchableOpacity
+              onPress={() => router.replace('/(auth)/register')}
+              activeOpacity={0.85}
+              style={styles.createAccountButton}
+              accessibilityRole="button"
+              accessibilityLabel="Create a free account"
+            >
+              <Text style={styles.createAccountButtonText}>CREATE A FREE ACCOUNT</Text>
+              <Text style={styles.createAccountHint}>Track trips, quotes and receipts in one place</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Quick Demo Test Personas (development builds only: they expose seeded credentials) */}
@@ -503,15 +512,34 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.5
   },
-  registerPromptRow: {
+  registerDivider: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 18
+    gap: 10,
+    marginTop: 22,
+    marginBottom: 14
   },
+  registerDividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
+  createAccountButton: {
+    borderWidth: 1.5,
+    borderColor: colors.gold,
+    backgroundColor: 'rgba(215, 182, 93, 0.1)',
+    borderRadius: 6,
+    paddingVertical: 12,
+    alignItems: 'center'
+  },
+  createAccountButtonText: {
+    color: colors.gold,
+    fontFamily: typography.fontFamily.serif,
+    fontSize: 13.5,
+    fontWeight: '700',
+    letterSpacing: 1.5
+  },
+  createAccountHint: { color: colors.textSecondary, fontSize: 11.5, marginTop: 3 },
   registerPromptText: {
     color: colors.textSecondary,
-    fontSize: 12.5
+    fontSize: 10.5,
+    letterSpacing: 1
   },
   registerLinkText: {
     color: colors.gold,

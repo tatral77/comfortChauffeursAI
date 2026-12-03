@@ -45,10 +45,12 @@ export default function CountInput({ id, value, min, max, onChange, className, s
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
           const digits = e.target.value.replace(/[^0-9]/g, '');
+          if (digits === '') { setText(''); return; }
+          let n = parseInt(digits, 10);
+          // Going over the maximum is corrected straight away, so a larger number never stays on screen.
+          if (max != null && n > max) { n = max; setText(String(max)); onChange(max); return; }
           setText(digits);
-          if (digits === '') return;
-          const n = parseInt(digits, 10);
-          if (n >= min && (max == null || n <= max)) onChange(n);
+          if (n >= min) onChange(n);
         }}
         onBlur={() => commit(text === '' ? min : parseInt(text, 10))}
       />
