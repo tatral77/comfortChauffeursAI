@@ -17,7 +17,7 @@ import { LedgerModule } from '../ledger/ledger.module';
   providers: [
     FinanceService,
     // Stripe when its keys are configured, otherwise the sandbox (never in production).
-    { provide: PaymentAdapter, useFactory: (): PaymentAdapter => (process.env.PAYMENTS_DISABLED === 'true' ? new DisabledPaymentAdapter() : process.env.STRIPE_SECRET_KEY ? StripePaymentAdapter.fromEnv() : new SandboxPaymentAdapter()) },
+    { provide: PaymentAdapter, useFactory: (): PaymentAdapter => (process.env.STRIPE_SECRET_KEY ? StripePaymentAdapter.fromEnv() : process.env.PAYMENTS_DISABLED === 'true' ? new DisabledPaymentAdapter() : new SandboxPaymentAdapter()) },
     PaymentLinksService,
     RefundsService
   ],
