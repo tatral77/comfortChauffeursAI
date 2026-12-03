@@ -40,6 +40,7 @@ function CardForm({ amountPence, onSubmitted }: { amountPence: number; onSubmitt
     }
     // Stripe has the payment. We mark the booking paid only when Stripe's confirmation reaches our server, which the page waits for.
     if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing' || paymentIntent.status === 'requires_capture')) onSubmitted();
+    else setMessage('Your card was declined or the payment could not be completed. Nothing has been charged. Please check your card details or try another card.');
     setBusy(false);
   }
 

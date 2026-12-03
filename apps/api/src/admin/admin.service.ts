@@ -202,6 +202,13 @@ export class AdminService {
 
     const b = bRes.rows[0];
 
+    // Payment: what the customer chose, whether the card link is still open, and what has been received.
+    const linkRes = await this.db.query(
+      `SELECT status, amount_pence, paid_at, expires_at FROM payment_links WHERE booking_id = $1 AND purpose = 'customer_payment' ORDER BY created_at DESC LIMIT 1`,
+      [b.id]
+    ).catch(() => ({ rows: [] as any[] }));
+    const link = linkRes.rows[0];
+
     const [quotesRes, changesRes, cancRes, msgsRes] = await Promise.all([
       this.db.query(
         `SELECT id, version_number, status, total_pence, currency, issued_at, expires_at, created_at
@@ -266,6 +273,17 @@ export class AdminService {
         childSeats: b.child_seats ?? 0,
         airportParking: !!b.airport_parking,
         reviewFlags: b.review_flags
+      },
+      payment: {
+        status: b.payment_status || 'unpaid',
+        method: b.payment_preference || null,
+        methodChosenAt: b.payment_preference_at || null,
+        farePence: b.fare_total_pence ?? null,
+        paidPence: b.total_paid_pence ?? 0,
+        balancePence: b.balance_due_pence ?? 0,
+        linkStatus: link?.status || null,
+        linkExpiresAt: link?.expires_at || null,
+        paidAt: link?.paid_at || null
       },
       quotes: quotesRes.rows,
       changeRequests: changesRes.rows,

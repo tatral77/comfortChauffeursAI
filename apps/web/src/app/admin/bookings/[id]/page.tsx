@@ -210,6 +210,39 @@ export default function AdminBookingDetailPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary & Internal Notes */}
         <div>
+          {booking.payment && (() => {
+            const p = booking.payment;
+            const gbp = (n: number | null) => (n == null ? 'Not priced yet' : `£${(n / 100).toFixed(2)}`);
+            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later' };
+            const paid = p.status === 'paid';
+            const part = p.status === 'part_paid';
+            const badge = paid ? 'Payment received' : part ? 'Part paid' : p.status === 'refunded' || p.status === 'part_refunded' ? 'Refunded' : 'Payment pending';
+            const colour = paid ? '#16A34A' : part ? '#D97706' : '#B45309';
+            const row = (k: string, v: string) => (
+              <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{k}</span>
+                <span style={{ color: '#FFFFFF', fontWeight: 600, textAlign: 'right' }}>{v}</span>
+              </div>
+            );
+            return (
+              <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', padding: '28px', marginBottom: '28px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
+                  <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.25rem', color: 'var(--color-gold)', margin: 0 }}>Payment</h2>
+                  <span style={{ background: colour, color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', padding: '4px 12px', borderRadius: 999 }}>{badge}</span>
+                </div>
+                <div style={{ display: 'grid', gap: 12, fontSize: '0.92rem' }}>
+                  {row('Payment method chosen', p.method ? methodLabel[p.method] || p.method : 'Customer has not chosen yet')}
+                  {p.methodChosenAt && row('Chosen on', new Date(p.methodChosenAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}
+                  {row('Fare (incl. VAT)', gbp(p.farePence))}
+                  {row('Received', gbp(p.paidPence))}
+                  {!paid && p.farePence != null && row('Still to pay', gbp(Math.max(0, p.farePence - p.paidPence)))}
+                  {p.paidAt && row('Paid on', new Date(p.paidAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}
+                  {!paid && p.linkStatus === 'active' && row('Card payment link', `Open until ${new Date(p.linkExpiresAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`)}
+                  {!paid && p.linkStatus && p.linkStatus !== 'active' && row('Card payment link', p.linkStatus)}
+                </div>
+              </div>
+            );
+          })()}
           {/* Itinerary Details */}
           <div
             style={{
