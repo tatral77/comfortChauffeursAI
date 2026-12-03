@@ -455,6 +455,9 @@ img {
 }
 
 a:focus-visible,
+/* Every disabled button looks disabled, whatever colours its page gives it. */
+button:disabled, button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
 button:focus-visible,
 summary:focus-visible,
 input:focus-visible,

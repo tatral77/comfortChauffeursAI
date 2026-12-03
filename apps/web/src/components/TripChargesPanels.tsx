@@ -23,7 +23,8 @@ const tileValue: React.CSSProperties = { fontSize: '1.25rem', fontWeight: 700, c
 const th: React.CSSProperties = { textAlign: 'left', padding: '8px 10px', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#5B6670', background: '#F1F3F5', whiteSpace: 'nowrap' };
 const td: React.CSSProperties = { padding: 10, borderTop: '1px solid #E3E5E8', fontSize: '0.84rem', color: '#192026', verticalAlign: 'top' };
 const abtn: React.CSSProperties = { padding: '5px 12px', background: '#FFFFFF', border: '1px solid #C5CBD2', color: '#192026', borderRadius: 6, fontSize: '0.78rem', cursor: 'pointer' };
-const pbtn: React.CSSProperties = { ...abtn, background: '#192026', color: '#FFFFFF', border: '1px solid #192026' };
+// Main action: the site's gold with dark text (high contrast on the white panel, same as the other primary buttons).
+const pbtn: React.CSSProperties = { ...abtn, background: '#D7B65D', color: '#192026', border: '1px solid #C4A44E', fontWeight: 700 };
 const ainp: React.CSSProperties = { padding: '8px 10px', background: '#FFFFFF', border: '1px solid #C5CBD2', color: '#192026', borderRadius: 6, width: '100%', boxSizing: 'border-box' };
 
 function Pill({ status }: { status: string }) {

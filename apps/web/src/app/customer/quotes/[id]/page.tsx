@@ -9,6 +9,7 @@ import { QuoteVersionDto } from '@comfort-chauffeurs/contracts';
 import { useDialogs } from '@/components/DialogProvider';
 import { QuoteDocument } from '@/components/QuoteDocument';
 import { LoadingState } from '@/components/LoadingState';
+import { CustomerChargesPanel } from '@/components/TripChargesPanels';
 import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function CustomerQuotePage() {
@@ -137,6 +138,9 @@ export default function CustomerQuotePage() {
             <CheckCircle2 size={20} />
             <span>This quotation was accepted. Your reservation itinerary is confirmed.</span>
           </div>
+        )}
+        {isAccepted && quote.itinerarySnapshot?.bookingReference && (
+          <div style={{ marginTop: 16 }}><CustomerChargesPanel reference={quote.itinerarySnapshot.bookingReference} /></div>
         )}
           </>
         }

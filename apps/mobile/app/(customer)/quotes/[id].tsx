@@ -7,7 +7,8 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
-  Alert
+  Alert,
+  Linking
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,6 +18,7 @@ import { QuoteBreakdown } from '../../../src/components/QuoteBreakdown';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../../src/components/SecondaryButton';
 import { api } from '../../../src/api/client';
+import { WEB_BASE_URL } from '../../../src/components/FareCard';
 
 export default function CustomerQuoteDetailsScreen() {
   const router = useRouter();
@@ -27,6 +29,21 @@ export default function CustomerQuoteDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Paying an accepted quotation by card (opens Stripe's secure page in the browser).
+  const [paying, setPaying] = useState(false);
+  const bookingReference: string = (quote && quote.itinerarySnapshot && quote.itinerarySnapshot.bookingReference) || '';
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      const link = await api.payBookingCharges(bookingReference);
+      await Linking.openURL(`${WEB_BASE_URL}/pay/${link.token}`);
+    } catch (err: any) {
+      Alert.alert('Payment', err.message || 'Could not open the payment page. Please try again.');
+    } finally {
+      setPaying(false);
+    }
+  };
 
   // Decline modal
   const [showDeclineModal, setShowDeclineModal] = useState(false);
@@ -131,6 +148,15 @@ export default function CustomerQuoteDetailsScreen() {
           onDecline={() => setShowDeclineModal(true)}
           isProcessing={isProcessing}
         />
+
+        {quote.status === 'accepted' && !!bookingReference && (
+          <PrimaryButton
+            title={paying ? 'OPENING PAYMENT...' : 'PAY BY CARD NOW'}
+            onPress={handlePay}
+            disabled={paying}
+            style={{ marginBottom: spacing.md }}
+          />
+        )}
 
         {/* Commercial Terms & Policy Card */}
         <View style={styles.termsCard}>

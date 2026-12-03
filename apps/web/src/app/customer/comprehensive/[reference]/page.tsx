@@ -79,7 +79,7 @@ export default function CustomerEventBookingPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Link href={`/customer/payments/${b.id}`} className="btn btn-outline" style={{ padding: '9px 18px', fontSize: '0.82rem' }}>Payments and receipts</Link>
+          <Link href={`/customer/payments/${encodeURIComponent(b.reference)}`} className="btn btn-outline" style={{ padding: '9px 18px', fontSize: '0.82rem' }}>Payments and receipts</Link>
           <a href={BUSINESS_INFO.phoneTel} className="btn btn-outline" style={{ padding: '9px 18px', fontSize: '0.82rem' }}>Call {BUSINESS_INFO.phone}</a>
         </div>
       </div>
