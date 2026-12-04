@@ -669,7 +669,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const selectedVehicleObj = vehicles.find((v) => v.slug === formData.vehicleSlug);
 
   return (
-    <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
       {/* Step Indicator Header */}
       <div
         style={{
@@ -1045,7 +1045,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                         <VehiclePhoto src={v.publicImagePath} slug={v.slug} sizes="(max-width: 700px) 90vw, 240px" />
                       </span>
                       <ul className="veh-feats">
-                        {(v.features || []).slice(0, 5).map((f) => (
+                        {(v.features || []).slice(0, 3).map((f) => (
                           <li key={f}><CheckCircle size={16} aria-hidden="true" /> {f}</li>
                         ))}
                       </ul>

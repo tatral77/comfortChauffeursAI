@@ -933,7 +933,7 @@ export default function CustomerBookScreen() {
                   ? `${v.maxLargeSuitcases} large suitcase${v.maxLargeSuitcases === 1 ? '' : 's'}${v.maxCabinBags != null ? ` · ${v.maxCabinBags} cabin` : ''}`
                   : v.publishedBagLabel;
               const price = vehiclePrices[v.slug];
-              const highlights = (v.features || []).slice(0, 4);
+              const highlights = (v.features || []).slice(0, 3);
               return (
                 <TouchableOpacity
                   key={v.id}
@@ -954,7 +954,7 @@ export default function CustomerBookScreen() {
 
                   {hasVehicleImage(v.slug, v.publicImagePath) && (
                     <View style={styles.vcImageWrap}>
-                      <VehicleImage slug={v.slug} imagePath={v.publicImagePath} style={styles.vcImage} resizeMode="contain" />
+                      <VehicleImage slug={v.slug} imagePath={v.publicImagePath} style={styles.vcImage} resizeMode="cover" />
                     </View>
                   )}
 
@@ -977,10 +977,10 @@ export default function CustomerBookScreen() {
                         <Text style={styles.vcVat}>including VAT</Text>
                       </View>
                     ) : (
-                      <Text style={styles.vcPriceCaption}>{pricesBusy ? 'CALCULATING PRICE…' : 'PRICE SHOWN ONCE YOUR JOURNEY IS ENTERED'}</Text>
+                      <Text style={[styles.vcPriceCaption, { flex: 1, textAlign: 'left' }]}>{pricesBusy ? 'CALCULATING PRICE…' : 'PRICE SHOWN ONCE YOUR JOURNEY IS ENTERED'}</Text>
                     )}
                     <View style={[styles.vcSelectBtn, isSelected && styles.vcSelectBtnOn]}>
-                      <Text style={[styles.vcSelectText, isSelected && styles.vcSelectTextOn]}>{isSelected ? 'SELECTED  ✓' : 'SELECT VEHICLE  →'}</Text>
+                      <Text style={[styles.vcSelectText, isSelected && styles.vcSelectTextOn]} numberOfLines={1}>{isSelected ? 'SELECTED ✓' : 'SELECT →'}</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -1417,8 +1417,10 @@ const styles = StyleSheet.create({
   stepDotCompleted: {
     backgroundColor: colors.goldMuted
   },
+  // Narrow side margins so every booking step uses most of the screen width.
   content: {
-    padding: spacing.gutter,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xxxl
   },
   errorBanner: {
@@ -1440,7 +1442,7 @@ const styles = StyleSheet.create({
     borderRadius: layout.cardBorderRadius,
     borderWidth: 1,
     borderColor: colors.charcoalBorder,
-    padding: spacing.lg
+    padding: spacing.md
   },
   stepTitle: {
     color: colors.white,
@@ -1587,22 +1589,22 @@ const styles = StyleSheet.create({
   vcCardSelected: { borderColor: colors.gold, backgroundColor: 'rgba(215, 182, 93, 0.07)' },
   vcCategory: { color: colors.gold, fontSize: 10.5, fontWeight: '700', letterSpacing: 2 },
   vcName: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 19, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
-  vcSpecs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginTop: 8, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  vcSpecs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, marginTop: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' },
   vcSpec: { color: colors.textSecondary, fontSize: 12 },
-  vcImageWrap: { width: '100%', aspectRatio: 16 / 9, marginTop: 10, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  vcImageWrap: { width: '100%', aspectRatio: 800 / 402, marginTop: 10, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   vcImage: { width: '100%', height: '100%' },
-  vcFeatures: { marginTop: 6, gap: 6 },
+  vcFeatures: { marginTop: 8, gap: 4 },
   vcFeatureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   vcTick: { color: colors.gold, fontSize: 13, fontWeight: '800', lineHeight: 18 },
   vcFeatureText: { flex: 1, color: colors.white, fontSize: 12.5, lineHeight: 18 },
-  vcPanel: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(215, 182, 93, 0.35)', alignItems: 'center', gap: 10 },
-  vcPriceBlock: { alignItems: 'center' },
+  vcPanel: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(215, 182, 93, 0.35)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  vcPriceBlock: { alignItems: 'flex-start' },
   vcPriceCaption: { color: colors.textSecondary, fontSize: 10, letterSpacing: 1.6, textAlign: 'center' },
-  vcPrice: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 28, fontWeight: '700', marginTop: 2 },
+  vcPrice: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 24, fontWeight: '700', marginTop: 2 },
   vcVat: { color: colors.textSecondary, fontSize: 11 },
-  vcSelectBtn: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1.5, borderColor: colors.gold },
+  vcSelectBtn: { minWidth: 118, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: colors.gold },
   vcSelectBtnOn: { backgroundColor: colors.gold },
-  vcSelectText: { color: colors.gold, fontSize: 12.5, fontWeight: '700', letterSpacing: 1.5 },
+  vcSelectText: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   vcSelectTextOn: { color: '#0E1215' },
   vehicleOption: {
     backgroundColor: colors.charcoalSurface,
