@@ -275,6 +275,50 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     setFormData((prev) => ({ ...prev, services: on ? Array.from(new Set([...(prev.services || []), code])) : (prev.services || []).filter((c) => c !== code) }));
   const setServiceQuantity = (code: string, n: number) => setFormData((prev) => ({ ...prev, serviceQuantities: { ...(prev.serviceQuantities || {}), [code]: Math.max(1, n || 1) } }));
   const fareExtras = { childSeats: formData.childSeats || 0, services: formData.services || [], serviceQuantities: formData.serviceQuantities || {}, passengers: Number(formData.passengers) || 1, airportCode: airportPoint?.airportCode };
+  // What each vehicle would cost for this journey (VAT included), shown on the vehicle cards. Worked out by the same endpoint as the fare below.
+  const [vehiclePrices, setVehiclePrices] = useState<Record<string, number | null>>({});
+  const [pricesBusy, setPricesBusy] = useState(false);
+  const priceKey = JSON.stringify([formData.serviceType, formData.pickupAddress, pickupPlaceId, formData.dropoffAddress, dropoffPlaceId, formData.hourlyHours, !!formData.returnJourney, formData.returnAddress, returnPlaceId, formData.pickupDateTime, fareExtras, vehicles.map((v) => v.slug)]);
+  useEffect(() => {
+    if (step !== 2) return;
+    const hourlyHire = formData.serviceType === 'hourly-hire';
+    const ready = hourlyHire ? Number(formData.hourlyHours) > 0 : (formData.pickupAddress || '').trim().length > 4 && (formData.dropoffAddress || '').trim().length > 4;
+    if (!ready) { setVehiclePrices({}); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setPricesBusy(true);
+      const place = (text: string, id?: string) => (id ? { placeId: id } : { address: text });
+      const back = !hourlyHire && !!formData.returnJourney;
+      const results = await Promise.all(vehicles.map(async (v) => {
+        try {
+          const res = await fetch('/api/proxy/api/v1/places/quote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              vehicleSlug: v.slug,
+              serviceType: formData.serviceType,
+              hours: hourlyHire ? Math.max(Number(formData.hourlyHours) || 0, Math.ceil(Number(v.publishedMinHours) || 0)) : undefined,
+              extras: fareExtras,
+              pickupDateTime: londonLocalToIso(formData.pickupDateTime) || undefined,
+              pickup: place(formData.pickupAddress || '', pickupPlaceId),
+              dropoff: place(formData.dropoffAddress || '', dropoffPlaceId),
+              returnJourney: back,
+              returnTo: back && (formData.returnAddress || '').trim() ? place(formData.returnAddress || '', returnPlaceId) : undefined
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          return [v.slug, res.ok && data.available && data.totalPence > 0 ? (data.totalPence as number) : null] as const;
+        } catch {
+          return [v.slug, null] as const;
+        }
+      }));
+      if (cancelled) return;
+      setVehiclePrices(Object.fromEntries(results));
+      setPricesBusy(false);
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); setPricesBusy(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, priceKey]);
   const isAirportPickup = formData.serviceType === SERVICE_TYPES.AIRPORT_PICKUP;
   const isAirportDropoff = formData.serviceType === SERVICE_TYPES.AIRPORT_DROPOFF;
 
@@ -985,19 +1029,38 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                       checked={isSelected}
                       onChange={() => handleChange('vehicleSlug', v.slug)}
                     />
-                    <span className="veh-photo">
-                      <Image src={v.publicImagePath} alt="" fill sizes="(max-width: 700px) 100vw, 420px" />
-                      <span className="veh-check" aria-hidden="true">{isSelected ? '✓' : ''}</span>
-                    </span>
-                    <span className="veh-body">
+                    <span className="veh-head">
                       <span className="veh-name">{v.displayName}</span>
-                      {v.category ? <span className="veh-cat">{v.category}</span> : null}
-                      <span className="veh-chips">
-                        <span className="veh-chip">👥 Up to {v.verifiedPassengerCapacity || 3} passengers</span>
-                        {luggage ? <span className="veh-chip">🧳 {luggage}</span> : null}
+                      <span className="veh-specs">
+                        <span><Users size={15} aria-hidden="true" /> Up to {v.verifiedPassengerCapacity || 3} passengers</span>
+                        {luggage ? <span><Briefcase size={15} aria-hidden="true" /> {luggage}</span> : null}
                         {formData.serviceType === 'hourly-hire' && v.publishedMinHours ? (
-                          <span className="veh-chip">⏱ Minimum {v.publishedMinHours} hours</span>
+                          <span><Clock size={15} aria-hidden="true" /> Minimum {v.publishedMinHours} hours</span>
                         ) : null}
+                      </span>
+                    </span>
+                    <span className="veh-row">
+                      <span className="veh-photo">
+                        <Image src={v.publicImagePath} alt="" fill sizes="(max-width: 700px) 90vw, 240px" />
+                      </span>
+                      <ul className="veh-feats">
+                        {(v.features || []).slice(0, 5).map((f) => (
+                          <li key={f}><CheckCircle size={16} aria-hidden="true" /> {f}</li>
+                        ))}
+                      </ul>
+                      <span className="veh-select">
+                        {vehiclePrices[v.slug] != null ? (
+                          <span className="veh-price-block">
+                            <span className="veh-select-note">Your journey price</span>
+                            <span className="veh-price-amt">{money(vehiclePrices[v.slug] as number)}</span>
+                            <span className="veh-price-vat">including VAT</span>
+                          </span>
+                        ) : pricesBusy ? (
+                          <span className="veh-select-note">Calculating price…</span>
+                        ) : (
+                          <span className="veh-select-note">Price shown once your journey is entered</span>
+                        )}
+                        <span className="veh-select-btn">{isSelected ? 'Selected' : 'Select vehicle'} {isSelected ? <CheckCircle size={18} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}</span>
                       </span>
                     </span>
                   </label>
