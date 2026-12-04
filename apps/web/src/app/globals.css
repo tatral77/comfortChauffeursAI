@@ -1541,15 +1541,15 @@ textarea:focus-visible {
 .veh-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; font-size: 0.87rem; color: #2b333b; }
 .veh-feats li { display: flex; align-items: flex-start; gap: 10px; line-height: 1.35; }
 .veh-feats svg { flex-shrink: 0; margin-top: 1px; color: #b08d2f; }
-.veh-select { display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; align-self: stretch; padding: 22px 20px; border-radius: 4px; background: #14181c; border: 1px solid #2a323a; }
-.veh-select-note { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: #94a3b8; text-align: center; }
+.veh-select { display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; align-self: stretch; padding: 8px 4px 8px 28px; background: transparent; border: 0; border-left: 1px solid #e3d9bd; }
+.veh-select-note { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: #6b7280; text-align: center; }
 .veh-price-block { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.veh-price-amt { font-family: var(--font-serif); font-size: 1.9rem; font-weight: 600; color: #ffffff; line-height: 1.1; }
-.veh-price-vat { font-size: 0.72rem; color: #94a3b8; letter-spacing: 0.04em; }
-.veh-select-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 13px 20px; border-radius: 999px; border: 1.5px solid #d7b65d; background: transparent; color: #d7b65d; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; white-space: nowrap; text-transform: uppercase; transition: background-color 0.2s ease, color 0.2s ease; }
-.veh-card:hover .veh-select-btn { background: rgba(215, 182, 93, 0.14); }
-.veh-card.is-selected .veh-select-btn { background: #d7b65d; color: #14181c; }
-@media (max-width: 860px) { .veh-row { grid-template-columns: 1fr 1fr; gap: 20px; } .veh-select { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; padding: 14px 18px; } .veh-select-btn { width: auto; min-width: 190px; } }
+.veh-price-amt { font-family: var(--font-serif); font-size: 2rem; font-weight: 600; color: #14181c; line-height: 1.1; }
+.veh-price-vat { font-size: 0.72rem; color: #8a6d1d; letter-spacing: 0.04em; }
+.veh-select-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 13px 20px; border-radius: 999px; border: 1.5px solid #b08d2f; background: transparent; color: #8a6d1d; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; white-space: nowrap; text-transform: uppercase; transition: background-color 0.2s ease, color 0.2s ease; }
+.veh-card:hover .veh-select-btn { background: rgba(215, 182, 93, 0.16); }
+.veh-card.is-selected .veh-select-btn { background: linear-gradient(135deg, #e3c675, #c9a444); border-color: #c9a444; color: #14181c; }
+@media (max-width: 860px) { .veh-row { grid-template-columns: 1fr 1fr; gap: 20px; } .veh-select { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; padding: 12px 0 0; border-left: 0; border-top: 1px solid #e3d9bd; } .veh-select-btn { width: auto; min-width: 190px; } }
 @media (max-width: 520px) { .veh-card { padding: 18px 16px 20px; } .veh-name { font-size: 1.2rem; } .veh-row { grid-template-columns: 1fr; gap: 16px; } .veh-select { flex-direction: column; } .veh-select-btn { width: 100%; } }
 
 /* Mobile app download badges (footer) */

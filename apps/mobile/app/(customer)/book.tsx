@@ -1595,7 +1595,7 @@ const styles = StyleSheet.create({
   vcFeatureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   vcTick: { color: colors.gold, fontSize: 13, fontWeight: '800', lineHeight: 18 },
   vcFeatureText: { flex: 1, color: colors.white, fontSize: 12.5, lineHeight: 18 },
-  vcPanel: { marginTop: 14, padding: 14, borderRadius: 8, backgroundColor: '#0E1215', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', gap: 10 },
+  vcPanel: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(215, 182, 93, 0.35)', alignItems: 'center', gap: 10 },
   vcPriceBlock: { alignItems: 'center' },
   vcPriceCaption: { color: colors.textSecondary, fontSize: 10, letterSpacing: 1.6, textAlign: 'center' },
   vcPrice: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 28, fontWeight: '700', marginTop: 2 },
