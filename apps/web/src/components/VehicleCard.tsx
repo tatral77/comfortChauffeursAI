@@ -33,27 +33,18 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
             quality={75}
             style={{ objectFit: 'contain', transition: 'transform 0.4s ease' }}
           />
-          <div
-            style={{
-              position: 'absolute',
-              top: '12px',
-              right: '12px',
-              backgroundColor: 'rgba(14, 18, 21, 0.85)',
-              border: '1px solid var(--color-gold-border)',
-              padding: '4px 10px',
-              fontSize: '0.8rem',
-              color: 'var(--color-gold)',
-              fontFamily: 'var(--font-serif)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em'
-            }}
-          >
-            {vehicle.category}
-          </div>
         </div>
 
         {/* Vehicle Body */}
         <div style={{ padding: '24px' }}>
+          {/* Category: a quiet gold eyebrow instead of a badge over the photo */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+            <span aria-hidden="true" style={{ width: '22px', height: '1px', backgroundColor: 'var(--color-gold)' }} />
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--t-accent)' }}>
+              {vehicle.category}
+            </span>
+          </div>
+
           {/* Rate Header */}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '8px' }}>
             <span

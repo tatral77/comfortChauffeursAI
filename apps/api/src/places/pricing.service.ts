@@ -15,7 +15,8 @@ const toRate = (r: any): VehicleRate => ({
   waitingFreeMinutes: r.waiting_free_minutes,
   waitingIncrementMinutes: r.waiting_increment_minutes,
   includedMilesPerHour: r.included_miles_per_hour,
-  minimumHours: Number(r.minimum_hours)
+  // The minimum booking hours belong to the vehicle (Admin > Fleet); the rate card's own column is only a fallback.
+  minimumHours: Number(r.vehicle_min_hours ?? r.minimum_hours)
 });
 
 const toRule = (r: any): ChargeRule => ({
@@ -79,7 +80,7 @@ export class PricingService {
   /** The rate card row in force today for a vehicle (by slug), or null when the vehicle has none. */
   async rateForVehicle(slug: string): Promise<VehicleRate | null> {
     const r = await this.db.query(
-      `SELECT vr.* FROM vehicle_rates vr JOIN vehicles v ON v.id = vr.vehicle_id
+      `SELECT vr.*, v.published_min_hours AS vehicle_min_hours FROM vehicle_rates vr JOIN vehicles v ON v.id = vr.vehicle_id
         WHERE v.slug = $1 AND vr.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
         ORDER BY vr.effective_from DESC, vr.created_at DESC LIMIT 1`,
       [slug]
@@ -90,8 +91,9 @@ export class PricingService {
   /** The rate card row in force for the vehicle on a booking's job. */
   async rateForVehicleId(vehicleId: string): Promise<VehicleRate | null> {
     const r = await this.db.query(
-      `SELECT * FROM vehicle_rates WHERE vehicle_id = $1 AND effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
-        ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+      `SELECT vr.*, v.published_min_hours AS vehicle_min_hours FROM vehicle_rates vr JOIN vehicles v ON v.id = vr.vehicle_id
+        WHERE vr.vehicle_id = $1 AND vr.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date
+        ORDER BY vr.effective_from DESC, vr.created_at DESC LIMIT 1`,
       [vehicleId]
     );
     return r.rows[0] ? toRate(r.rows[0]) : null;
@@ -389,7 +391,7 @@ export class PricingService {
     const r = await this.db.query(
       `SELECT v.id AS vehicle_id, v.slug, v.display_name, v.active,
               cur.id AS rate_id, cur.effective_from, cur.per_mile_pence, cur.empty_return_percent, cur.hourly_rate_pence,
-              cur.waiting_rate_per_hour_pence, cur.waiting_free_minutes, cur.waiting_increment_minutes, cur.included_miles_per_hour, cur.minimum_hours,
+              cur.waiting_rate_per_hour_pence, cur.waiting_free_minutes, cur.waiting_increment_minutes, cur.included_miles_per_hour, v.published_min_hours AS minimum_hours,
               (SELECT row_to_json(n) FROM (SELECT effective_from, ${cols}
                  FROM vehicle_rates f WHERE f.vehicle_id = v.id AND f.effective_from > (NOW() AT TIME ZONE 'Europe/London')::date
                  ORDER BY f.effective_from LIMIT 1) n) AS upcoming
@@ -418,8 +420,8 @@ export class PricingService {
     if (!v.rows[0]) throw new NotFoundException('Vehicle not found.');
     const [perMile, hourly, waiting] = RATE_FIELDS.map((f) => whole(b?.[f], f));
     if (perMile <= 0) throw new BadRequestException('Enter a rate per mile.');
-    const minimumHours = Number(b?.minimum_hours ?? 3);
-    if (!Number.isFinite(minimumHours) || minimumHours <= 0 || minimumHours > 24) throw new BadRequestException('Minimum hours must be between 0.5 and 24.');
+    // Minimum hours are set on the vehicle (Admin > Fleet); the rate row just keeps a copy.
+    const minimumHours = Number((await this.db.query(`SELECT published_min_hours FROM vehicles WHERE id = $1`, [vehicleId])).rows[0]?.published_min_hours) || 3;
     const pct = Number(b?.empty_return_percent ?? 50);
     if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new BadRequestException('The empty-return share must be between 0 and 100 percent.');
     const free = Number(b?.waiting_free_minutes ?? 45);

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default async function HourlyHirePage() {
   const vehicles = await getVehicles();
-  const minHours = vehicles[0]?.publishedMinHours ?? 6;
+  const minHours = vehicles.length ? Math.min(...vehicles.map((v) => v.publishedMinHours || 6)) : 6;
 
   return (
     <>

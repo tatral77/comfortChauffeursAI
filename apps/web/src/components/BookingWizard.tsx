@@ -764,7 +764,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 <option value={SERVICE_TYPES.POINT_TO_POINT}>Point-to-Point Transfer</option>
                 <option value={SERVICE_TYPES.AIRPORT_PICKUP}>Airport Pickup (Inbound Landing)</option>
                 <option value={SERVICE_TYPES.AIRPORT_DROPOFF}>Airport Drop-off (Outbound Departure)</option>
-                <option value={SERVICE_TYPES.HOURLY_HIRE}>Hourly Hire (Min 6 Hours)</option>
+                <option value={SERVICE_TYPES.HOURLY_HIRE}>Hourly Hire</option>
               </select>
             </FormField>
 

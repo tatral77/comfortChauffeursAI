@@ -191,7 +191,7 @@ export default function PricingPage() {
                       <details style={{ marginTop: 12 }}>
                         <summary style={{ color: 'var(--color-gold)', cursor: 'pointer', fontSize: '0.88rem' }}>More terms (usually left as they are)</summary>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginTop: 10 }}>
-                          {f('minHours', 'Minimum hourly booking, hours', '0.5')}{f('inclMiles', 'Miles included per hour', '1')}{f('freeMin', 'Free waiting, minutes', '1')}{f('stepMin', 'Waiting charged per, minutes', '1')}
+                          <p style={{ gridColumn: '1 / -1', margin: 0, color: '#9AA4B2', fontSize: '0.8rem' }}>The minimum hourly booking is set per vehicle in Admin &gt; Fleet.</p>{f('inclMiles', 'Miles included per hour', '1')}{f('freeMin', 'Free waiting, minutes', '1')}{f('stepMin', 'Waiting charged per, minutes', '1')}
                         </div>
                       </details>
                       <div style={{ color: '#CBD5E1', fontSize: '0.88rem', margin: '12px 0', lineHeight: 1.7 }}>

@@ -500,7 +500,7 @@ export default function ListingEditor({ listingId, onSaved }: Props) {
       <Section title="Rates and capacity" hint="Published rates in pounds. Final quotes are still confirmed by the office.">
         <Grid cols={4}>
           <Text label="Hourly rate (£) *" required type="number" min="0" step="0.01" value={form.hourly} onChange={(e) => set('hourly', e.target.value)} />
-          <Text label="Minimum hours (used only until a rate is set in Admin > Pricing) *" required type="number" min="1" max="24" value={form.minHours} onChange={(e) => set('minHours', e.target.value)} />
+          <Text label="Minimum hourly booking, hours (shown and enforced everywhere) *" required type="number" min="1" max="24" value={form.minHours} onChange={(e) => set('minHours', e.target.value)} />
           <Text label="Seats label *" required maxLength={50} value={form.seatLabel} onChange={(e) => set('seatLabel', e.target.value)} placeholder="4 Seats" />
           <Text label="Bags label *" required maxLength={50} value={form.bagLabel} onChange={(e) => set('bagLabel', e.target.value)} placeholder="2 Bags" />
         </Grid>
