@@ -24,14 +24,14 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle }) => {
     >
       <div>
         {/* Vehicle Image */}
-        <div style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#0E1215', aspectRatio: '800/402' }}>
+        <div style={{ position: 'relative', overflow: 'hidden', backgroundColor: 'var(--t-card-bg)', aspectRatio: '800/402' }}>
           <Image
             src={vehicle.publicImagePath}
             alt={vehicle.displayName}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 300px"
             quality={75}
-            style={{ objectFit: 'cover', transition: 'transform 0.4s ease' }}
+            style={{ objectFit: 'contain', transition: 'transform 0.4s ease' }}
           />
           <div
             style={{

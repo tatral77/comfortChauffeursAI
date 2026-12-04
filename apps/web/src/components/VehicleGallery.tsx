@@ -28,7 +28,7 @@ export default function VehicleGallery({ images, name, category }: Props) {
   return (
     <div style={{ marginBottom: '24px' }}>
       <div
-        style={{ position: 'relative', backgroundColor: '#0E1215', border: '1px solid #232B32', aspectRatio: '800/402', overflow: 'hidden' }}
+        style={{ position: 'relative', backgroundColor: 'var(--t-card-bg)', border: '1px solid #232B32', aspectRatio: '800/402', overflow: 'hidden' }}
         role="group"
         aria-roledescription="carousel"
         aria-label={`${name} photos`}
@@ -46,7 +46,7 @@ export default function VehicleGallery({ images, name, category }: Props) {
           priority={index === 0}
           sizes="(max-width: 768px) 100vw, 640px"
           quality={80}
-          style={{ objectFit: 'cover' }}
+          style={{ objectFit: 'contain' }}
         />
         <div
           style={{

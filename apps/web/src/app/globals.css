@@ -1536,8 +1536,8 @@ textarea:focus-visible {
 .veh-specs > span { display: inline-flex; align-items: center; gap: 7px; }
 .veh-specs svg { color: #b08d2f; }
 .veh-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.3fr) minmax(200px, 0.9fr); gap: 28px; align-items: center; }
-.veh-photo { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: #14181c; }
-.veh-photo img { object-fit: cover; border-radius: 4px; }
+.veh-photo { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: transparent; }
+.veh-photo img { object-fit: contain; mix-blend-mode: multiply; }
 .veh-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; font-size: 0.87rem; color: #2b333b; }
 .veh-feats li { display: flex; align-items: flex-start; gap: 10px; line-height: 1.35; }
 .veh-feats svg { flex-shrink: 0; margin-top: 1px; color: #b08d2f; }
