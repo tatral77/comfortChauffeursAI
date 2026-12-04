@@ -28,6 +28,7 @@ import {
 } from '@comfort-chauffeurs/contracts';
 import { FormField } from './FormField';
 import AddressInput from './AddressInput';
+import VehiclePhoto from './VehiclePhoto';
 import FareEstimate, { LaterChargesNotice, ServicesSummary, money } from './FareEstimate';
 import AirportSelect, { AirportPick } from './AirportSelect';
 import { londonLocalToIso } from '@/lib/staffApi';
@@ -1041,7 +1042,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                     </span>
                     <span className="veh-row">
                       <span className="veh-photo">
-                        <Image src={v.publicImagePath} alt="" fill sizes="(max-width: 700px) 90vw, 240px" />
+                        <VehiclePhoto src={v.publicImagePath} slug={v.slug} sizes="(max-width: 700px) 90vw, 240px" />
                       </span>
                       <ul className="veh-feats">
                         {(v.features || []).slice(0, 5).map((f) => (

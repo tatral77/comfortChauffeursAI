@@ -2,11 +2,13 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, spacing, typography } from '../theme/tokens';
+import { VehicleImage, hasVehicleImage } from './VehicleImage';
 
 interface Props {
   name: string;
   category: string;
-  image?: ImageSourcePropType;
+  slug: string;
+  imagePath?: string | null;
   hourlyRate: string;
   minHours: number;
   seatLabel: string;
@@ -17,7 +19,7 @@ interface Props {
 
 /** Photo-led vehicle card for the home carousel. Seats/bags are the published labels, not verified capacities. */
 export const FeaturedVehicleCard: React.FC<Props> = ({
-  name, category, image, hourlyRate, minHours, seatLabel, bagLabel, width, onPress
+  name, category, slug, imagePath, hourlyRate, minHours, seatLabel, bagLabel, width, onPress
 }) => (
   <TouchableOpacity
     activeOpacity={0.9}
@@ -27,8 +29,8 @@ export const FeaturedVehicleCard: React.FC<Props> = ({
     accessibilityLabel={`${name}, from ${hourlyRate} per hour. View the fleet`}
   >
     <View style={styles.imageWrap}>
-      {image ? (
-        <Image source={image} style={styles.image} resizeMode="cover" accessibilityIgnoresInvertColors />
+      {hasVehicleImage(slug, imagePath) ? (
+        <VehicleImage slug={slug} imagePath={imagePath} style={styles.image} resizeMode="cover" />
       ) : (
         <View style={[styles.image, styles.placeholder]}>
           <Text style={styles.placeholderText}>MERCEDES-BENZ</Text>

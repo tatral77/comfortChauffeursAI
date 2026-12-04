@@ -4,12 +4,17 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../auth/public.decorator';
 import { STORAGE_ADAPTER, StorageAdapter } from './storage.adapter';
 import { LocalStorageAdapter } from './local-storage.adapter';
+import { DatabaseStorageAdapter } from './db-storage.adapter';
+import { DatabaseService } from '../database/database.service';
 import { ScannerService } from './scanner.service';
 import { Inject } from '@nestjs/common';
 
-/** Files (compliance documents, vehicle photos) are kept on the server's own disk, under LOCAL_STORAGE_DIR. */
-export function createStorageAdapter(): StorageAdapter {
-  return new LocalStorageAdapter();
+/**
+ * Files (compliance documents, vehicle photos) are kept in the database so they survive redeploys, unless LOCAL_STORAGE_DIR is set
+ * (point it at a persistent volume to keep them on disk instead).
+ */
+export function createStorageAdapter(db: DatabaseService): StorageAdapter {
+  return process.env.LOCAL_STORAGE_DIR ? new LocalStorageAdapter() : new DatabaseStorageAdapter(db);
 }
 
 /**
@@ -43,7 +48,7 @@ export class StorageController {
 @Global()
 @Module({
   controllers: [StorageController],
-  providers: [{ provide: STORAGE_ADAPTER, useFactory: createStorageAdapter }, ScannerService],
+  providers: [{ provide: STORAGE_ADAPTER, useFactory: createStorageAdapter, inject: [DatabaseService] }, ScannerService],
   exports: [STORAGE_ADAPTER, ScannerService]
 })
 export class StorageModule {}

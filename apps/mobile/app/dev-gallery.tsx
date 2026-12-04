@@ -111,7 +111,7 @@ function DevGalleryScreen() {
         {/* Vehicle Card */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>4. WHITE LUXURY FLEET CARD</Text>
-          <VehicleCard
+          <VehicleCard slug="mercedes-benz-s-class-580-e"
             name="Mercedes-Benz S-Class S 580e L"
             category="First Class Flagship"
             passengers={3}

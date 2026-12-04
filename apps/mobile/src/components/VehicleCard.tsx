@@ -2,11 +2,14 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { colors, layout, spacing, typography, shadows } from '../theme/tokens';
 import { PrimaryButton } from './PrimaryButton';
+import { VehicleImage, hasVehicleImage } from './VehicleImage';
 
 interface VehicleCardProps {
   name: string;
   category: string;
-  imageUrl?: any;
+  /** Fleet slug and the primary photo path from the vehicle listing. */
+  slug: string;
+  imagePath?: string | null;
   passengers?: number;
   luggage?: number;
   cabinBags?: number;
@@ -21,7 +24,8 @@ interface VehicleCardProps {
 export const VehicleCard: React.FC<VehicleCardProps> = ({
   name,
   category,
-  imageUrl,
+  slug,
+  imagePath,
   passengers,
   luggage,
   cabinBags,
@@ -33,10 +37,10 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
 }) => {
   return (
     <View style={styles.card}>
-      {imageUrl ? (
+      {hasVehicleImage(slug, imagePath) ? (
         // Fixed-ratio frame; the whole photo is always shown inside it (never cropped).
         <View style={styles.imageFrame}>
-          <Image source={imageUrl} style={styles.imageFill} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <VehicleImage slug={slug} imagePath={imagePath} style={styles.imageFill} resizeMode="contain" />
         </View>
       ) : (
         <View style={styles.imagePlaceholder}>

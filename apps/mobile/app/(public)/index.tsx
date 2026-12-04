@@ -10,7 +10,6 @@ import { FeaturedVehicleCard } from '../../src/components/FeaturedVehicleCard';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useVehicles, hourlyLabel } from '../../src/hooks/useVehicles';
-import { vehicleImageFor } from '../../src/data/vehicleImages';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -84,7 +83,8 @@ export default function WelcomeScreen() {
               width={cardWidth}
               name={item.displayName}
               category={item.category}
-              image={vehicleImageFor(item.slug)}
+              slug={item.slug}
+              imagePath={item.publicImagePath}
               hourlyRate={hourlyLabel(item)}
               minHours={item.publishedMinHours}
               seatLabel={item.publishedSeatLabel}

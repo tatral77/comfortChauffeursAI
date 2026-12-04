@@ -18,7 +18,6 @@ import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Vehicle } from '@comfort-chauffeurs/contracts';
 import { useVehicles, hourlyLabel } from '../../src/hooks/useVehicles';
-import { vehicleImageFor } from '../../src/data/vehicleImages';
 
 export default function FleetScreen() {
   const router = useRouter();
@@ -66,7 +65,8 @@ export default function FleetScreen() {
                 key={veh.id}
                 name={veh.displayName}
                 category={veh.category}
-                imageUrl={vehicleImageFor(veh.slug)}
+                slug={veh.slug}
+                imagePath={veh.publicImagePath}
                 seatLabel={veh.publishedSeatLabel}
                 bagLabel={veh.publishedBagLabel || undefined}
                 hourlyRate={hrRate}

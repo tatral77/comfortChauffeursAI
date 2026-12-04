@@ -29,8 +29,8 @@ import {
 import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
-import { FareCard, WEB_BASE_URL } from '../../src/components/FareCard';
-import { vehicleImageFor } from '../../src/data/vehicleImages';
+import { FareCard, WEB_BASE_URL, gbp as gbpFromPence } from '../../src/components/FareCard';
+import { VehicleImage, hasVehicleImage } from '../../src/components/VehicleImage';
 import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
 
 const HEATHROW_DEFAULT = 'London Heathrow Airport (LHR), TW6'; // older drafts used this as the starting address
@@ -373,6 +373,33 @@ export default function CustomerBookScreen() {
       returnTo: isReturn ? { address: (draft.returnAddress || draft.pickupAddress).trim() } : undefined
     };
   })();
+
+  // What each vehicle would cost for this journey, VAT included, shown on the vehicle cards.
+  const [vehiclePrices, setVehiclePrices] = useState<Record<string, number | null>>({});
+  const [pricesBusy, setPricesBusy] = useState(false);
+  const pricesKey = step === 3 && fareRequest ? JSON.stringify([{ ...fareRequest, vehicleSlug: '' }, vehicles.map((v) => v.slug)]) : '';
+  useEffect(() => {
+    if (!pricesKey || !fareRequest) { setVehiclePrices({}); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setPricesBusy(true);
+      const entries = await Promise.all(vehicles.map(async (v) => {
+        try {
+          const reqHours = (fareRequest as Record<string, any>).hours;
+          const hours = reqHours != null ? Math.max(Number(reqHours) || 0, Math.ceil(Number(v.publishedMinHours) || 0)) : undefined;
+          const res = await api.quoteFare({ ...fareRequest, vehicleSlug: v.slug, ...(hours != null ? { hours } : {}) });
+          return [v.slug, res?.available && res.totalPence > 0 ? (res.totalPence as number) : null] as const;
+        } catch {
+          return [v.slug, null] as const;
+        }
+      }));
+      if (cancelled) return;
+      setVehiclePrices(Object.fromEntries(entries));
+      setPricesBusy(false);
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); setPricesBusy(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricesKey]);
 
   const handleSubmitBooking = async () => {
     if (!validateStep(4)) return;
@@ -900,61 +927,61 @@ export default function CustomerBookScreen() {
             {vehicles.map((v) => {
               const isSelected = draft.vehicleSlug === v.slug;
               const cap = v.verifiedPassengerCapacity || 3;
-              const photo = vehicleImageFor(v.slug);
               // Luggage this vehicle takes, as set in Admin > Fleet; the descriptive label if no limit is set.
               const luggage =
                 v.maxLargeSuitcases != null
                   ? `${v.maxLargeSuitcases} large suitcase${v.maxLargeSuitcases === 1 ? '' : 's'}${v.maxCabinBags != null ? ` · ${v.maxCabinBags} cabin` : ''}`
                   : v.publishedBagLabel;
+              const price = vehiclePrices[v.slug];
+              const highlights = (v.features || []).slice(0, 4);
               return (
                 <TouchableOpacity
                   key={v.id}
-                  style={[styles.vehicleOption, isSelected && styles.vehicleOptionSelected]}
+                  style={[styles.vcCard, isSelected && styles.vcCardSelected]}
                   onPress={() => updateDraft({ vehicleSlug: v.slug })}
-                  activeOpacity={0.85}
+                  activeOpacity={0.9}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`${v.displayName}, up to ${cap} passengers`}
+                  accessibilityLabel={`${v.displayName}, up to ${cap} passengers${price ? `, ${gbpFromPence(price)} including VAT` : ''}`}
                 >
-                  <View style={styles.vehImageWrap}>
-                    {photo ? (
-                      <Image source={photo} style={styles.vehImage} resizeMode="cover" accessibilityIgnoresInvertColors />
-                    ) : (
-                      <Text style={styles.vehImagePlaceholder}>COMFORT CHAUFFEURS</Text>
-                    )}
-                    <View style={[styles.vehCheck, isSelected && styles.vehCheckOn]}>
-                      {isSelected && <Text style={styles.vehCheckMark}>✓</Text>}
-                    </View>
+                  <Text style={styles.vcCategory}>{v.category.toUpperCase()}</Text>
+                  <Text style={styles.vcName}>{v.displayName.toUpperCase()}</Text>
+                  <View style={styles.vcSpecs}>
+                    <Text style={styles.vcSpec}>👥 Up to {cap} passengers</Text>
+                    {!!luggage && <Text style={styles.vcSpec}>🧳 {luggage}</Text>}
+                    {draft.serviceType === 'hourly-hire' && !!v.publishedMinHours && <Text style={styles.vcSpec}>⏱ Minimum {v.publishedMinHours} hours</Text>}
                   </View>
 
-                  <View style={styles.vehInfo}>
-                    <View style={styles.vehHeader}>
-                      <Text style={styles.vehName}>{v.displayName}</Text>
-                      <Text style={styles.vehCategory}>{v.category}</Text>
+                  {hasVehicleImage(v.slug, v.publicImagePath) && (
+                    <View style={styles.vcImageWrap}>
+                      <VehicleImage slug={v.slug} imagePath={v.publicImagePath} style={styles.vcImage} resizeMode="contain" />
                     </View>
+                  )}
 
-                    <View style={styles.specBadgesRow}>
-                      <View style={styles.specBadge}>
-                        <Text style={styles.specBadgeText}>👥 Up to {cap} passengers</Text>
+                  {highlights.length > 0 && (
+                    <View style={styles.vcFeatures}>
+                      {highlights.map((f) => (
+                        <View key={f} style={styles.vcFeatureRow}>
+                          <Text style={styles.vcTick}>✓</Text>
+                          <Text style={styles.vcFeatureText}>{f}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={styles.vcPanel}>
+                    {price != null ? (
+                      <View style={styles.vcPriceBlock}>
+                        <Text style={styles.vcPriceCaption}>YOUR JOURNEY PRICE</Text>
+                        <Text style={styles.vcPrice}>{gbpFromPence(price)}</Text>
+                        <Text style={styles.vcVat}>including VAT</Text>
                       </View>
-                      {!!luggage && (
-                        <View style={styles.specBadge}>
-                          <Text style={styles.specBadgeText}>🧳 {luggage}</Text>
-                        </View>
-                      )}
-                      {draft.serviceType === 'hourly-hire' && v.publishedMinHours ? (
-                        <View style={styles.specBadge}>
-                          <Text style={styles.specBadgeText}>⏱ Minimum {v.publishedMinHours} hours</Text>
-                        </View>
-                      ) : null}
-                      {v.operationalReviewRequired && (
-                        <View style={styles.specBadgeGold}>
-                          <Text style={styles.specBadgeGoldText}>VIP Specification</Text>
-                        </View>
-                      )}
+                    ) : (
+                      <Text style={styles.vcPriceCaption}>{pricesBusy ? 'CALCULATING PRICE…' : 'PRICE SHOWN ONCE YOUR JOURNEY IS ENTERED'}</Text>
+                    )}
+                    <View style={[styles.vcSelectBtn, isSelected && styles.vcSelectBtnOn]}>
+                      <Text style={[styles.vcSelectText, isSelected && styles.vcSelectTextOn]}>{isSelected ? 'SELECTED  ✓' : 'SELECT VEHICLE  →'}</Text>
                     </View>
-
-                    {!!v.shortDescription && <Text style={styles.vehDesc} numberOfLines={3}>{v.shortDescription}</Text>}
                   </View>
                 </TouchableOpacity>
               );
@@ -1549,6 +1576,34 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700'
   },
+  vcCard: {
+    backgroundColor: colors.charcoalSurface,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.charcoalBorder,
+    padding: spacing.md,
+    marginBottom: spacing.md
+  },
+  vcCardSelected: { borderColor: colors.gold, backgroundColor: 'rgba(215, 182, 93, 0.07)' },
+  vcCategory: { color: colors.gold, fontSize: 10.5, fontWeight: '700', letterSpacing: 2 },
+  vcName: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 19, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
+  vcSpecs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginTop: 8, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  vcSpec: { color: colors.textSecondary, fontSize: 12 },
+  vcImageWrap: { width: '100%', aspectRatio: 16 / 9, marginTop: 10, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  vcImage: { width: '100%', height: '100%' },
+  vcFeatures: { marginTop: 6, gap: 6 },
+  vcFeatureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  vcTick: { color: colors.gold, fontSize: 13, fontWeight: '800', lineHeight: 18 },
+  vcFeatureText: { flex: 1, color: colors.white, fontSize: 12.5, lineHeight: 18 },
+  vcPanel: { marginTop: 14, padding: 14, borderRadius: 8, backgroundColor: '#0E1215', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', gap: 10 },
+  vcPriceBlock: { alignItems: 'center' },
+  vcPriceCaption: { color: colors.textSecondary, fontSize: 10, letterSpacing: 1.6, textAlign: 'center' },
+  vcPrice: { color: colors.white, fontFamily: typography.fontFamily.serif, fontSize: 28, fontWeight: '700', marginTop: 2 },
+  vcVat: { color: colors.textSecondary, fontSize: 11 },
+  vcSelectBtn: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1.5, borderColor: colors.gold },
+  vcSelectBtnOn: { backgroundColor: colors.gold },
+  vcSelectText: { color: colors.gold, fontSize: 12.5, fontWeight: '700', letterSpacing: 1.5 },
+  vcSelectTextOn: { color: '#0E1215' },
   vehicleOption: {
     backgroundColor: colors.charcoalSurface,
     borderRadius: 14,
