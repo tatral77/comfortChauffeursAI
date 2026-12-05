@@ -29,7 +29,13 @@ interface Opportunity {
   instructions?: string | null;
   customerPaymentCollector?: string;
   myResponse?: string | null;
+  includedCharges?: { congestionCharge?: boolean; parking?: boolean; tolls?: boolean };
 }
+
+const chargesText = (c?: Opportunity['includedCharges']) => {
+  const names = [c?.congestionCharge && 'congestion charge', c?.parking && 'parking fees', c?.tolls && 'tolls'].filter(Boolean) as string[];
+  return names.length ? `Included in this rate (not paid on top): ${names.join(', ')}.` : 'Nothing extra is included: congestion charge, parking and tolls are paid back when approved.';
+};
 
 interface AssignedCard {
   id: string;
@@ -72,6 +78,12 @@ export default function ExternalOffersScreen() {
   const [conditions, setConditions] = useState('');
   const [notes, setNotes] = useState('');
 
+  // Fixed-rate apply: vehicle, then accept the published rate or propose another
+  const [applying, setApplying] = useState<string | null>(null);
+  const [counterOn, setCounterOn] = useState(false);
+  const [counterPrice, setCounterPrice] = useState('');
+  const [counterReason, setCounterReason] = useState('');
+
   const load = useCallback(async (quiet = false) => {
     try {
       const data = await api.request<{ available: Opportunity[]; recentlyAssigned: AssignedCard[] }>('/supplier/opportunities');
@@ -96,10 +108,41 @@ export default function ExternalOffersScreen() {
     }, [load])
   );
 
+  const openApply = async (o: Opportunity) => {
+    setApplying(o.id); setCounterOn(false); setCounterPrice(''); setCounterReason(''); setOpts(null);
+    try {
+      const r = await api.request<{ vehicles: Array<{ id: string; registration: string; make: string; model: string }> }>(`/supplier/opportunities/${o.id}/options`);
+      setOpts(r);
+      setVehicleId(r.vehicles[0]?.id || '');
+    } catch (e: any) {
+      Alert.alert('Could not load your vehicles', e?.message || 'Check your connection.');
+      setApplying(null);
+    }
+  };
+
+  const sendCounter = async (o: Opportunity) => {
+    const pence = Math.round(Number(counterPrice) * 100);
+    setBusy(o.id);
+    try {
+      await api.request(`/supplier/opportunities/${o.id}/quotation`, {
+        method: 'PUT',
+        body: JSON.stringify({ net_price_pence: pence, vat_status: 'not_registered', proposed_vehicle_id: vehicleId || undefined, availability_confirmed: true, notes: counterReason || undefined })
+      });
+      Alert.alert('Proposal sent', `You proposed ${gbp(pence)}. The office will accept it or choose another chauffeur.`);
+      setApplying(null);
+    } catch (e: any) {
+      Alert.alert('Could not send', String(e?.message || 'Check your connection.'));
+    } finally {
+      setBusy(null);
+      load(true);
+    }
+  };
+
   const accept = async (o: Opportunity) => {
     setBusy(o.id);
     try {
-      const res = await api.request<{ status: string; message?: string }>(`/supplier/opportunities/${o.id}/accept`, { method: 'POST' });
+      const res = await api.request<{ status: string; message?: string }>(`/supplier/opportunities/${o.id}/accept`, { method: 'POST', body: JSON.stringify({ vehicle_id: vehicleId || undefined }) });
+      setApplying(null);
       Alert.alert(res.status === 'awarded' ? 'Job awarded' : 'Accepted', res.message || 'Done.');
     } catch (e: any) {
       const text = String(e?.message || '');
@@ -192,6 +235,7 @@ export default function ExternalOffersScreen() {
             {!!o.instructions && <Text style={styles.meta}>{o.instructions}</Text>}
             <Text style={styles.meta}>Customer pays: {o.customerPaymentCollector === 'supplier' ? 'you collect' : o.customerPaymentCollector === 'company' ? 'Comfort Chauffeurs collects' : 'to be confirmed'}</Text>
             {!!o.deadline && <Text style={styles.meta}>Closes {when(o.deadline)}</Text>}
+            <Text style={[styles.meta, { color: '#FBBF24' }]}>{chargesText(o.includedCharges)}</Text>
             <Text style={styles.note}>Full address and passenger details are shared once the job is yours.</Text>
 
             {o.mode === 'fixed_rate' ? (
@@ -200,15 +244,49 @@ export default function ExternalOffersScreen() {
                   <Text style={styles.payoutLabel}>OFFERED PAYOUT</Text>
                   <Text style={styles.payoutValue}>{o.offeredSupplierPricePence != null ? gbp(o.offeredSupplierPricePence) : '-'}</Text>
                 </View>
-                {o.myResponse === 'submitted' ? (
-                  <Text style={styles.pending}>Accepted. Waiting for approval.</Text>
+                {applying !== o.id ? (
+                  o.myResponse === 'submitted' || o.myResponse === 'revised' ? (
+                    <>
+                      <Text style={styles.pending}>Applied. Waiting for the office.</Text>
+                      <PrimaryButton title="CHANGE MY APPLICATION" onPress={() => openApply(o)} disabled={busy !== null} style={styles.acceptBtn} />
+                    </>
+                  ) : (
+                    <PrimaryButton title="APPLY FOR THIS JOB" onPress={() => openApply(o)} disabled={busy !== null} style={styles.acceptBtn} />
+                  )
+                ) : !opts ? (
+                  <ActivityIndicator color={colors.gold} />
                 ) : (
-                  <PrimaryButton
-                    title={busy === o.id ? 'SENDING...' : o.acceptanceMethod === 'first_accept' ? 'ACCEPT THIS JOB' : 'ACCEPT (NEEDS APPROVAL)'}
-                    onPress={() => accept(o)}
-                    disabled={busy !== null}
-                    style={styles.acceptBtn}
-                  />
+                  <View style={{ gap: spacing.sm }}>
+                    <Text style={styles.meta}>Vehicle you will drive</Text>
+                    {opts.vehicles.length === 0 && <Text style={styles.error}>No approved vehicle fits this job.</Text>}
+                    <View style={styles.chipRow}>
+                      {opts.vehicles.map((v) => (
+                        <TouchableOpacity key={v.id} onPress={() => setVehicleId(v.id)} style={[styles.chip, vehicleId === v.id && styles.chipOn]}>
+                          <Text style={[styles.chipText, vehicleId === v.id && styles.chipTextOn]}>{v.registration} {v.make} {v.model}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {!counterOn ? (
+                      <>
+                        <PrimaryButton
+                          title={busy === o.id ? 'SENDING...' : `ACCEPT ${o.offeredSupplierPricePence != null ? gbp(o.offeredSupplierPricePence) : ''}${o.acceptanceMethod === 'first_accept' ? '' : ' (NEEDS APPROVAL)'}`}
+                          onPress={() => accept(o)}
+                          disabled={busy !== null || !vehicleId}
+                          style={styles.acceptBtn}
+                        />
+                        <TouchableOpacity onPress={() => setCounterOn(true)}><Text style={[styles.meta, { textAlign: 'center', color: colors.gold }]}>Propose a different rate</Text></TouchableOpacity>
+                      </>
+                    ) : (
+                      <>
+                        <Text style={styles.meta}>Your rate (£)</Text>
+                        <TextInput style={styles.input} value={counterPrice} onChangeText={setCounterPrice} keyboardType="decimal-pad" placeholder="150.00" placeholderTextColor={colors.textSecondary} />
+                        <TextInput style={styles.input} value={counterReason} onChangeText={setCounterReason} placeholder="Why this rate (optional)" placeholderTextColor={colors.textSecondary} />
+                        <PrimaryButton title={busy === o.id ? 'SENDING...' : 'SEND MY PROPOSAL'} onPress={() => sendCounter(o)} disabled={busy !== null || !vehicleId || !(Number(counterPrice) > 0)} style={styles.acceptBtn} />
+                        <TouchableOpacity onPress={() => setCounterOn(false)}><Text style={[styles.meta, { textAlign: 'center' }]}>Back to the published rate</Text></TouchableOpacity>
+                      </>
+                    )}
+                    <TouchableOpacity onPress={() => setApplying(null)}><Text style={[styles.meta, { textAlign: 'center' }]}>Cancel</Text></TouchableOpacity>
+                  </View>
                 )}
               </>
             ) : (

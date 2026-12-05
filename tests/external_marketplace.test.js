@@ -231,8 +231,9 @@ const ok = (r) => [200, 201].includes(r.status);
 
   await check('two admins assigning at the same moment: exactly one succeeds', async () => {
     const J = await newJob();
-    const o = (await publish(J, { group_ids: [G1.id], preferred_invite_minutes: 0 })).body;
+    const o = (await publish(J, { group_ids: [G1.id] })).body;
     assert(o && o.id, 'published');
+    await db.query(`UPDATE opportunity_recipients SET visible_from = NOW() - interval '1 minute' WHERE opportunity_id = $1`, [o.id]);
     await call('POST', `/api/v1/supplier/opportunities/${o.id}/accept`, F.token, { vehicle_id: F.vehicles[M1] });
     await call('POST', `/api/v1/supplier/opportunities/${o.id}/accept`, N.token, { vehicle_id: N.vehicles[M1] });
     const d = (await call('GET', `/api/v1/admin/opportunities/${o.id}`, ops)).body;

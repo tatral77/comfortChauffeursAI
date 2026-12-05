@@ -105,8 +105,12 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
   };
   const jobRow = async (id) => (await q(`SELECT * FROM booking_jobs WHERE id = $1`, [id]))[0];
   const oppRow = async (id) => (await q(`SELECT * FROM opportunities WHERE id = $1`, [id]))[0];
-  const publish = (job, extra = {}) =>
-    call('POST', `/api/v1/admin/jobs/${job.id}/opportunities`, ops, { mode: 'fixed_rate', offered_supplier_price_pence: 18000, group_id: group.id, instructions: 'Meet at arrivals', preferred_invite_minutes: 0, ...extra });
+  // The 30-minute favourites window is fixed, so tests that are not about it open the window straight away.
+  const publish = async (job, { window, ...extra } = {}) => {
+    const r = await call('POST', `/api/v1/admin/jobs/${job.id}/opportunities`, ops, { mode: 'fixed_rate', offered_supplier_price_pence: 18000, group_id: group.id, instructions: 'Meet at arrivals', ...extra });
+    if (!window && r.status === 201 && r.body && r.body.id) await db.query(`UPDATE opportunity_recipients SET visible_from = NOW() - interval '1 minute' WHERE opportunity_id = $1`, [r.body.id]);
+    return r;
+  };
   const list = async (s) => (await call('GET', '/api/v1/supplier/opportunities', s.token)).body;
 
   // ---- group with A (preferred, company) and B (company) approved; C (independent) approved too

@@ -49,6 +49,7 @@ export default function AdminDispatchPage() {
   const [group, setGroup] = useState<GroupKey>('unassigned');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [pubError, setPubError] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Allocation panel: one dialog for assigning and reassigning
@@ -65,13 +66,13 @@ export default function AdminDispatchPage() {
   const [pub, setPub] = useState<any | null>(null);
   const [groupsList, setGroupsList] = useState<any[]>([]);
   const EMPTY_PUB = {
-    mode: 'fixed_rate', group_ids: [] as string[], pounds: '', deadline: '', head_start: '30', method: 'admin_approval', collector: 'company', instructions: '',
+    mode: 'fixed_rate', group_ids: [] as string[], pounds: '', deadline: '', method: 'admin_approval', collector: 'company', instructions: '',
     inc_congestion: false, inc_parking: false, inc_tolls: false
   };
   const [pubForm, setPubForm] = useState(EMPTY_PUB);
 
   const openPublish = async (job: any) => {
-    setPub(job);
+    setPub(job); setPubError("");
     setPubForm(EMPTY_PUB);
     try { setGroupsList((await listDispatchGroups()).filter((g: any) => g.is_active)); } catch { setGroupsList([]); }
   };
@@ -81,9 +82,10 @@ export default function AdminDispatchPage() {
     if (!pub) return;
     setSubmitting(true);
     setMessage(null);
+    setPubError('');
     try {
       const pence = pubForm.pounds.trim() === '' ? undefined : Math.round(Number(pubForm.pounds) * 100);
-      if (pence !== undefined && !Number.isFinite(pence)) throw new Error('Enter the price in pounds, for example 180.00.');
+      if (pence !== undefined && (!Number.isFinite(pence) || pence <= 0)) throw new Error('Enter the price in pounds, for example 180.00.');
       const r = await publishOpportunity(pub.id, {
         mode: pubForm.mode,
         group_ids: pubForm.group_ids.length ? pubForm.group_ids : undefined,
@@ -93,7 +95,6 @@ export default function AdminDispatchPage() {
         offered_supplier_price_pence: pubForm.mode === 'fixed_rate' ? pence : undefined,
         target_price_pence: pubForm.mode === 'target_price' ? pence : undefined,
         quotation_deadline: pubForm.deadline ? new Date(pubForm.deadline).toISOString() : undefined,
-        preferred_invite_minutes: Number(pubForm.head_start) || 0,
         acceptance_method: pubForm.mode === 'fixed_rate' ? pubForm.method : 'admin_approval',
         customer_payment_collector: pubForm.collector,
         instructions: pubForm.instructions || undefined
@@ -102,7 +103,8 @@ export default function AdminDispatchPage() {
       setPub(null);
       await load(filters);
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.message || 'Could not publish.' });
+      // Shown inside the dialog: the page banner sits behind it, so an error there would never be seen.
+      setPubError(err.message || 'Could not publish.');
     } finally {
       setSubmitting(false);
     }
@@ -461,10 +463,7 @@ export default function AdminDispatchPage() {
                   <label htmlFor="pub-deadline" style={label}>{pubForm.mode === 'fixed_rate' ? 'Closes (optional)' : 'Quotation deadline'}</label>
                   <input id="pub-deadline" type="datetime-local" required={pubForm.mode !== 'fixed_rate'} value={pubForm.deadline} onChange={(e) => setPubForm({ ...pubForm, deadline: e.target.value })} style={field} />
                 </div>
-                <div>
-                  <label htmlFor="pub-head" style={label}>Favourites first for (minutes, default 30)</label>
-                  <input id="pub-head" type="number" min={0} max={1440} value={pubForm.head_start} onChange={(e) => setPubForm({ ...pubForm, head_start: e.target.value })} style={field} />
-                </div>
+                <div style={{ color: '#9CA3AF', fontSize: '0.85rem', gridColumn: '1 / -1' }}>Favourite chauffeurs see this job for the first 30 minutes; everyone else with a fitting approved vehicle sees it after that.</div>
               </div>
               {pubForm.mode === 'fixed_rate' && (
                 <div>
@@ -485,6 +484,7 @@ export default function AdminDispatchPage() {
                 <label htmlFor="pub-instr" style={label}>Instructions suppliers may see (do not include customer details)</label>
                 <textarea id="pub-instr" rows={2} value={pubForm.instructions} onChange={(e) => setPubForm({ ...pubForm, instructions: e.target.value })} style={field} />
               </div>
+              {pubError && <div role="alert" style={{ color: '#FCA5A5', background: 'rgba(248,113,113,0.1)', border: '1px solid #7F1D1D', borderRadius: '6px', padding: '8px 10px' }}>{pubError}</div>}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button type="button" onClick={() => setPub(null)} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', borderRadius: '6px', cursor: 'pointer' }}>Cancel</button>
                 <button type="submit" disabled={submitting} style={{ padding: '8px 18px', background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', borderRadius: '6px', cursor: submitting ? 'not-allowed' : 'pointer' }}>

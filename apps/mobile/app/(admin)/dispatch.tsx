@@ -18,9 +18,10 @@ export default function AdminDispatchScreen() {
   const [tab, setTab] = useState<'unassigned' | 'scheduled' | 'live' | 'chauffeurs' | 'offered' | 'tasks'>('unassigned');
   const [pub, setPub] = useState<string | null>(null);
   const [groups, setGroups] = useState<any[]>([]);
-  const [pf, setPf] = useState({ mode: 'fixed_rate', group: '', pounds: '', hours: '6', head: '15', method: 'admin_approval', instructions: '' });
+  const [pf, setPf] = useState({ mode: 'fixed_rate', groups: [] as string[], pounds: '', hours: '6', method: 'admin_approval', instructions: '', cong: false, park: false, toll: false });
   const [cmp, setCmp] = useState<Record<string, any>>({});
-  const [award, setAward] = useState<null | { oppId: string; qid: string; name: string }>(null);
+  const [award, setAward] = useState<null | { oppId: string; qid: string; name: string; counter: boolean; rate: number }>(null);
+  const [awardRate, setAwardRate] = useState('');
   const [withdraw, setWithdraw] = useState<string | null>(null);
   const [unavail, setUnavail] = useState<string | null>(null);
   const [open, setOpen] = useState<{ jobId: string; mode: Mode } | null>(null);
@@ -40,7 +41,7 @@ export default function AdminDispatchScreen() {
 
   const openPublish = async (jobId: string) => {
     setPub(jobId);
-    setPf({ mode: 'fixed_rate', group: '', pounds: '', hours: '6', head: '15', method: 'admin_approval', instructions: '' });
+    setPf({ mode: 'fixed_rate', groups: [], pounds: '', hours: '6', method: 'admin_approval', instructions: '', cong: false, park: false, toll: false });
     try { setGroups((await adminApi.groups()).filter((g: any) => g.is_active)); } catch { setGroups([]); }
   };
 
@@ -51,11 +52,13 @@ export default function AdminDispatchScreen() {
         const pence = pf.pounds.trim() ? Math.round(Number(pf.pounds) * 100) : undefined;
         await adminApi.publish(pub!, {
           mode: pf.mode,
-          group_id: pf.group || undefined,
+          group_ids: pf.groups.length ? pf.groups : undefined,
+          include_congestion_charge: pf.cong,
+          include_parking: pf.park,
+          include_tolls: pf.toll,
           offered_supplier_price_pence: pf.mode === 'fixed_rate' ? pence : undefined,
           target_price_pence: pf.mode === 'target_price' ? pence : undefined,
           quotation_deadline: pf.mode === 'fixed_rate' ? undefined : new Date(Date.now() + Number(pf.hours || 6) * 3600000).toISOString(),
-          preferred_invite_minutes: Number(pf.head) || 0,
           acceptance_method: pf.mode === 'fixed_rate' ? pf.method : 'admin_approval',
           instructions: pf.instructions.trim() || undefined
         });
@@ -210,11 +213,24 @@ export default function AdminDispatchScreen() {
                 <View style={{ gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.charcoalBorder, paddingTop: spacing.md }}>
                   <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>HOW SUPPLIERS RESPOND</Text>
                   <Chips options={[{ value: 'fixed_rate', label: 'Fixed rate' }, { value: 'request_for_quotation', label: 'Ask for quotes' }, { value: 'target_price', label: 'Target price' }]} value={pf.mode} onChange={(v) => setPf({ ...pf, mode: v })} />
-                  <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>DISPATCH GROUP</Text>
-                  <Chips options={[{ value: '', label: 'Best match' }, ...groups.map((g: any) => ({ value: g.id, label: g.name }))]} value={pf.group} onChange={(v) => setPf({ ...pf, group: v })} />
+                  <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>VEHICLE MODEL GROUPS (TAP TO SELECT, NONE = BEST MATCH)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                    {groups.map((g: any) => {
+                      const on = pf.groups.includes(g.id);
+                      return (
+                        <Btn key={g.id} title={`${on ? '✓ ' : ''}${g.name}`} small variant={on ? 'good' : 'secondary'} onPress={() => setPf({ ...pf, groups: on ? pf.groups.filter((x) => x !== g.id) : [...pf.groups, g.id] })} />
+                      );
+                    })}
+                  </View>
+                  <Text style={{ color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>INCLUDED IN CHAUFFEUR RATE</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                    <Btn title={`${pf.cong ? '✓ ' : ''}Congestion charge`} small variant={pf.cong ? 'good' : 'secondary'} onPress={() => setPf({ ...pf, cong: !pf.cong })} />
+                    <Btn title={`${pf.park ? '✓ ' : ''}Parking fees`} small variant={pf.park ? 'good' : 'secondary'} onPress={() => setPf({ ...pf, park: !pf.park })} />
+                    <Btn title={`${pf.toll ? '✓ ' : ''}Tolls`} small variant={pf.toll ? 'good' : 'secondary'} onPress={() => setPf({ ...pf, toll: !pf.toll })} />
+                  </View>
                   {pf.mode !== 'request_for_quotation' && <Field label={pf.mode === 'fixed_rate' ? 'Price you will pay (£) *' : 'Target price (£) *'} value={pf.pounds} onChangeText={(v) => setPf({ ...pf, pounds: v })} keyboardType="decimal-pad" />}
                   {pf.mode !== 'fixed_rate' && <Field label="Quotes close in (hours)" value={pf.hours} onChangeText={(v) => setPf({ ...pf, hours: v })} keyboardType="number-pad" />}
-                  <Field label="Preferred suppliers first for (minutes)" value={pf.head} onChangeText={(v) => setPf({ ...pf, head: v })} keyboardType="number-pad" />
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Favourite chauffeurs see this job for the first 30 minutes; everyone else with a fitting approved vehicle sees it after that.</Text>
                   {pf.mode === 'fixed_rate' && <Chips options={[{ value: 'admin_approval', label: 'I approve who gets it' }, { value: 'first_accept', label: 'First to accept wins' }]} value={pf.method} onChange={(v) => setPf({ ...pf, method: v })} />}
                   <Field label="Instructions suppliers may see (no customer details)" value={pf.instructions} onChangeText={(v) => setPf({ ...pf, instructions: v })} multiline />
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -314,6 +330,9 @@ export default function AdminDispatchScreen() {
                   <Pill text={label(o.mode)} tone="neutral" />
                 </View>
                 <Row k="Group" v={o.group_name} />
+                <Text style={{ color: '#FBBF24', fontSize: 12 }}>
+                  {[o.include_congestion_charge && 'congestion charge', o.include_parking && 'parking', o.include_tolls && 'tolls'].filter(Boolean).join(', ') ? `Rate includes: ${[o.include_congestion_charge && 'congestion charge', o.include_parking && 'parking', o.include_tolls && 'tolls'].filter(Boolean).join(', ')}` : 'Rate includes no extra charges'}
+                </Text>
                 <Row k="Suppliers" v={`${o.recipients} sent, ${o.viewed} viewed, ${o.pending_responses} replied`} />
                 {o.offered_supplier_price_pence ? <Row k="Offered" v={money(o.offered_supplier_price_pence)} /> : null}
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -324,14 +343,14 @@ export default function AdminDispatchScreen() {
                 {c && c.quotations.map((q: any) => (
                   <View key={q.quotationId} style={{ borderTopWidth: 1, borderTopColor: colors.charcoalBorder, paddingTop: spacing.sm, gap: 2 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ color: colors.white, fontWeight: '700' }}>{q.supplier}{q.preferred ? ' ★' : ''}</Text>
+                      <Text style={{ color: colors.white, fontWeight: '700' }}>{q.supplier}{q.preferred ? ' ★' : ''}{q.isCounter ? ' (counter offer)' : ''}</Text>
                       <Text style={{ color: q.isLowest ? '#34D399' : colors.white, fontWeight: '700' }}>{money(q.totalPricePence)}{q.isLowest ? ' (lowest)' : ''}</Text>
                     </View>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{q.vatNote}. {q.vehicle ? `${q.vehicle.name}, ${q.vehicle.seats} seats${q.vehicle.fitsPassengers ? '' : ' (too small)'}` : 'Vehicle not named'}. {q.rating.reviews ? `${q.rating.average}/5 from ${q.rating.reviews} reviews` : 'No reviews'}; {q.completedJobs} done, {q.cancelledJobs} cancelled.</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{q.isCounter && q.publishedRatePence != null ? `Published ${money(q.publishedRatePence)}, asks ${money(q.totalPricePence)}. ` : ''}{q.vatNote}. {q.vehicle ? `${q.vehicle.name}, ${q.vehicle.seats} seats${q.vehicle.fitsPassengers ? '' : ' (too small)'}` : 'Vehicle not named'}. {q.rating.reviews ? `${q.rating.average}/5 from ${q.rating.reviews} reviews` : 'No reviews'}; {q.completedJobs} done, {q.cancelledJobs} cancelled.</Text>
                     {!!q.conditions.additionalChargeConditions && <Text style={{ color: '#FBBF24', fontSize: 12 }}>{q.conditions.additionalChargeConditions}</Text>}
                     {q.canAward && (
                       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                        <Btn title="Award" small variant="good" onPress={() => setAward({ oppId: o.id, qid: q.quotationId, name: q.supplier })} />
+                        <Btn title="Award" small variant="good" onPress={() => { setAwardRate((q.totalPricePence / 100).toFixed(2)); setAward({ oppId: o.id, qid: q.quotationId, name: q.supplier, counter: !!q.isCounter, rate: q.totalPricePence }); }} />
                         <Btn title="Reject" small variant="secondary" onPress={() => act.run(`x${q.quotationId}`, async () => { await adminApi.rejectResponse(o.id, q.quotationId, 'Not selected'); await compare(o.id); }, 'Rejected.')} />
                       </View>
                     )}
@@ -358,8 +377,8 @@ export default function AdminDispatchScreen() {
         </>
       )}
 
-      <PromptModal visible={!!award} title={award ? `Award to ${award.name}?` : ''} message="Say why this is the best overall choice. It is kept on record." inputLabel="Reason" required confirmLabel="Award" onCancel={() => setAward(null)}
-        onConfirm={async (t) => { const a = award!; setAward(null); await act.run('award', async () => { await adminApi.award(a.oppId, a.qid, t); opps.reload(); dispatch.reload(); }, 'Awarded. The winner and the other suppliers have been told.'); }} />
+      <PromptModal visible={!!award} title={award ? `Award to ${award.name}?` : ''} message={award ? `Agreed rate ${money(Math.round((Number(awardRate) || 0) * 100))}${award.counter ? ' (accepting their counter offer)' : ''}. Say why this is the best overall choice. It is kept on record.` : ''} inputLabel="Reason" required confirmLabel="Award" onCancel={() => setAward(null)}
+        onConfirm={async (t) => { const a = award!; setAward(null); await act.run('award', async () => { await adminApi.award(a.oppId, a.qid, t, a.rate); opps.reload(); dispatch.reload(); }, 'Awarded. The winner and the other suppliers have been told.'); }} />
       <PromptModal visible={!!withdraw} title="Withdraw from suppliers?" message="Suppliers stop seeing it at once." inputLabel="Reason" required confirmLabel="Withdraw" danger onCancel={() => setWithdraw(null)}
         onConfirm={async (t) => { const id = withdraw!; setWithdraw(null); await act.run('withdraw', async () => { await adminApi.withdrawOpportunity(id, t); opps.reload(); }, 'Withdrawn.'); }} />
       <PromptModal visible={!!unavail} title="Mark unavailable" inputLabel="Reason (optional)" confirmLabel="Mark unavailable" onCancel={() => setUnavail(null)}

@@ -507,7 +507,8 @@ export class OpportunitiesService {
 
     // Favourites and preferred suppliers get a head start of 30 minutes by default, counted from the server's publication time.
     const hasPreferred = recipients.some((r) => r.preferred);
-    const inviteMinutes = hasPreferred ? dto.preferred_invite_minutes ?? 30 : 0;
+    // The favourites head start is fixed at 30 minutes; a value sent by an older client is ignored.
+    const inviteMinutes = hasPreferred ? 30 : 0;
     const openAt = new Date(Date.now() + inviteMinutes * 60000);
     if (inviteMinutes > 0 && openAt.getTime() >= effectiveDeadline.getTime()) {
       throw new BadRequestException('The preferred-supplier head start must end before the deadline.');
@@ -1233,6 +1234,7 @@ export class OpportunitiesService {
     const rows = [];
     for (const q of quotes.rows) {
       const mem = group ? (await this.db.query(`SELECT is_preferred, preference_rank, status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [group.id, q.provider_id])).rows[0] : null;
+      const fav = (await this.db.query(`SELECT is_favourite FROM providers WHERE id = $1`, [q.provider_id])).rows[0]?.is_favourite;
       const rating = (await this.db.query(
         `SELECT COUNT(*)::int n, ROUND(AVG(rating)::numeric, 2) avg FROM customer_reviews WHERE provider_id = $1 AND status IN ('published', 'reported')`, [q.provider_id])).rows[0];
       const stats = (await this.db.query(
@@ -1272,10 +1274,12 @@ export class OpportunitiesService {
         netPricePence: q.net_price_pence,
         vatPence: q.vat_pence,
         totalPricePence: q.total_price_pence,
+        isCounter: !!q.is_counter,
+        publishedRatePence: q.published_rate_pence ?? opp.offered_supplier_price_pence ?? null,
         vatStatus: q.vat_status,
         vatNote: q.vat_status === 'unknown' ? 'VAT status not declared: the total is taken as final' : q.vat_status === 'registered' ? 'VAT added at 20%' : 'Not VAT registered, no VAT',
         differenceFromTargetPence: opp.target_price_pence != null ? q.total_price_pence - opp.target_price_pence : null,
-        preferred: !!mem?.is_preferred,
+        preferred: !!(mem?.is_preferred || fav),
         preferenceRank: mem?.preference_rank ?? null,
         availabilityConfirmed: q.availability_confirmed,
         calendarFree,

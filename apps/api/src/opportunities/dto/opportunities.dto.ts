@@ -52,9 +52,9 @@ export class PublishOpportunityDto {
   @IsOptional() @IsBoolean() include_parking?: boolean;
   @IsOptional() @IsBoolean() include_tolls?: boolean;
   /** Whole pence the supplier is paid (fixed rate). */
-  @IsOptional() @IsInt() @Min(1) offered_supplier_price_pence?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000000) offered_supplier_price_pence?: number;
   /** Whole pence shown as a target (target-price quotations). */
-  @IsOptional() @IsInt() @Min(1) target_price_pence?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000000) target_price_pence?: number;
   @IsOptional() @IsISO8601() quotation_deadline?: string;
   /** Minutes preferred suppliers get to themselves before the job opens to everyone eligible. 0 = no head start. */
   @IsOptional() @IsInt() @Min(0) @Max(1440) preferred_invite_minutes?: number;
@@ -69,7 +69,7 @@ export class DecisionDto {
   @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) quotation_id?: string;
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
   /** The rate the administrator confirms, in whole pence. Leave out to agree the application's own rate. */
-  @IsOptional() @IsInt() @Min(1) agreed_rate_pence?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000000) agreed_rate_pence?: number;
 }
 
 export class AcceptOpportunityDto {
@@ -83,7 +83,7 @@ export class FavouriteDto {
 
 export class SubmitQuotationDto {
   /** Whole pence, before VAT. */
-  @IsInt() @Min(1) net_price_pence!: number;
+  @IsInt() @Min(1) @Max(10000000) net_price_pence!: number;
   /** registered: VAT at the standard rate is added to the net price. not_registered: no VAT. */
   @IsIn(['registered', 'not_registered']) vat_status!: string;
   @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) proposed_vehicle_id?: string;

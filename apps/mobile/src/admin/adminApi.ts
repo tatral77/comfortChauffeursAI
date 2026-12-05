@@ -121,8 +121,8 @@ export const adminApi = {
   opportunities: (status?: string) => listReq(`/admin/opportunities${qs({ status })}`),
   comparison: (id: string) => api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/comparison`),
   opportunity: (id: string) => api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}`),
-  award: (id: string, quotationId: string, reason: string) =>
-    api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/approve`, { method: 'POST', body: j({ quotation_id: quotationId, reason }) }),
+  award: (id: string, quotationId: string, reason: string, agreedRatePence?: number) =>
+    api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/approve`, { method: 'POST', body: j({ quotation_id: quotationId, reason, agreed_rate_pence: agreedRatePence }) }),
   rejectResponse: (id: string, quotationId: string, reason: string) =>
     api.request<any>(`/admin/opportunities/${encodeURIComponent(id)}/reject`, { method: 'POST', body: j({ quotation_id: quotationId, reason }) }),
   withdrawOpportunity: (id: string, reason: string) =>

@@ -437,6 +437,8 @@ export class ChauffeursService {
       RETURNING *;`,
       [dto.job_id, chauffeur.id, dto.category, amount, dto.receipt_reference || null, covered ? 'covered' : 'submitted', (dto as any).notes || null, covered, spentOn]
     );
+    // A new expense after "I had none" makes that statement untrue, so the chauffeur must confirm again before completing.
+    await this.db.query(`UPDATE booking_jobs SET expenses_confirmation = NULL, expenses_confirmed_at = NULL WHERE id = $1 AND expenses_confirmation = 'none'`, [dto.job_id]);
     if (!covered) {
       this.notifications
         .notifyRoles({ title: 'Expense to review', body: `${chauffeur.callsign} claimed £${(amount / 100).toFixed(2)} (${dto.category}).`, category: 'alert', route: '/(admin)/payments' })

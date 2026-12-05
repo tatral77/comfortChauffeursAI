@@ -6,6 +6,7 @@ import {
   listSupplierAccounts, getSupplierAccount, getSupplierStatement, listSupplierSettlements, listCollections, decideCollection,
   createSettlement, completeSettlement, postAdjustment, postOpeningBalance, holdSupplier, releaseSupplier, reviewHolds
 } from '@/lib/ledgerApi';
+import { getChauffeurBalance } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
 import { useLiveTick } from '@/lib/useLiveTick';
@@ -28,7 +29,14 @@ export default function SupplierAccountsPage() {
   const [cols, setCols] = useState<any[]>([]);
   const [setts, setSetts] = useState<any[]>([]);
   const [msg, setMsg] = useState('');
-  const [sForm, setSForm] = useState({ kind: 'supplier_pays_company_pending', pounds: '', method: 'bank_transfer', ref: '', notes: '' });
+  const [sForm, setSForm] = useState({ kind: 'supplier_pays_company_pending', pounds: '', method: 'bank_transfer', ref: '', notes: '', job: '', key: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` });
+  const [bookingOptions, setBookingOptions] = useState<Array<{ jobId: string; bookingReference: string; balancePence: number; owes: string }>>([]);
+  useEffect(() => {
+    if (!sel) { setBookingOptions([]); return; }
+    let live = true;
+    getChauffeurBalance(sel).then((d: any) => live && setBookingOptions(d?.bookings || [])).catch(() => live && setBookingOptions([]));
+    return () => { live = false; };
+  }, [sel, setts.length]);
   const [aForm, setAForm] = useState({ effect: 'supplier_owes_less', pounds: '', reason: '' });
   const [oForm, setOForm] = useState({ direction: 'supplier_owes', pounds: '', asOf: new Date().toISOString().slice(0, 10), reason: '' });
 
@@ -46,7 +54,7 @@ export default function SupplierAccountsPage() {
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMsg('');
-    try { await fn(); setMsg(ok); await loadList(); if (sel) await open(sel); } catch (e: any) { setMsg(e.message || 'Failed.'); }
+    try { await fn(); setMsg(ok); await loadList(); if (sel) await open(sel); return true; } catch (e: any) { setMsg(e.message || 'Failed.'); return false; }
   };
   const ask = async (q: string, o: Record<string, unknown> = {}) => (await dlg.prompt({ title: 'Details needed', message: q, inputLabel: 'Your answer', required: true, ...o })) || '';
   const pence = (v: string) => Math.round(Number(v) * 100);
@@ -63,7 +71,7 @@ export default function SupplierAccountsPage() {
       offset: { direction: 'offset' }
     };
     if (sForm.kind === 'offset') { setMsg('For an offset, use the API with allocations naming each booking (owed and earned sides).'); return; }
-    run(() => createSettlement(sel, { ...map[sForm.kind], amount_pence: amount, method: sForm.method, external_reference: sForm.ref || undefined, notes: sForm.notes || undefined, idempotency_key: `ui-${Date.now()}` }), 'Saved.');
+    run(() => createSettlement(sel, { ...map[sForm.kind], amount_pence: amount, method: sForm.method, external_reference: sForm.ref || undefined, notes: sForm.notes || undefined, allocations: sForm.job ? [{ job_id: sForm.job, amount_pence: amount }] : undefined, idempotency_key: sForm.key }), 'Saved.').then((done) => done && setSForm((f) => ({ ...f, pounds: '', ref: '', notes: '', key: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })));
   }
 
   return (
@@ -146,7 +154,18 @@ export default function SupplierAccountsPage() {
                     </select>
                   </label>
                   <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Amount (£)<input style={inp} value={sForm.pounds} onChange={(e) => setSForm({ ...sForm, pounds: e.target.value })} /></label>
-                  <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Method<input style={inp} value={sForm.method} onChange={(e) => setSForm({ ...sForm, method: e.target.value })} /></label>
+                  <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Method
+                    <select style={inp} value={sForm.method} onChange={(e) => setSForm({ ...sForm, method: e.target.value })}>
+                      <option value="bank_transfer">Online transfer</option>
+                      <option value="cash">Cash</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Booking (optional)
+                    <select style={inp} value={sForm.job} onChange={(e) => setSForm({ ...sForm, job: e.target.value })}>
+                      <option value="">Account level, no booking</option>
+                      {bookingOptions.map((b) => <option key={b.jobId} value={b.jobId}>{b.bookingReference}: {b.owes === 'settled' ? 'settled' : `${gbp(b.balancePence)} ${b.owes === 'comfort_owes_chauffeur' ? 'Comfort owes' : 'chauffeur owes'}`}</option>)}
+                    </select>
+                  </label>
                   <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Reference<input style={inp} value={sForm.ref} onChange={(e) => setSForm({ ...sForm, ref: e.target.value })} /></label>
                   <button style={gold} type="submit">Save</button>
                 </form>

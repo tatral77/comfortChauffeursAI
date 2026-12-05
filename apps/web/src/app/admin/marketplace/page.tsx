@@ -316,9 +316,7 @@ export default function MarketplacePage() {
                       </div>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                         {m.status !== 'approved' && m.status !== 'removed' && <button style={gold} onClick={() => member(m, { status: 'approved' })}>Approve</button>}
-                        {m.status === 'approved' && !m.is_preferred && <button style={btn} onClick={() => member(m, { is_preferred: true, preference_rank: (members.members.filter((x: any) => x.is_preferred).length || 0) + 1 })}>Make preferred</button>}
-                        {m.is_preferred && <button style={btn} onClick={() => member(m, { is_preferred: false })}>Not preferred</button>}
-                        {m.is_preferred && <button style={btn} onClick={async () => { const r = await dlg.prompt({ title: 'Preference order', message: 'The supplier with order 1 is offered work first.', inputLabel: 'Order', defaultValue: String(m.preference_rank || 1), type: 'number', multiline: false, required: true, confirmLabel: 'Save order' }); if (r) member(m, { preference_rank: Number(r) }); }}>Order</button>}
+                        {m.is_preferred && <button style={btn} onClick={() => member(m, { is_preferred: false })}>Clear old group preference</button>}
                         <button style={btn} onClick={async () => { try { await setSupplierFavourite(m.provider_id, !m.is_favourite); setMembers(await getGroupMembers(group.id)); ok(m.is_favourite ? 'No longer a favourite.' : 'Marked as a favourite: they see new jobs first in every group they qualify for.'); } catch (e) { err(e); } }}>{m.is_favourite ? 'Remove favourite' : 'Favourite'}</button>
                         <button style={btn} onClick={() => notes(m)}>Note</button>
                         {m.status === 'approved' && <button style={{ ...btn, color: '#F87171' }} onClick={() => suspend(m)}>Suspend</button>}
