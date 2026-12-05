@@ -1,5 +1,7 @@
 'use client';
 
+import { JobChatToggle } from '@/components/JobChat';
+import { JobTracking } from '@/components/JobTracking';
 import React, { useEffect, useState } from 'react';
 import CustomerPayments from '@/components/CustomerPayments';
 import AddVehiclePanel from '@/components/AddVehiclePanel';
@@ -283,6 +285,8 @@ export default function BookingDetailPage() {
                         Phone: <a href={`tel:${String(booking.chauffeurPhone).replace(/[^+\d]/g, '')}`} style={{ color: 'var(--color-gold)', textDecoration: 'underline' }}>{booking.chauffeurPhone}</a>
                       </div>
                     )}
+                    {job?.id && <JobTracking jobId={job.id} />}
+                    {job?.id && <JobChatToggle jobId={job.id} label="Message your chauffeur" />}
                   </div>
                 ) : (
                   <div style={{ color: 'var(--color-text-muted)' }}>

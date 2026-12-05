@@ -205,7 +205,7 @@ export default function MarketplacePage() {
                             </td>
                             <td style={{ padding: '6px' }}>
                               {r.rating.reviews ? `${r.rating.average}/5 (${r.rating.reviews})` : 'no reviews'}
-                              <div style={{ color: '#9CA3AF' }}>{r.completedJobs} done, {r.cancelledJobs} cancelled, {r.declinedOrMissed} declined/missed</div>
+                              <div style={{ color: '#9CA3AF' }}>{r.completedJobs} done, {r.cancelledJobs} cancelled, {r.declinedOrMissed} declined/missed, {r.handedBackJobs || 0} handed back (12 months)</div>
                             </td>
                             <td style={{ padding: '6px', maxWidth: '200px' }}>
                               {r.conditions.includedWaitingMinutes != null && <div>{r.conditions.includedWaitingMinutes} min waiting</div>}

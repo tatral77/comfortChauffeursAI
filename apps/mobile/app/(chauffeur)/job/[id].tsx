@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useShareLocation } from '../../../src/hooks/useShareLocation';
 import { colors, layout, spacing, typography } from '../../../src/theme/tokens';
 import { BrandHeader } from '../../../src/components/BrandHeader';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
@@ -40,6 +41,8 @@ export default function ChauffeurJobDetailScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
+  // Lets the customer follow the car while the journey is under way.
+  useShareLocation(id, job?.service_status);
   const [isLoading, setIsLoading] = useState(true);
   // Why the transfer could not be loaded (shown instead of a bare failure message), so the chauffeur knows whether to retry or sign in again.
   const [loadProblem, setLoadProblem] = useState<string | null>(null);

@@ -170,6 +170,8 @@ async function call(method, path, token, body) {
     assert.strictEqual((await q(`SELECT 1 FROM payable_allocations WHERE job_id = $1`, [J2.job])).length, 0);
     assert((await q(`SELECT 1 FROM operational_tasks WHERE reference_id = $1 AND task_type = 'reassignment_required' AND status = 'open'`, [J2.job])).length >= 1, 'staff task raised');
     assert((await q(`SELECT 1 FROM audit_events WHERE entity_id = $1 AND action = 'supplier.handed_back'`, [J2.job])).length === 1);
+    // The comparison counts hand-backs from this record, keyed by the supplier.
+    assert.strictEqual((await q(`SELECT COUNT(*)::int n FROM audit_events WHERE action = 'supplier.handed_back' AND metadata->>'providerId' = $1::text`, [A.prov]))[0].n, 1, 'hand-back is findable by supplier');
   });
 
   await check('a finished job cannot be handed back, and nobody can hand back someone else\'s job', async () => {

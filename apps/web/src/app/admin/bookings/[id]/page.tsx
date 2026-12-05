@@ -1,5 +1,7 @@
 'use client';
 
+import { JobChatToggle } from '@/components/JobChat';
+import { JobTracking } from '@/components/JobTracking';
 import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
 import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
@@ -207,6 +209,8 @@ export default function AdminBookingDetailPage() {
       </div>
 
       <BookingRequestsPanel booking={booking} onChanged={loadBooking} />
+      {job?.id && <JobTracking jobId={job.id} />}
+      {job?.id && <JobChatToggle jobId={job.id} label="Journey chat (customer, chauffeur, dispatch)" />}
       {!['cancelled', 'completed'].includes(booking.status) && <AddVehiclePanel mode="admin" bookingId={booking.id} onChanged={loadBooking} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>

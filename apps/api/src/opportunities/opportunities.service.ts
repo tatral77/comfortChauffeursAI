@@ -1245,6 +1245,9 @@ export class OpportunitiesService {
       const dropped = (await this.db.query(
         `SELECT COUNT(*)::int n FROM assignment_history ah JOIN booking_jobs j ON j.id = ah.job_id
          WHERE j.assigned_provider_id = $1 AND ah.action IN ('declined','timed_out')`, [q.provider_id])).rows[0];
+      // A job handed back leaves no assignment on the supplier, so it is counted from the audit trail instead.
+      const handedBack = (await this.db.query(
+        `SELECT COUNT(*)::int n FROM audit_events WHERE action = 'supplier.handed_back' AND metadata->>'providerId' = $1::text AND created_at > NOW() - interval '12 months'`, [q.provider_id])).rows[0];
       let vehicle: any = null;
       if (q.proposed_vehicle_id) {
         const v = (await this.db.query(
@@ -1289,6 +1292,7 @@ export class OpportunitiesService {
         completedJobs: stats.completed,
         cancelledJobs: stats.cancelled,
         declinedOrMissed: dropped.n,
+        handedBackJobs: handedBack.n,
         conditions: {
           includedWaitingMinutes: q.included_waiting_minutes,
           includedDistanceOrHours: q.included_distance_or_hours,

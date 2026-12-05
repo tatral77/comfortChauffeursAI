@@ -41,6 +41,8 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
         [actorId, JSON.stringify({ rows: r.rows.length, olderThanDays: locationRetentionDays })]
       );
     }
-    return { locationErased: r.rows.length, retentionDays: locationRetentionDays };
+    // Live positions from journeys are removed on the same schedule.
+    const pings = await this.db.query(`DELETE FROM job_location_pings WHERE recorded_at < NOW() - make_interval(days => $1) RETURNING id`, [locationRetentionDays]);
+    return { locationErased: r.rows.length + pings.rows.length, retentionDays: locationRetentionDays };
   }
 }

@@ -346,7 +346,7 @@ export default function AdminDispatchScreen() {
                       <Text style={{ color: colors.white, fontWeight: '700' }}>{q.supplier}{q.preferred ? ' ★' : ''}{q.isCounter ? ' (counter offer)' : ''}</Text>
                       <Text style={{ color: q.isLowest ? '#34D399' : colors.white, fontWeight: '700' }}>{money(q.totalPricePence)}{q.isLowest ? ' (lowest)' : ''}</Text>
                     </View>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{q.isCounter && q.publishedRatePence != null ? `Published ${money(q.publishedRatePence)}, asks ${money(q.totalPricePence)}. ` : ''}{q.vatNote}. {q.vehicle ? `${q.vehicle.name}, ${q.vehicle.seats} seats${q.vehicle.fitsPassengers ? '' : ' (too small)'}` : 'Vehicle not named'}. {q.rating.reviews ? `${q.rating.average}/5 from ${q.rating.reviews} reviews` : 'No reviews'}; {q.completedJobs} done, {q.cancelledJobs} cancelled.</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{q.isCounter && q.publishedRatePence != null ? `Published ${money(q.publishedRatePence)}, asks ${money(q.totalPricePence)}. ` : ''}{q.vatNote}. {q.vehicle ? `${q.vehicle.name}, ${q.vehicle.seats} seats${q.vehicle.fitsPassengers ? '' : ' (too small)'}` : 'Vehicle not named'}. {q.rating.reviews ? `${q.rating.average}/5 from ${q.rating.reviews} reviews` : 'No reviews'}; {q.completedJobs} done, {q.cancelledJobs} cancelled, {q.handedBackJobs || 0} handed back (12 months).</Text>
                     {!!q.conditions.additionalChargeConditions && <Text style={{ color: '#FBBF24', fontSize: 12 }}>{q.conditions.additionalChargeConditions}</Text>}
                     {q.canAward && (
                       <View style={{ flexDirection: 'row', gap: spacing.sm }}>

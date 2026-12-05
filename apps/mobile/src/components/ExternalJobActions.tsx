@@ -1,3 +1,4 @@
+import { useShareLocation } from '../hooks/useShareLocation';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { api } from '../api/client';
@@ -29,6 +30,7 @@ interface Job {
  * starts, or claim an expense. The server decides what is allowed; this only offers the steps that make sense now.
  */
 export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: () => void }) {
+  useShareLocation(job.id, job.rideStatus);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense' | 'confirm'>('');
   const [vehicles, setVehicles] = useState<any[]>([]);

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { dispatchRequest } from '../lib/api';
+import { JobChat } from './JobChat';
 
 const NEXT: Record<string, { action: string; label: string }> = {
   planned: { action: 'acknowledged', label: 'Accept the job' },
@@ -23,7 +24,7 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 
 /** What a freelance chauffeur does with a job they won: pick their vehicle, run the ride, hand it back before it starts, claim an expense. */
 export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: () => void }) {
-  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense' | 'confirm'>('');
+  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense' | 'confirm' | 'chat'>('');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [reason, setReason] = useState('');
   const [cat, setCat] = useState('parking');
@@ -87,8 +88,11 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
           </button>
         )}
         {!finished && ['planned', 'acknowledged'].includes(status) && <button style={ghost} onClick={() => setPanel('back')}>I cannot do this job</button>}
+        {!!job.driver && <button style={ghost} onClick={() => setPanel(panel === 'chat' ? '' : 'chat')}>Journey chat</button>}
         {!!job.driver && <button style={ghost} onClick={() => setPanel('expense')}>Claim an expense</button>}
       </div>
+
+      {panel === 'chat' && <JobChat jobId={job.id} />}
 
       {panel === 'vehicle' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

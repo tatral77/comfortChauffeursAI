@@ -17,6 +17,7 @@ import { ClaimsModule } from './claims/claims.module';
 import { QuotesModule } from './quotes/quotes.module';
 import { RequestsModule } from './requests/requests.module';
 import { MessagesModule } from './messages/messages.module';
+import { TrackingModule } from './tracking/tracking.module';
 import { AdminModule } from './admin/admin.module';
 import { CmsModule } from './cms/cms.module';
 import { ResourcesModule } from './resources/resources.module';
@@ -62,6 +63,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     QuotesModule,
     RequestsModule,
     MessagesModule,
+    TrackingModule,
     AdminModule,
     CmsModule,
     ResourcesModule,

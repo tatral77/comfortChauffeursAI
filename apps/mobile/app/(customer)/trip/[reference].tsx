@@ -27,6 +27,7 @@ import { ItineraryTimeline } from '../../../src/components/ItineraryTimeline';
 import { api } from '../../../src/api/client';
 import { RideReviewCard } from '../../../src/components/RideReviewCard';
 import { ChatLink } from '../../../src/components/ChatLink';
+import { LiveTracking } from '../../../src/components/LiveTracking';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
 import { WEB_BASE_URL, gbp } from '../../../src/components/FareCard';
@@ -590,6 +591,7 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        {!!booking?.job?.id && booking?.job?.chauffeurConfirmed && <LiveTracking jobId={booking.job.id} />}
         {!!booking?.job?.id && booking?.job?.chauffeurConfirmed && <ChatLink jobId={booking.job.id} label="CHAT WITH YOUR CHAUFFEUR" />}
         {!!reference && <RideReviewCard reference={reference} />}
       </ScrollView>

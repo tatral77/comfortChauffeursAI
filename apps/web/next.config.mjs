@@ -10,7 +10,7 @@ const csp = [
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
   `connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network${isDev ? ' ws:' : ''}`,
-  "frame-src https://www.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
+  "frame-src https://www.openstreetmap.org https://www.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
