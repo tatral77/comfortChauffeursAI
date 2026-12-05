@@ -5,13 +5,8 @@ import { adminApi } from '../../src/admin/adminApi';
 import { AdminScreen, Card, Chips, Empty, Pill, Row, SearchField, fmtDateTime, label, statusTone, useLoad } from '../../src/admin/ui';
 import { colors } from '../../src/theme/tokens';
 
-const STATUSES = [
-  { value: '', label: 'All' },
-  { value: 'requested', label: 'Requested' },
-  { value: 'confirmed', label: 'Confirmed' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' }
-];
+// Status tabs, as in the web admin. Any other status that appears gets its own tab.
+const STATUSES = ['requested', 'confirmed', 'in_progress', 'completed', 'cancelled'];
 
 export default function AdminBookingsScreen() {
   const router = useRouter();
@@ -23,13 +18,17 @@ export default function AdminBookingsScreen() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const list = useLoad(() => adminApi.bookings(status || undefined, debounced || undefined), [status, debounced]);
-  const rows = list.data || [];
+  const list = useLoad(() => adminApi.bookings(undefined, debounced || undefined), [debounced]);
+  const all = list.data || [];
+  const counts = all.reduce((m: Record<string, number>, b: any) => { m[b.status] = (m[b.status] || 0) + 1; return m; }, {});
+  const tabs = [...STATUSES, ...Object.keys(counts).filter((k) => !STATUSES.includes(k))];
+  const options = [{ value: '', label: `All (${all.length})` }, ...tabs.map((k) => ({ value: k, label: `${label(k)} (${counts[k] || 0})` }))];
+  const rows = status ? all.filter((b: any) => b.status === status) : all;
 
   return (
     <AdminScreen title="Bookings" subtitle={`${rows.length} shown`} onRefresh={list.pull} refreshing={list.refreshing} loading={list.loading && !list.data} error={list.error} onRetry={list.reload}>
       <SearchField value={search} onChangeText={setSearch} placeholder="Search reference, name or email" returnKeyType="search" />
-      <Chips options={STATUSES} value={status} onChange={setStatus} />
+      <Chips options={options} value={status} onChange={setStatus} />
       {!list.loading && rows.length === 0 && <Empty text="No bookings match." />}
       {rows.slice(0, 60).map((b: any) => (
         <Card key={b.id} onPress={() => router.push(`/(admin)/booking/${b.id}` as any)}>

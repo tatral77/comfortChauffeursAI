@@ -1,16 +1,16 @@
 import React, { useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { adminApi, canAccess } from '../../src/admin/adminApi';
-import { AdminScreen, Card, Pill, Row, SectionTitle, daysUntil, fmtDateTime, label, statusTone, useLoad } from '../../src/admin/ui';
+import { AdminScreen, Btn, Card, Pill, Row, SectionTitle, daysUntil, fmtDateTime, label, statusTone, useLoad } from '../../src/admin/ui';
 import { colors, spacing, typography } from '../../src/theme/tokens';
 
-const kpi = (n: number | string, l: string, tone?: string) => (
-  <View key={l} style={{ flex: 1, minWidth: '45%', backgroundColor: colors.charcoalCard, borderWidth: 1, borderColor: colors.charcoalBorder, borderRadius: 8, padding: spacing.lg }}>
+const kpi = (n: number | string, l: string, tone?: string, onPress?: () => void) => (
+  <TouchableOpacity key={l} disabled={!onPress} onPress={onPress} activeOpacity={0.8} accessibilityRole={onPress ? 'button' : undefined} style={{ flex: 1, minWidth: '45%', backgroundColor: colors.charcoalCard, borderWidth: 1, borderColor: colors.charcoalBorder, borderRadius: 8, padding: spacing.lg }}>
     <Text style={{ color: tone || colors.gold, fontFamily: typography.fontFamily.serif, fontSize: 30 }}>{n}</Text>
     <Text style={{ color: colors.textSecondary, fontSize: 11, letterSpacing: 1, marginTop: 2 }}>{l.toUpperCase()}</Text>
-  </View>
+  </TouchableOpacity>
 );
 
 export default function AdminOverviewScreen() {
@@ -71,11 +71,11 @@ export default function AdminOverviewScreen() {
           </Card>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-            {kpi(d.totalBookings, 'Bookings')}
+            {kpi(d.totalBookings, 'Bookings', undefined, canAccess(roles, 'bookings') ? () => router.push('/(admin)/bookings' as any) : undefined)}
             {kpi(d.activeQuotes, 'Open quotes')}
           </View>
 
-          <SectionTitle>Recent booking requests</SectionTitle>
+          <SectionTitle right={canAccess(roles, 'bookings') && d.totalBookings > (d.recentBookings || []).length ? <Btn title={`All ${d.totalBookings}`} small variant="secondary" onPress={() => router.push('/(admin)/bookings' as any)} /> : undefined}>Latest booking requests</SectionTitle>
           {(d.recentBookings || []).length === 0 && <Text style={{ color: colors.textSecondary }}>No bookings yet.</Text>}
           {(d.recentBookings || []).map((b: any) => (
             <Card key={b.id} onPress={canAccess(roles, 'bookings') ? () => router.push(`/(admin)/booking/${b.id}` as any) : undefined}>
