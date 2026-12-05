@@ -51,11 +51,24 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   // Furthest step the customer has reached: earlier steps (and ones already visited) can be jumped to from the step bar.
   const [maxStep, setMaxStep] = useState(1);
   useEffect(() => { setMaxStep((m) => Math.max(m, step)); }, [step]);
+  const wizardRef = useRef<HTMLDivElement>(null);
+  // After a step changes, glide to the top of the booking form (not the top of the whole page) once the new step has been drawn.
+  const scrollToWizard = () => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = wizardRef.current;
+        if (!el) return;
+        const top = el.getBoundingClientRect().top + window.scrollY - 90;
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+      })
+    );
+  };
   const goToStep = (n: number) => {
     if (n === step || n > maxStep) return;
     setErrors([]);
     setStep(n);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToWizard();
   };
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -437,14 +450,17 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const handleNext = () => {
     if (validateStep(step)) {
       setStep((prev) => Math.min(prev + 1, 5));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToWizard();
+    } else {
+      // The errors are listed at the top of the form: bring them into view.
+      scrollToWizard();
     }
   };
 
   const handleBack = () => {
     setErrors([]);
     setStep((prev) => Math.max(prev - 1, 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToWizard();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -670,7 +686,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const selectedVehicleObj = vehicles.find((v) => v.slug === formData.vehicleSlug);
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
+    <div ref={wizardRef} style={{ maxWidth: '1100px', margin: '0 auto', minHeight: '70vh' }}>
       {/* Step Indicator Header */}
       <div
         style={{
@@ -745,7 +761,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
       <ErrorSummary errors={errors} />
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate className="booking-form">
         {/* STEP 1: JOURNEY */}
         {step === 1 && (
           <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>

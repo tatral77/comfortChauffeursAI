@@ -1736,3 +1736,8 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .pm-field-wide { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .pm-field-wide textarea { padding: 8px 10px; border: 1px solid #d9d2c0; border-radius: 8px; font: inherit; resize: vertical; }
 .pm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Booking steps ease in instead of snapping, and the page keeps its place while they change. */
+@keyframes stepIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.booking-form > .luxury-card { animation: stepIn 0.3s ease both; }
+@media (prefers-reduced-motion: reduce) { .booking-form > .luxury-card { animation: none; } }
