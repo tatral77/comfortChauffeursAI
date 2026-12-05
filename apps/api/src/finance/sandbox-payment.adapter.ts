@@ -95,6 +95,8 @@ export class SandboxPaymentAdapter extends PaymentAdapter {
     return `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}sandbox_account=${accountId}`;
   }
 
+  async createDashboardLink(accountId: string): Promise<string> { return `https://dashboard.stripe.com/test/express/${accountId}`; }
+
   async getConnectStatus(accountId: string): Promise<ConnectStatus> {
     const done = SandboxPaymentAdapter.onboarded.has(accountId) || /_ready/.test(accountId);
     return { accountId, payoutsEnabled: done, detailsSubmitted: done };

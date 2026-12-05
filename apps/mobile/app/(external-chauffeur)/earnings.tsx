@@ -32,6 +32,18 @@ export default function ExternalEarningsScreen() {
   const [payout, setPayout] = useState<PayoutStatus | null>(null);
   const [payoutBusy, setPayoutBusy] = useState(false);
 
+  async function managePayouts() {
+    setPayoutBusy(true);
+    try {
+      const r = await api.request<{ url: string }>('/supplier/payouts/dashboard', { method: 'POST' });
+      await Linking.openURL(r.url);
+    } catch (e: any) {
+      setError(e?.message || 'Could not open your payout account.');
+    } finally {
+      setPayoutBusy(false);
+    }
+  }
+
   async function setUpPayouts() {
     setPayoutBusy(true);
     try {
@@ -84,7 +96,12 @@ export default function ExternalEarningsScreen() {
               <View style={styles.line}>
                 <Text style={styles.lineTitle}>Automatic payouts</Text>
                 {payout.payoutsEnabled ? (
-                  <Text style={styles.k}>Set up. When Comfort Chauffeurs pays you, the money is sent straight to your bank account.</Text>
+                  <>
+                    <Text style={styles.k}>Set up. When Comfort Chauffeurs pays you, the money is sent straight to your bank account.</Text>
+                    <Pressable accessibilityRole="button" onPress={managePayouts} disabled={payoutBusy} style={styles.payBtn}>
+                      {payoutBusy ? <ActivityIndicator color={colors.charcoal} /> : <Text style={styles.payBtnText}>Manage payout account</Text>}
+                    </Pressable>
+                  </>
                 ) : (
                   <>
                     <Text style={styles.k}>{payout.connected && !payout.detailsSubmitted ? 'Your setup is not finished yet. Finish it so you can be paid straight to your bank.' : 'Add your bank details once, securely with Stripe, and your earnings are paid straight to your bank account.'}</Text>

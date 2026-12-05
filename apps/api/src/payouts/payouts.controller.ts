@@ -16,6 +16,9 @@ export class PayoutsController {
   @Post(['supplier/payouts/onboarding', 'api/v1/supplier/payouts/onboarding'])
   onboarding(@Request() req: any) { return this.payouts.onboarding(req.user.id); }
 
+  @Post(['supplier/payouts/dashboard', 'api/v1/supplier/payouts/dashboard'])
+  dashboard(@Request() req: any) { return this.payouts.dashboard(req.user.id); }
+
   @Get(['admin/finance/suppliers/:id/payout-status', 'api/v1/admin/finance/suppliers/:id/payout-status'])
   @Roles('admin', 'finance')
   status(@Param('id', ParseIdPipe) id: string) { return this.payouts.status(id); }

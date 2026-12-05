@@ -51,6 +51,8 @@ export abstract class PaymentAdapter {
   abstract createConnectAccount(email: string | null, metadata: Record<string, any>): Promise<string>;
   /** A short-lived link where the chauffeur enters identity and bank details with the provider (never with us). */
   abstract createOnboardingLink(accountId: string, returnUrl: string, refreshUrl: string): Promise<string>;
+  /** A one-time link to the provider's own dashboard where the chauffeur manages bank and identity details. */
+  abstract createDashboardLink(accountId: string): Promise<string>;
   abstract getConnectStatus(accountId: string): Promise<ConnectStatus>;
   /** Moves money from the platform balance to a connected account. The idempotency key stops a retry paying twice. */
   abstract createTransfer(accountId: string, amountPence: number, currency: string, idempotencyKey: string, metadata?: Record<string, any>): Promise<{ transferId: string }>;

@@ -75,6 +75,15 @@ export class PayoutsService {
     return { url };
   }
 
+  /** Opens the chauffeur's own payout dashboard; only once their setup has been submitted. */
+  async dashboard(userId: string) {
+    const p = await this.providerForUser(userId);
+    const st = await this.status(p.id);
+    if (!st.connected || !st.detailsSubmitted) throw new BadRequestException('Finish the payout setup first.');
+    const acct = (await this.db.query(`SELECT stripe_account_id FROM providers WHERE id = $1`, [p.id])).rows[0].stripe_account_id;
+    return { url: await this.adapter.createDashboardLink(acct) };
+  }
+
   /** Pays a pending "company pays supplier" settlement to the chauffeur's payout account and completes it. */
   async payOut(settlementId: string, actorId: string) {
     const s = (await this.db.query(`SELECT * FROM supplier_settlements WHERE id = $1`, [settlementId])).rows[0];

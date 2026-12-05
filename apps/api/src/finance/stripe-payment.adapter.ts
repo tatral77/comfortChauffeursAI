@@ -104,6 +104,11 @@ export class StripePaymentAdapter extends PaymentAdapter {
     return l.url;
   }
 
+  async createDashboardLink(accountId: string): Promise<string> {
+    const l = await this.stripe.accounts.createLoginLink(accountId);
+    return l.url;
+  }
+
   async getConnectStatus(accountId: string): Promise<ConnectStatus> {
     const a = await this.stripe.accounts.retrieve(accountId);
     return { accountId, payoutsEnabled: !!a.payouts_enabled, detailsSubmitted: !!a.details_submitted };

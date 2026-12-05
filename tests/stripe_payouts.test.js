@@ -159,6 +159,15 @@ const ok = (r) => [200, 201].includes(r.status);
     await call('POST', `/api/v1/admin/finance/settlements/${s.body.id}/cancel`, admin, { reason: 'test cleanup' });
   });
 
+  await check('the payout dashboard link needs finished setup and is for the chauffeur only', async () => {
+    const C = await makeChauffeur('c');
+    assert.strictEqual((await call('POST', '/api/v1/supplier/payouts/dashboard', C.token)).status, 400);
+    const r = await call('POST', '/api/v1/supplier/payouts/dashboard', A.token);
+    assert(ok(r) && /^https:\/\//.test(r.body.url), r.text);
+    assert.strictEqual((await call('POST', '/api/v1/supplier/payouts/dashboard', customer)).status, 403);
+    assert.strictEqual((await call('POST', '/api/v1/supplier/payouts/dashboard')).status, 401);
+  });
+
   await check('an unknown settlement id is a clean 404', async () => {
     assert.strictEqual((await call('POST', '/api/v1/admin/finance/settlements/00000000-0000-4000-8000-000000000000/pay', admin)).status, 404);
   });

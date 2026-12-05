@@ -19,6 +19,7 @@ export class DisabledPaymentAdapter extends PaymentAdapter {
   async executePayout(): Promise<PayoutResult> { return this.unavailable(); }
   async createConnectAccount(): Promise<string> { return this.unavailable(); }
   async createOnboardingLink(): Promise<string> { return this.unavailable(); }
+  async createDashboardLink(): Promise<string> { return this.unavailable(); }
   async getConnectStatus(): Promise<ConnectStatus> { return this.unavailable(); }
   async createTransfer(): Promise<{ transferId: string }> { return this.unavailable(); }
   async cardDetails(): Promise<CardDetails | null> { return null; }
