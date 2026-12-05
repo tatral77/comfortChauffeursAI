@@ -16,6 +16,8 @@ const AREAS: Array<{ feature: StaffFeature; route: string; title: string; sub: s
   { feature: 'newBooking', route: '/(admin)/new-booking', title: 'New booking', sub: 'Take a booking for a customer', glyph: '＋' },
   { feature: 'marketplace', route: '/(admin)/marketplace', title: 'Supplier groups', sub: 'Approve suppliers, preferred order', glyph: '⚑' },
   { feature: 'supplierAccounts', route: '/(admin)/supplier-accounts', title: 'Supplier accounts', sub: 'Balances, collections, settlements', glyph: '⚖' },
+  { feature: 'quotes', route: '/(admin)/quotes', title: 'Quotations', sub: 'Every quotation and its status', glyph: '❝' },
+  { feature: 'payments', route: '/(admin)/payments', title: 'Payment links', sub: 'Card links sent to customers', glyph: '💳' },
   { feature: 'refunds', route: '/(admin)/refunds', title: 'Refunds', sub: 'Create, approve and track refunds', glyph: '↩' },
   { feature: 'reviews', route: '/(admin)/reviews', title: 'Website reviews', sub: 'Publish or hide customer reviews', glyph: '★' },
   { feature: 'reports', route: '/(admin)/reports', title: 'Reports', sub: 'Assignments, quotes, money, ratings, exports', glyph: '▤' },

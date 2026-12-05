@@ -47,6 +47,10 @@ export const adminApi = {
     api.request<any>(`/messages/booking/${encodeURIComponent(bookingId)}`, { method: 'POST', body: j({ message, visibility }) }),
   allQuotes: (status?: string) => listReq(`/admin/quotes${qs({ status })}`),
 
+  // payment links (card links sent to customers)
+  paymentLinks: () => api.request<any[]>('/admin/payments/links'),
+  cancelPaymentLink: (id: string, reason: string) => api.request<any>(`/admin/payments/links/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: j({ reason }) }),
+
   // dispatch
   dispatch: () =>
     api.request<any>('/admin/dispatch').then((d) => ({
@@ -173,11 +177,13 @@ export const adminApi = {
 };
 
 export type StaffFeature =
-  | 'bookings' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'marketplace' | 'supplierAccounts' | 'newBooking' | 'reviews' | 'audit' | 'reports';
+  | 'bookings' | 'quotes' | 'payments' | 'dispatch' | 'fleet' | 'enquiries' | 'customers' | 'partners' | 'finance' | 'refunds' | 'marketplace' | 'supplierAccounts' | 'newBooking' | 'reviews' | 'audit' | 'reports';
 
 /** Which roles may open each area (mirrors the API's own role rules). */
 const ACCESS: Record<StaffFeature, string[]> = {
   bookings: ['admin', 'operations', 'customer_support'],
+  quotes: ['admin', 'operations', 'customer_support'],
+  payments: ['admin', 'finance', 'operations', 'customer_support'],
   dispatch: ['admin', 'operations'],
   fleet: ['admin', 'operations'],
   enquiries: ['admin', 'operations', 'customer_support'],

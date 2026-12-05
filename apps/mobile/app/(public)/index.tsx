@@ -11,6 +11,7 @@ import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { SecondaryButton } from '../../src/components/SecondaryButton';
 import { useVehicles, hourlyLabel } from '../../src/hooks/useVehicles';
 
+
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const VALUES: Array<{ icon: IconName; label: string }> = [
@@ -179,6 +180,7 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.charcoal },
   scroll: { paddingBottom: spacing.xxxl * 2 },
+
 
   values: {
     flexDirection: 'row',

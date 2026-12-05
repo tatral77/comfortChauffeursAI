@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LayoutDashboard, Calendar, User } from 'lucide-react';
+import { LayoutDashboard, Calendar, User, FileText, Receipt } from 'lucide-react';
 import { getStoredUser, clearAuthSession } from '@/lib/auth';
 import { PortalShell } from '@/components/PortalShell';
 import { UserProfile } from '@comfort-chauffeurs/contracts';
@@ -39,6 +39,8 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   const links = [
     { href: '/customer/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/customer/bookings', label: 'My Bookings', icon: Calendar },
+    { href: '/customer/documents', label: 'Documents', icon: FileText },
+    { href: '/customer/invoices', label: 'Invoices', icon: Receipt },
     { href: '/customer/profile', label: 'Profile', icon: User }
   ];
 

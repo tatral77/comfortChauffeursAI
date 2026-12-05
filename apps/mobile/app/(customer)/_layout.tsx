@@ -68,6 +68,7 @@ export default function CustomerTabsLayout() {
       />
       <Tabs.Screen name="chats" options={chatTabOptions(chatUnread)} />
       <Tabs.Screen name="inbox" options={hiddenTab} />
+      <Tabs.Screen name="invoices" options={hiddenTab} />
       <Tabs.Screen
         name="account"
         options={{

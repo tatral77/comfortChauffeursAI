@@ -59,6 +59,20 @@ export default function CustomerAccountScreen() {
 
           <TouchableOpacity
             style={styles.menuItem}
+            onPress={() => router.push('/(customer)/invoices' as any)}
+          >
+            <View style={styles.menuLeft}>
+              <Text style={styles.menuIcon}>🧾</Text>
+              <View>
+                <Text style={styles.menuLabel}>Invoices & Payments</Text>
+                <Text style={styles.menuDesc}>VAT invoices, payment receipts and refunds</Text>
+              </View>
+            </View>
+            <Text style={styles.menuChevron}>→</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
             onPress={() => router.push('/(public)/work-with-us' as any)}
           >
             <View style={styles.menuLeft}>

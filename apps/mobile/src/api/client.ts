@@ -321,6 +321,16 @@ class ApiClient {
     return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/charges/pay`, { method: 'POST', body: JSON.stringify({}) });
   }
 
+  /** The customer's own VAT invoices and receipts. */
+  async getCustomerInvoices(): Promise<any[]> {
+    return this.request<any[]>('/api/v1/finance/invoices');
+  }
+
+  /** Payments (with receipt numbers) and refunds on one of the customer's bookings. */
+  async getCustomerBookingPayments(reference: string): Promise<any> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/payments`);
+  }
+
   async getCustomerBookings(): Promise<any[]> {
     return this.request<any[]>('/api/v1/customer/bookings');
   }

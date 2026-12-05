@@ -11,7 +11,7 @@ import { hiddenTab } from '../../src/navigation/hiddenTab';
 const icon = (glyph: string) => ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{glyph}</Text>;
 
 // Screens reached from the Overview and More tabs rather than from the tab bar.
-const HIDDEN = ['booking/[id]', 'enquiries', 'customers', 'partners', 'finance', 'refunds', 'marketplace', 'supplier-accounts', 'new-booking', 'reviews', 'audit', 'reports'] as const;
+const HIDDEN = ['booking/[id]', 'enquiries', 'customers', 'partners', 'finance', 'refunds', 'marketplace', 'supplier-accounts', 'new-booking', 'reviews', 'audit', 'reports', 'quotes', 'payments'] as const;
 
 export default function AdminTabsLayout() {
   const { isAuthenticated, availableWorkspaces, isLoading, user } = useAuth();
