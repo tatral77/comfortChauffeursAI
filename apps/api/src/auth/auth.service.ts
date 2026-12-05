@@ -182,6 +182,9 @@ export class AuthService {
       );
     }
 
+    // Guest bookings made before the address was verified (or after the last sign-in) join the account.
+    await this.mergeGuestHistory(user.id).catch((e) => this.mergeFailed(e));
+
     const { profile, tokenVersion } = await this.getAuthContext(user.id);
     return this.issueSession(profile, tokenVersion);
   }
@@ -355,6 +358,36 @@ export class AuthService {
     return res.rows[0].user_id;
   }
 
+  /**
+   * Once the customer has proved they own the email address, every booking made as a guest with that address becomes theirs
+   * (with its quotes, invoices and payments, which follow the booking). The address must be verified first: a typed email is not proof.
+   */
+  private mergeFailed(e: any): number {
+    console.warn(`Could not merge guest bookings: ${e?.message}`);
+    return 0;
+  }
+
+  private async mergeGuestHistory(userId: string): Promise<number> {
+    const p = (await this.db.query(`SELECT email, email_verified_at FROM profiles WHERE id = $1`, [userId])).rows[0];
+    if (!p || !p.email_verified_at) return 0;
+    return this.db.transaction(async (client) => {
+      const moved = await client.query(
+        `UPDATE bookings SET customer_user_id = $1, updated_at = NOW()
+         WHERE customer_user_id IS NULL AND LOWER(TRIM(booker_email)) = LOWER($2) RETURNING id, public_reference`,
+        [userId, p.email]
+      );
+      if (moved.rows.length === 0) return 0;
+      const ids = moved.rows.map((r: any) => r.id);
+      await client.query(`UPDATE customer_invoices SET customer_id = $1 WHERE customer_id IS NULL AND booking_id = ANY($2::uuid[])`, [userId, ids]);
+      await client.query(
+        `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata)
+         VALUES ($1, 'customer', 'profile', $2, 'guest_bookings_merged', $3)`,
+        [userId, String(userId),JSON.stringify({ count: ids.length, references: moved.rows.map((r: any) => r.public_reference) })]
+      );
+      return ids.length;
+    });
+  }
+
   /** Confirms the address. For an account a booking created this also switches the portal on and signs the customer in. */
   async verifyEmail(token: string): Promise<{ success: true } | (AuthResponseDto & { success: true; activated: true })> {
     const userId = await this.consumeOneTimeToken(token, 'email_verify');
@@ -363,6 +396,7 @@ export class AuthService {
        FROM (SELECT status FROM profiles WHERE id = $1) before WHERE p.id = $1 RETURNING before.status AS was`,
       [userId]
     );
+    await this.mergeGuestHistory(userId).catch((e) => this.mergeFailed(e));
     if (r.rows[0]?.was === 'pending_verification') {
       const { profile, tokenVersion } = await this.getAuthContext(userId);
       const session = await this.issueSession(profile, tokenVersion);
@@ -405,6 +439,7 @@ export class AuthService {
         [userId]
       );
     });
+    await this.mergeGuestHistory(userId).catch((e) => this.mergeFailed(e));
     return { success: true };
   }
 
