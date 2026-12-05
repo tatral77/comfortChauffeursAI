@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { Vehicle, VehicleImage, SEED_VEHICLES } from '@comfort-chauffeurs/contracts';
+import { Vehicle, VehicleImage, SEED_VEHICLES, AIRPORT_MILES_FROM_CENTRAL_LONDON } from '@comfort-chauffeurs/contracts';
 
 /** Site-relative URL of a gallery image: a static file as-is, an uploaded one through /vehicle-media. */
 export const imageUrl = (img: { id: string; static_path?: string | null }): string =>
@@ -57,7 +57,28 @@ export class VehiclesService {
       displayOrder: row.display_order,
       seoTitle: row.seo_title ?? null,
       seoDescription: row.seo_description ?? null,
-      priceSchedule: parseJson(row.price_schedule, {} as any)
+      priceSchedule: this.withCalculatedAirportRates(parseJson(row.price_schedule, {} as any), row)
+    };
+  }
+
+  /**
+   * Airport reference rates from Central London: the miles to each airport at the vehicle's rate per mile (Admin > Pricing), plus the
+   * empty return share, the same way a booking is priced, rounded to the nearest 5 pounds before VAT. A vehicle with no rate keeps the
+   * rates saved on it.
+   */
+  private withCalculatedAirportRates(schedule: any, row: any): any {
+    const perMile = Number(row.rate_per_mile);
+    if (!(perMile > 0)) return schedule;
+    const emptyPct = Number.isFinite(Number(row.rate_empty_pct)) ? Number(row.rate_empty_pct) : 50;
+    const price = (miles: number) => Math.round((miles * perMile * (1 + emptyPct / 100)) / 500) * 500;
+    return {
+      ...schedule,
+      airportTransfersToMayfair: {
+        lhrPence: price(AIRPORT_MILES_FROM_CENTRAL_LONDON.LHR),
+        gatwickPence: price(AIRPORT_MILES_FROM_CENTRAL_LONDON.LGW),
+        stanstedPence: price(AIRPORT_MILES_FROM_CENTRAL_LONDON.STN),
+        lutonPence: price(AIRPORT_MILES_FROM_CENTRAL_LONDON.LTN)
+      }
     };
   }
 
@@ -81,7 +102,7 @@ export class VehiclesService {
   async findAll(): Promise<Vehicle[]> {
     try {
       const res = await this.db.query(
-        `SELECT v.*, r.minimum_hours AS rate_min_hours FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.active = true ORDER BY v.display_order ASC, v.published_hourly_rate_pence ASC`
+        `SELECT v.*, r.minimum_hours AS rate_min_hours, r.per_mile_pence AS rate_per_mile, r.empty_return_percent AS rate_empty_pct FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours, x.per_mile_pence, x.empty_return_percent FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.active = true ORDER BY v.display_order ASC, v.published_hourly_rate_pence ASC`
       );
       if (res.rows.length > 0) {
         const images = await this.imagesFor(res.rows.map((r: any) => r.id));
@@ -96,7 +117,7 @@ export class VehiclesService {
   async findBySlug(slug: string): Promise<Vehicle> {
     try {
       const res = await this.db.query(
-        `SELECT v.*, r.minimum_hours AS rate_min_hours FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.slug = $1 AND v.active = true LIMIT 1`,
+        `SELECT v.*, r.minimum_hours AS rate_min_hours, r.per_mile_pence AS rate_per_mile, r.empty_return_percent AS rate_empty_pct FROM vehicles v LEFT JOIN LATERAL (SELECT x.minimum_hours, x.per_mile_pence, x.empty_return_percent FROM vehicle_rates x WHERE x.vehicle_id = v.id AND x.effective_from <= (NOW() AT TIME ZONE 'Europe/London')::date ORDER BY x.effective_from DESC, x.created_at DESC LIMIT 1) r ON TRUE WHERE v.slug = $1 AND v.active = true LIMIT 1`,
         [slug]
       );
       if (res.rows.length > 0) {

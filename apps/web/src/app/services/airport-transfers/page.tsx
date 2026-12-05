@@ -4,7 +4,13 @@ import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Plane, Check, Clock, Shield, Calendar, ArrowRight } from 'lucide-react';
-import { SUPPORTED_AIRPORTS } from '@comfort-chauffeurs/contracts';
+import { AIRPORT_MILES_FROM_CENTRAL_LONDON } from '@comfort-chauffeurs/contracts';
+import { getVehicles } from '../../../lib/api';
+
+// Refresh the rates every few minutes so a change in Admin > Pricing shows here without a new release.
+export const revalidate = 300;
+
+const gbp = (pence: number) => `£${Math.round(pence / 100).toLocaleString('en-GB')}`;
 
 export const metadata: Metadata = {
   title: 'Airport Transfers London — Heathrow, Gatwick, Luton, Stansted',
@@ -12,7 +18,9 @@ export const metadata: Metadata = {
     'Luxury airport chauffeuring between London and Heathrow (LHR), Gatwick, Stansted, and Luton. Fixed rates, inside terminal meet-and-greet, and flight coordination.'
 };
 
-export default function AirportTransfersPage() {
+export default async function AirportTransfersPage() {
+  const vehicles = await getVehicles();
+  const miles = AIRPORT_MILES_FROM_CENTRAL_LONDON;
   return (
     <>
       <section
@@ -95,7 +103,7 @@ export default function AirportTransfersPage() {
               </span>
               <h2 style={{ marginBottom: '12px' }}>Transfer Rates to Central London (Mayfair)</h2>
               <p style={{ color: '#94A3B8', fontSize: '0.92rem', maxWidth: '640px', margin: '0 auto' }}>
-                Sample published reference rates between major London airports and Central London. All rates subject to VAT, car park, and airport drop-off charges.
+                Reference rates between Central London and each airport, worked out from the distance (about {miles.LHR} miles to Heathrow, {miles.LGW} to Gatwick, {miles.STN} to Stansted and {miles.LTN} to Luton) at each vehicle's rate per mile, rounded to the nearest £5. All rates are before VAT and exclude car park and airport drop-off charges. Your exact fare is shown when you enter your journey.
               </p>
             </div>
 
@@ -119,34 +127,19 @@ export default function AirportTransfersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '16px 20px', color: '#FFFFFF', fontWeight: 600 }}>Mercedes Benz E-Class</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£95</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£140</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£140</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£140</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '16px 20px', color: '#FFFFFF', fontWeight: 600 }}>Mercedes Benz S-Class (S 350)</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£120</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£175</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£180</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£175</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid #1E262E' }}>
-                    <td style={{ padding: '16px 20px', color: '#FFFFFF', fontWeight: 600 }}>Mercedes Benz S-Class (580 E)</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£150</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£225</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£225</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£225</td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: '16px 20px', color: '#FFFFFF', fontWeight: 600 }}>Mercedes Benz V-Class (MPV)</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£120</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£175</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£180</td>
-                    <td style={{ padding: '16px 20px', textAlign: 'center', color: 'var(--color-gold)' }}>£175</td>
-                  </tr>
+                  {vehicles.map((v, i) => {
+                    const t = v.priceSchedule?.airportTransfersToMayfair;
+                    const cell = { padding: '16px 20px', textAlign: 'center' as const, color: 'var(--color-gold)' };
+                    return (
+                      <tr key={v.slug} style={i < vehicles.length - 1 ? { borderBottom: '1px solid #1E262E' } : undefined}>
+                        <td style={{ padding: '16px 20px', color: '#FFFFFF', fontWeight: 600 }}>{v.displayName}</td>
+                        <td style={cell}>{t ? gbp(t.lhrPence) : '—'}</td>
+                        <td style={cell}>{t ? gbp(t.gatwickPence) : '—'}</td>
+                        <td style={cell}>{t ? gbp(t.stanstedPence) : '—'}</td>
+                        <td style={cell}>{t ? gbp(t.lutonPence) : '—'}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

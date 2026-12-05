@@ -22,6 +22,12 @@ export const SUPPORTED_AIRPORTS = [
   { code: 'OTHER', name: 'Other Airport (Specify in details)', shortName: 'Other' }
 ] as const;
 
+/**
+ * Approximate driving distance, in miles, from Central London (Mayfair) to each airport. The airport reference rates on the
+ * website are worked out from these miles and the vehicle's rate per mile in Admin > Pricing.
+ */
+export const AIRPORT_MILES_FROM_CENTRAL_LONDON = { LHR: 16, LGW: 28, STN: 38, LTN: 33 } as const;
+
 export const SERVICE_TYPES = {
   POINT_TO_POINT: 'point-to-point',
   AIRPORT_PICKUP: 'airport-pickup',
