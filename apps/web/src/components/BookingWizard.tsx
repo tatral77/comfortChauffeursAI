@@ -53,22 +53,46 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   useEffect(() => { setMaxStep((m) => Math.max(m, step)); }, [step]);
   const wizardRef = useRef<HTMLDivElement>(null);
   // After a step changes, glide to the top of the booking form (not the top of the whole page) once the new step has been drawn.
+  const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const scrollAnim = useRef<number | null>(null);
+  // An even, eased glide to the top of the booking form. Any wheel, touch or key press by the customer stops it at once.
+  const glideTo = (target: number) => {
+    if (scrollAnim.current) cancelAnimationFrame(scrollAnim.current);
+    const from = window.scrollY;
+    const dist = target - from;
+    if (reducedMotion() || Math.abs(dist) < 4) { window.scrollTo(0, target); return; }
+    const ms = Math.min(650, 280 + Math.abs(dist) * 0.12);
+    const t0 = performance.now();
+    const stop = () => { if (scrollAnim.current) cancelAnimationFrame(scrollAnim.current); scrollAnim.current = null; };
+    ['wheel', 'touchstart', 'keydown'].forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }));
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms);
+      const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      window.scrollTo(0, from + dist * eased);
+      scrollAnim.current = p < 1 ? requestAnimationFrame(tick) : null;
+    };
+    scrollAnim.current = requestAnimationFrame(tick);
+  };
   const scrollToWizard = () => {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const el = wizardRef.current;
         if (!el) return;
-        const top = el.getBoundingClientRect().top + window.scrollY - 90;
-        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+        glideTo(Math.max(0, el.getBoundingClientRect().top + window.scrollY - 90));
       })
     );
+  };
+  // The current step fades out, the next one is drawn, and the page glides to it; the new step then fades in (see .booking-form in globals.css).
+  const [leaving, setLeaving] = useState(false);
+  const changeStep = (apply: () => void) => {
+    if (reducedMotion()) { apply(); scrollToWizard(); return; }
+    setLeaving(true);
+    window.setTimeout(() => { apply(); setLeaving(false); scrollToWizard(); }, 140);
   };
   const goToStep = (n: number) => {
     if (n === step || n > maxStep) return;
     setErrors([]);
-    setStep(n);
-    scrollToWizard();
+    changeStep(() => setStep(n));
   };
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -449,8 +473,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((prev) => Math.min(prev + 1, 5));
-      scrollToWizard();
+      changeStep(() => setStep((prev) => Math.min(prev + 1, 5)));
     } else {
       // The errors are listed at the top of the form: bring them into view.
       scrollToWizard();
@@ -459,8 +482,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
   const handleBack = () => {
     setErrors([]);
-    setStep((prev) => Math.max(prev - 1, 1));
-    scrollToWizard();
+    changeStep(() => setStep((prev) => Math.max(prev - 1, 1)));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -761,7 +783,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
 
       <ErrorSummary errors={errors} />
 
-      <form onSubmit={handleSubmit} noValidate className="booking-form">
+      <form onSubmit={handleSubmit} noValidate className={`booking-form${leaving ? " is-leaving" : ""}`}>
         {/* STEP 1: JOURNEY */}
         {step === 1 && (
           <div className="luxury-card" style={{ padding: '36px', backgroundColor: '#141A1F' }}>

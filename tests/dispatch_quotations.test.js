@@ -106,7 +106,7 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
   const jobRow = async (id) => (await q(`SELECT * FROM booking_jobs WHERE id = $1`, [id]))[0];
   const oppRow = async (id) => (await q(`SELECT * FROM opportunities WHERE id = $1`, [id]))[0];
   const publish = (job, extra = {}) =>
-    call('POST', `/api/v1/admin/jobs/${job.id}/opportunities`, ops, { mode: 'fixed_rate', offered_supplier_price_pence: 18000, group_id: group.id, instructions: 'Meet at arrivals', ...extra });
+    call('POST', `/api/v1/admin/jobs/${job.id}/opportunities`, ops, { mode: 'fixed_rate', offered_supplier_price_pence: 18000, group_id: group.id, instructions: 'Meet at arrivals', preferred_invite_minutes: 0, ...extra });
   const list = async (s) => (await call('GET', '/api/v1/supplier/opportunities', s.token)).body;
 
   // ---- group with A (preferred, company) and B (company) approved; C (independent) approved too
@@ -129,7 +129,10 @@ const msg = (r) => r.body?.error?.message || r.body?.message || r.text;
   await check('quotation validation: availability, fixed-rate jobs, vehicle ownership, whole pence', async () => {
     job1 = await newJob();
     const fixed = await publish(job1);
-    assert.strictEqual((await quote(A, fixed.body.id)).status, 400, 'fixed-rate jobs are accepted, not quoted');
+    // On a fixed-rate job a different price is a counter offer for the administrator to agree or refuse.
+    const counter = await quote(A, fixed.body.id);
+    assert.strictEqual(counter.status, 200, msg(counter));
+    assert.strictEqual((await q(`SELECT is_counter FROM supplier_quotations WHERE opportunity_id = $1 AND provider_id = $2`, [fixed.body.id, A.prov]))[0].is_counter, true, 'flagged as a counter offer');
     await call('POST', `/api/v1/admin/opportunities/${fixed.body.id}/withdraw`, ops, { reason: 'switching to quotations' });
     const r = await rfq(job1);
     assert.strictEqual(r.status, 201, msg(r));

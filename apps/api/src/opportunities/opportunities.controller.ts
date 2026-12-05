@@ -12,7 +12,9 @@ import {
   PreferredChauffeurDto,
   PublishOpportunityDto,
   DecisionDto,
-  SubmitQuotationDto
+  SubmitQuotationDto,
+  AcceptOpportunityDto,
+  FavouriteDto
 } from './dto/opportunities.dto';
 
 @Controller()
@@ -33,6 +35,22 @@ export class OpportunitiesController {
   @Put(['admin/dispatch-groups/:id', 'api/v1/admin/dispatch-groups/:id'])
   @Roles('admin')
   updateGroup(@Param('id', ParseIdPipe) id: string, @Body() dto: UpdateGroupDto) { return this.svc.updateGroup(id, dto); }
+
+  /** Vehicle models from the catalogue, for the "create a group" dropdown. */
+  @Get(['admin/dispatch-groups/models', 'api/v1/admin/dispatch-groups/models'])
+  @Roles('admin', 'operations')
+  models() { return this.svc.catalogueModels(); }
+
+  /** Re-checks every independent chauffeur's group memberships against their approved, active vehicles. */
+  @Post(['admin/dispatch-groups/reconcile', 'api/v1/admin/dispatch-groups/reconcile'])
+  @Roles('admin', 'operations')
+  reconcile() { return this.svc.reconcileAll(); }
+
+  @Put(['admin/suppliers/:providerId/favourite', 'api/v1/admin/suppliers/:providerId/favourite'])
+  @Roles('admin', 'operations')
+  favourite(@Param('providerId', ParseIdPipe) providerId: string, @Body() dto: FavouriteDto, @Request() req: any) {
+    return this.svc.setFavourite(providerId, dto.favourite, req.user.id);
+  }
 
   @Get(['admin/dispatch-groups/:id/members', 'api/v1/admin/dispatch-groups/:id/members'])
   @Roles('admin', 'operations')
@@ -134,7 +152,7 @@ export class OpportunitiesController {
   quote(@Param('id', ParseIdPipe) id: string, @Body() dto: SubmitQuotationDto, @Request() req: any) { return this.svc.submitQuotation(req.user.id, id, dto); }
 
   @Post(['supplier/opportunities/:id/accept', 'api/v1/supplier/opportunities/:id/accept'])
-  accept(@Param('id', ParseIdPipe) id: string, @Request() req: any) { return this.svc.acceptAsSupplier(req.user.id, id); }
+  accept(@Param('id', ParseIdPipe) id: string, @Body() dto: AcceptOpportunityDto, @Request() req: any) { return this.svc.acceptAsSupplier(req.user.id, id, dto?.vehicle_id); }
 
   @Post(['supplier/opportunities/:id/withdraw-response', 'api/v1/supplier/opportunities/:id/withdraw-response'])
   withdrawResponse(@Param('id', ParseIdPipe) id: string, @Request() req: any) { return this.svc.withdrawResponse(req.user.id, id); }

@@ -97,6 +97,11 @@ export class ExpenseDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  /** The day the cost was incurred (YYYY-MM-DD). Defaults to today. */
+  @IsOptional()
+  @IsString()
+  expense_date?: string;
 }
 
 export class CreateLeaveRequestDto {

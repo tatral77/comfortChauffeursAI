@@ -10,6 +10,19 @@ const lab: React.CSSProperties = { color: '#9CA3AF', fontSize: '0.8rem', display
 const fld: React.CSSProperties = { padding: '8px', background: '#1F2937', border: '1px solid #374151', color: '#F3F4F6', borderRadius: '6px' };
 const card: React.CSSProperties = { background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '18px' };
 
+interface VehicleOption { id: string; registration: string; make: string; model: string }
+interface ApplyOptions { vehicles: VehicleOption[] }
+interface ApplyTarget { id: string; reference: string; mode?: string; offeredSupplierPricePence?: number | null; includedCharges?: { congestionCharge?: boolean; parking?: boolean; tolls?: boolean } }
+/** What the published rate already covers, shown before the chauffeur applies. */
+function IncludedCharges({ c }: { c?: { congestionCharge?: boolean; parking?: boolean; tolls?: boolean } }) {
+  const names = [c?.congestionCharge && 'congestion charge', c?.parking && 'parking fees', c?.tolls && 'tolls'].filter(Boolean) as string[];
+  return (
+    <div style={{ color: names.length ? '#FBBF24' : '#9CA3AF', fontSize: '0.85rem', marginTop: '6px' }}>
+      {names.length ? `Included in this rate (not paid on top): ${names.join(', ')}.` : 'Nothing extra is included: congestion charge, parking and tolls are paid back when approved.'}
+    </div>
+  );
+}
+
 /**
  * Jobs offered to a supplier. The list refreshes every 20 seconds, so a job awarded elsewhere leaves "Available" and shows
  * a temporary "Assigned" card. Customer details and exact addresses are never part of this data.
@@ -35,13 +48,33 @@ export default function SupplierOpportunities({ title }: { title: string }) {
     return () => clearInterval(t);
   }, [load]);
 
-  async function accept(o: any) {
+  // Applying at the published rate: the chauffeur first picks which of their approved vehicles will do the job.
+  const [applying, setApplying] = useState<ApplyTarget | null>(null);
+  const [applyOptions, setApplyOptions] = useState<ApplyOptions | null>(null);
+  const [applyVehicle, setApplyVehicle] = useState('');
+
+  async function openApply(o: ApplyTarget) {
+    setApplying(o);
+    setApplyOptions(null);
+    setApplyVehicle('');
+    try {
+      const opts = await getSupplierOptions(o.id);
+      setApplyOptions(opts);
+      setApplyVehicle(opts.vehicles[0]?.id || '');
+    } catch (e: any) {
+      setError(e.message || 'Could not load your vehicles.');
+      setApplying(null);
+    }
+  }
+
+  async function accept(o: ApplyTarget, vehicleId?: string) {
     setBusy(o.id);
     setNotice('');
     setError('');
     try {
-      const r = await acceptSupplierOpportunity(o.id);
+      const r = await acceptSupplierOpportunity(o.id, vehicleId);
       setNotice(r.message || 'Done.');
+      setApplying(null);
     } catch (e: any) {
       setError(e.message || 'Could not accept this job.');
     } finally {
@@ -51,14 +84,15 @@ export default function SupplierOpportunities({ title }: { title: string }) {
   }
 
   // ---- quotation form
-  const [quoting, setQuoting] = useState<any | null>(null);
+  const [quoting, setQuoting] = useState<ApplyTarget | null>(null);
   const [options, setOptions] = useState<any | null>(null);
   const emptyForm = { pounds: '', vat: 'not_registered', vehicle: '', chauffeur: '', waiting: '', included: '', conditions: '', notes: '', expires: '', available: false };
   const [form, setForm] = useState(emptyForm);
 
-  async function openQuote(o: any) {
+  async function openQuote(o: ApplyTarget) {
+    setApplying(null);
     setQuoting(o);
-    setForm(emptyForm);
+    setForm(o.mode === 'fixed_rate' ? { ...emptyForm, available: true } : emptyForm);
     setOptions(null);
     try {
       const opts = await getSupplierOptions(o.id);
@@ -144,20 +178,22 @@ export default function SupplierOpportunities({ title }: { title: string }) {
               {o.estimatedDurationMinutes ? ` • about ${Math.round((o.estimatedDurationMinutes / 60) * 10) / 10} h` : ''}
             </div>
             {o.instructions && <div style={{ color: '#D1D5DB', fontSize: '0.85rem', marginTop: '6px' }}>{o.instructions}</div>}
+            <IncludedCharges c={o.includedCharges} />
             <div style={{ color: '#9CA3AF', fontSize: '0.8rem', marginTop: '6px' }}>
               Customer payment: {o.customerPaymentCollector === 'supplier' ? 'you collect it' : o.customerPaymentCollector === 'company' ? 'Comfort Chauffeurs collects it' : 'to be confirmed'}
             </div>
             {o.mode === 'fixed_rate' ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>
                 <div style={{ color: '#81C784', fontWeight: 800, fontSize: '1.2rem' }}>{o.offeredSupplierPricePence != null ? gbp(o.offeredSupplierPricePence) : ''}</div>
-                {o.myResponse === 'submitted' ? (
+                {o.myResponse === 'submitted' || o.myResponse === 'revised' ? (
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <span style={{ color: '#D7B65D' }}>Accepted, waiting for approval</span>
+                    <span style={{ color: '#D7B65D' }}>Applied, waiting for the office</span>
+                    <button disabled={busy !== null} onClick={() => openApply(o)} style={{ background: 'transparent', border: '1px solid #4B5563', color: '#D7B65D', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Change</button>
                     <button disabled={busy === o.id} onClick={() => withdraw(o)} style={{ background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Withdraw</button>
                   </div>
                 ) : (
-                  <button disabled={busy !== null} onClick={() => accept(o)} style={{ background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: busy ? 'not-allowed' : 'pointer' }}>
-                    {busy === o.id ? 'Sending...' : o.acceptanceMethod === 'first_accept' ? 'Accept this job' : 'Accept (needs approval)'}
+                  <button disabled={busy !== null} onClick={() => openApply(o)} style={{ background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: busy ? 'not-allowed' : 'pointer' }}>
+                    {o.acceptanceMethod === 'first_accept' ? 'Take this job' : 'Apply for this job'}
                   </button>
                 )}
               </div>
@@ -178,13 +214,40 @@ export default function SupplierOpportunities({ title }: { title: string }) {
       </div>
 
 
+      {applying && (
+        <div role="dialog" aria-modal="true" aria-label="Apply for this job" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' }}>
+          <div style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '480px', display: 'grid', gap: '12px' }}>
+            <h3 style={{ color: '#F3F4F6', margin: 0 }}>Apply for {applying.reference}</h3>
+            <div style={{ color: '#E5E7EB' }}>Published rate: <strong style={{ color: '#81C784' }}>{applying.offeredSupplierPricePence != null ? gbp(applying.offeredSupplierPricePence) : '-'}</strong></div>
+            <IncludedCharges c={applying.includedCharges} />
+            {!applyOptions ? <LoadingState message="Loading your vehicles..." /> : (
+              <>
+                <label style={lab}>Vehicle you will drive
+                  <select value={applyVehicle} onChange={(e) => setApplyVehicle(e.target.value)} style={fld}>
+                    {applyOptions.vehicles.length === 0 && <option value="">No approved vehicle fits this job</option>}
+                    {applyOptions.vehicles.map((v) => <option key={v.id} value={v.id}>{v.registration} - {v.make} {v.model}</option>)}
+                  </select>
+                </label>
+                <button disabled={busy !== null || !applyVehicle} onClick={() => accept(applying, applyVehicle)} style={{ background: '#D7B65D', color: '#0E1217', fontWeight: 700, border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', opacity: !applyVehicle ? 0.5 : 1 }}>
+                  {busy === applying.id ? 'Sending...' : `Accept ${applying.offeredSupplierPricePence != null ? gbp(applying.offeredSupplierPricePence) : 'the rate'}`}
+                </button>
+                <button disabled={busy !== null} onClick={() => openQuote(applying)} style={{ background: 'transparent', border: '1px solid #D7B65D', color: '#D7B65D', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer' }}>
+                  Propose a different rate
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => setApplying(null)} style={{ background: 'transparent', border: '1px solid #4B5563', color: '#9CA3AF', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
       {quoting && (
         <div role="dialog" aria-modal="true" aria-label="Send a quotation" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' }}>
           <form onSubmit={sendQuote} style={{ background: '#161C24', border: '1px solid #374151', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '560px', maxHeight: '92vh', overflowY: 'auto', display: 'grid', gap: '12px' }}>
             <h3 style={{ color: '#F3F4F6', margin: 0 }}>Quotation for {quoting.reference}</h3>
             {!options ? <LoadingState message="Loading your vehicles..." /> : (
               <>
-                <label style={lab}>Your price before VAT (£)
+                <label style={lab}>{quoting.mode === 'fixed_rate' ? 'The rate you propose (£)' : 'Your price before VAT (£)'}
                   <input required inputMode="decimal" value={form.pounds} onChange={(e) => setForm({ ...form, pounds: e.target.value })} placeholder="150.00" style={fld} />
                 </label>
                 <label style={lab}>VAT

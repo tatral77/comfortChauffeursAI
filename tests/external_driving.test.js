@@ -118,6 +118,11 @@ async function call(method, path, token, body) {
 
   await check('they run the ride: acknowledge, en route, arrived, onboard, complete', async () => {
     for (const action of ['acknowledged', 'en_route', 'arrived', 'passenger_onboard', 'completed']) {
+      if (action === 'completed') {
+        const blocked = await call('POST', `/api/v1/chauffeur/jobs/${J1.job}/actions/completed`, A.token, {});
+        assert.strictEqual(blocked.status, 400, 'completion needs the expenses confirmation');
+        assert([200, 201].includes((await call('POST', `/api/v1/chauffeur/jobs/${J1.job}/expenses-confirmation`, A.token, { no_expenses: true })).status));
+      }
       const r = await call('POST', `/api/v1/chauffeur/jobs/${J1.job}/actions/${action}`, A.token, {});
       assert([200, 201].includes(r.status), `${action}: ${r.text}`);
     }

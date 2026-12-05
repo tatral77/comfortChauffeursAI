@@ -186,6 +186,11 @@ export class ChauffeursService {
       );
     }
 
+    // A job given to a supplier cannot be completed until the chauffeur confirms their expenses are all entered (or that there were none).
+    if (action === 'completed' && job.assigned_provider_id && !job.expenses_confirmation) {
+      throw new BadRequestException('Before completing, confirm that all your expenses are entered, or that you had none.');
+    }
+
     // The server checks the time the phone reports: not in the future, and flagged for review when it looks odd.
     const occurredAt = dto.occurred_at ? new Date(dto.occurred_at) : new Date();
     if (Number.isNaN(occurredAt.getTime())) throw new BadRequestException('occurred_at is not a valid time.');
@@ -413,25 +418,54 @@ export class ChauffeursService {
     );
     if (mine.rows.length === 0) throw new ForbiddenException('That job is not one of yours.');
 
+    // Every cost is logged, even one the agreed rate already covers. A covered cost adds nothing to the payout and needs no review;
+    // anything else goes to the office, and only an approved claim is added to what the chauffeur is paid.
+    const terms = (await this.db.query(`SELECT agreed_terms FROM booking_jobs WHERE id = $1`, [dto.job_id])).rows[0]?.agreed_terms || {};
+    const included = terms.includedCharges || {};
+    const key = ({ congestion_charge: 'congestionCharge', parking: 'parking', toll: 'tolls' } as Record<string, string>)[dto.category];
+    const covered = !!(key && included[key]);
+    let spentOn = new Date().toISOString().slice(0, 10);
+    if ((dto as any).expense_date) {
+      const d = new Date((dto as any).expense_date);
+      if (Number.isNaN(d.getTime()) || d.getTime() > Date.now() + 86400000) throw new BadRequestException('The expense date is not valid.');
+      spentOn = d.toISOString().slice(0, 10);
+    }
     const res = await this.db.query(
       `INSERT INTO approved_expenses (
-        job_id, chauffeur_id, category, amount_pence, receipt_reference, status, notes
-      ) VALUES ($1, $2, $3, $4, $5, 'submitted', $6)
+        job_id, chauffeur_id, category, amount_pence, receipt_reference, status, notes, covered_by_rate, expense_date
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *;`,
-      [dto.job_id, chauffeur.id, dto.category, amount, dto.receipt_reference || null, (dto as any).notes || null]
+      [dto.job_id, chauffeur.id, dto.category, amount, dto.receipt_reference || null, covered ? 'covered' : 'submitted', (dto as any).notes || null, covered, spentOn]
     );
-    this.notifications
-      .notifyRoles({ title: 'Expense to review', body: `${chauffeur.callsign} claimed £${(amount / 100).toFixed(2)} (${dto.category}).`, category: 'alert', route: '/(admin)/payments' })
-      .catch(() => undefined);
+    if (!covered) {
+      this.notifications
+        .notifyRoles({ title: 'Expense to review', body: `${chauffeur.callsign} claimed £${(amount / 100).toFixed(2)} (${dto.category}).`, category: 'alert', route: '/(admin)/payments' })
+        .catch(() => undefined);
+    }
 
-    return res.rows[0];
+    return { ...res.rows[0], covered_by_rate: covered, message: covered ? 'Logged. The agreed rate already covers this, so nothing is added to your pay.' : undefined };
+  }
+
+  /**
+   * Before completing a job given to a supplier, the chauffeur confirms every expense is entered, or that there were none.
+   * "None" is refused when expenses exist, and "entered" when there are none, so the confirmation is always true.
+   */
+  async confirmExpenses(userId: string, jobId: string, noExpenses: boolean) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+    const mine = await this.db.query(`SELECT id FROM booking_jobs WHERE id = $1 AND assigned_chauffeur_id = $2`, [jobId, chauffeur.id]);
+    if (mine.rows.length === 0) throw new ForbiddenException('That job is not one of yours.');
+    const n = Number((await this.db.query(`SELECT COUNT(*)::int AS n FROM approved_expenses WHERE job_id = $1 AND chauffeur_id = $2 AND status <> 'rejected'`, [jobId, chauffeur.id])).rows[0].n);
+    if (noExpenses && n > 0) throw new BadRequestException(`You have logged ${n} expense${n === 1 ? '' : 's'} for this job, so you cannot say there were none.`);
+    if (!noExpenses && n === 0) throw new BadRequestException('You have not logged any expense for this job. Add them, or confirm there were none.');
+    await this.db.query(`UPDATE booking_jobs SET expenses_confirmation = $2, expenses_confirmed_at = NOW() WHERE id = $1`, [jobId, noExpenses ? 'none' : 'entered']);
+    return { jobId, confirmation: noExpenses ? 'none' : 'entered', expenses: n };
   }
 
   async getMyExpenses(userId: string) {
     const chauffeur = await this.getChauffeurByUserId(userId);
     return (
       await this.db.query(
-        `SELECT e.id, e.job_id, b.public_reference, e.category, e.amount_pence, e.receipt_reference, e.status, e.decision_note, e.reimbursed_at, e.created_at
+        `SELECT e.id, e.job_id, b.public_reference, e.category, e.amount_pence, e.receipt_reference, e.status, e.covered_by_rate, e.expense_date, e.decision_note, e.reimbursed_at, e.created_at
          FROM approved_expenses e JOIN booking_jobs j ON j.id = e.job_id JOIN bookings b ON b.id = j.booking_id
          WHERE e.chauffeur_id = $1 ORDER BY e.created_at DESC LIMIT 100`,
         [chauffeur.id]
@@ -443,7 +477,7 @@ export class ChauffeursService {
     return (
       await this.db.query(
         `SELECT e.id, e.job_id, b.public_reference, c.callsign, c.full_name, c.engagement, e.category, e.amount_pence, e.receipt_reference, e.notes,
-                e.status, e.decision_note, e.decided_at, e.reimbursed_at, e.reimbursement_reference, e.created_at
+                e.status, e.covered_by_rate, e.expense_date, e.decision_note, e.decided_at, e.reimbursed_at, e.reimbursement_reference, e.created_at
          FROM approved_expenses e JOIN chauffeurs c ON c.id = e.chauffeur_id JOIN booking_jobs j ON j.id = e.job_id JOIN bookings b ON b.id = j.booking_id
          WHERE ($1::text IS NULL OR e.status = $1) ORDER BY e.created_at DESC LIMIT 300`,
         [status || null]

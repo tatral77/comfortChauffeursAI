@@ -30,7 +30,7 @@ interface Job {
  */
 export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense'>('');
+  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense' | 'confirm'>('');
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [reason, setReason] = useState('');
   const [cat, setCat] = useState<string>('parking');
@@ -77,7 +77,7 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
         <PrimaryButton
           title={step.label}
           disabled={busy}
-          onPress={() => run(() => post(`/chauffeur/jobs/${job.id}/actions/${step.action}`, { client_event_id: newEventId() }), 'Updated.')}
+          onPress={() => (step.action === 'completed' ? setPanel('confirm') : run(() => post(`/chauffeur/jobs/${job.id}/actions/${step.action}`, { client_event_id: newEventId() }), 'Updated.'))}
         />
       )}
       {!!job.driver && !finished && status !== 'planned' && status !== 'passenger_onboard' && status !== 'in_progress' && (
@@ -89,6 +89,25 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
         >
           <Text style={s.link}>Passenger did not show</Text>
         </TouchableOpacity>
+      )}
+
+      {panel === 'confirm' && (
+        <View style={{ gap: 6 }}>
+          <Text style={s.meta}>Before you finish: have you entered every expense for this job? Costs the rate already covers still need logging.</Text>
+          {([['I HAVE ENTERED ALL MY EXPENSES', false], ['I HAD NO EXPENSES', true]] as Array<[string, boolean]>).map(([label, none]) => (
+            <PrimaryButton
+              key={label}
+              title={label}
+              disabled={busy}
+              onPress={() => run(async () => {
+                await post(`/chauffeur/jobs/${job.id}/expenses-confirmation`, { no_expenses: none });
+                await post(`/chauffeur/jobs/${job.id}/actions/completed`, { client_event_id: newEventId() });
+              }, 'Job completed.')}
+            />
+          ))}
+          <TouchableOpacity onPress={() => setPanel('expense')}><Text style={s.link}>Add an expense first</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setPanel('')}><Text style={s.link}>Cancel</Text></TouchableOpacity>
+        </View>
       )}
 
       {!finished && ['planned', 'acknowledged'].includes(status) && panel !== 'back' && (

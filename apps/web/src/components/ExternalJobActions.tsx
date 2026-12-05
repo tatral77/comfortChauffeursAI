@@ -23,7 +23,7 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 
 /** What a freelance chauffeur does with a job they won: pick their vehicle, run the ride, hand it back before it starts, claim an expense. */
 export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: () => void }) {
-  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense'>('');
+  const [panel, setPanel] = useState<'' | 'vehicle' | 'back' | 'expense' | 'confirm'>('');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [reason, setReason] = useState('');
   const [cat, setCat] = useState('parking');
@@ -68,7 +68,11 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {!job.driver && !finished && <button style={btn} disabled={busy} onClick={openVehicles}>Choose my vehicle and drive this job</button>}
         {!!job.driver && !finished && step && (
-          <button style={btn} disabled={busy} onClick={() => run(() => dispatchRequest('POST', `/chauffeur/jobs/${job.id}/actions/${step.action}`, { client_event_id: eventId() }), 'Updated.')}>
+          <button
+            style={btn}
+            disabled={busy}
+            onClick={() => (step.action === 'completed' ? setPanel('confirm') : run(() => dispatchRequest('POST', `/chauffeur/jobs/${job.id}/actions/${step.action}`, { client_event_id: eventId() }), 'Updated.'))}
+          >
             {step.label}
           </button>
         )}
@@ -97,6 +101,31 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
         </div>
       )}
 
+      {panel === 'confirm' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ color: '#E5E7EB' }}>Before you finish: have you entered every expense for this job (parking, tolls, congestion charge)? Costs the rate already covers still need logging.</span>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {([['I have entered all my expenses', false], ['I had no expenses', true]] as Array<[string, boolean]>).map(([label, none]) => (
+              <button
+                key={label}
+                style={btn}
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await dispatchRequest('POST', `/chauffeur/jobs/${job.id}/expenses-confirmation`, { no_expenses: none });
+                    await dispatchRequest('POST', `/chauffeur/jobs/${job.id}/actions/completed`, { client_event_id: eventId() });
+                  }, 'Job completed.')
+                }
+              >
+                {label}
+              </button>
+            ))}
+            <button style={ghost} onClick={() => setPanel('expense')}>Add an expense first</button>
+            <button style={ghost} onClick={() => setPanel('')}>Cancel</button>
+          </div>
+        </div>
+      )}
+
       {panel === 'back' && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <input style={{ ...field, flex: 1, minWidth: 240 }} placeholder="Why can you not do it?" value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -113,7 +142,7 @@ export function ExternalJobActions({ job, onChanged }: { job: Job; onChanged: ()
           <button
             style={btn}
             disabled={busy || !(Number(amount) > 0)}
-            onClick={() => run(() => dispatchRequest('POST', '/chauffeur/expenses', { job_id: job.id, category: cat, amount_pence: Math.round(Number(amount) * 100), receipt_reference: receipt || undefined }), 'Sent. The office will approve it and pay you back.')}
+            onClick={() => run(() => dispatchRequest('POST', '/chauffeur/expenses', { job_id: job.id, category: cat, amount_pence: Math.round(Number(amount) * 100), receipt_reference: receipt || undefined }), 'Logged. If the rate already covers it nothing is added; otherwise the office will review it.')}
           >
             Send to the office
           </button>

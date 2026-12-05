@@ -22,6 +22,13 @@ export class LedgerController {
   @Post(['collections/jobs/:jobId', 'api/v1/collections/jobs/:jobId'])
   declare(@Param('jobId', ParseIdPipe) jobId: string, @Body() dto: DeclareCollectionDto, @Request() req: any) { return this.accounts.declare(req.user.id, jobId, dto); }
 
+  @Get(['supplier/balance', 'api/v1/supplier/balance'])
+  myBalance(@Request() req: any) { return this.accounts.myChauffeurBalance(req.user.id); }
+
+  @Get(['admin/finance/suppliers/:id/balance', 'api/v1/admin/finance/suppliers/:id/balance'])
+  @Roles('admin', 'finance')
+  balance(@Param('id', ParseIdPipe) id: string) { return this.accounts.chauffeurBalance(id); }
+
   @Get(['supplier/account', 'api/v1/supplier/account'])
   myAccount(@Request() req: any) { return this.accounts.myAccount(req.user.id); }
 

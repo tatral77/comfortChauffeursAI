@@ -84,6 +84,12 @@ export class ChauffeursController {
     return this.chauffeursService.getProfile(req.user.id);
   }
 
+  @Post(['chauffeur/jobs/:id/expenses-confirmation', 'api/v1/chauffeur/jobs/:id/expenses-confirmation'])
+  @Roles('company_chauffeur', 'external_chauffeur')
+  async confirmExpenses(@Param('id') id: string, @Body() body: { no_expenses?: boolean }, @Request() req: any) {
+    return this.chauffeursService.confirmExpenses(req.user.id, id, !!body?.no_expenses);
+  }
+
   @Get(['chauffeur/expenses', 'api/v1/chauffeur/expenses'])
   @Roles('company_chauffeur', 'external_chauffeur')
   async myExpenses(@Request() req: any) {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { ChauffeurBalance } from '@/components/ChauffeurBalance';
 import { getMyEarnings, updateBankDetails } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
 import { useLiveTick } from '@/lib/useLiveTick';
@@ -66,6 +67,11 @@ export default function ExternalChauffeurEarnings() {
           Transparent breakdown of completed assignments, approved disbursements, and manual verified settlement batches.
         </p>
       </div>
+
+      <section style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '10px', padding: '18px', marginBottom: '24px' }}>
+        <h2 style={{ color: '#D7B65D', fontSize: '1rem', letterSpacing: '0.1em', margin: '0 0 10px 0' }}>BALANCE WITH COMFORT CHAUFFEURS</h2>
+        <ChauffeurBalance />
+      </section>
 
       {message && (
         <div style={{ background: '#064E3B', color: '#A7F3D0', padding: '12px 18px', borderRadius: '6px', marginBottom: '20px' }}>

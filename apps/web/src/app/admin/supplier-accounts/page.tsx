@@ -1,5 +1,6 @@
 'use client';
 
+import { ChauffeurBalance } from '@/components/ChauffeurBalance';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   listSupplierAccounts, getSupplierAccount, getSupplierStatement, listSupplierSettlements, listCollections, decideCollection,
@@ -96,6 +97,10 @@ export default function SupplierAccountsPage() {
                 <div style={{ color: '#E5E7EB', fontSize: '0.8rem', marginTop: '6px' }}>
                   Earned (company owes) {gbp(acct.companyOwesSupplierPence)} • Customer money held (supplier owes) {gbp(acct.supplierOwesCompanyPence)} • Disputed, not in balance {gbp(acct.disputed.collectionsDisputedPence)} • To verify {gbp(acct.awaitingVerification.pence)}
                 </div>
+                <details style={{ margin: '10px 0' }}>
+                  <summary style={{ cursor: 'pointer', color: '#D7B65D' }}>Booking-by-booking balance (agreed rate, expenses, collections, payments)</summary>
+                  <div style={{ marginTop: '8px' }}><ChauffeurBalance providerId={acct.supplier.id} /></div>
+                </details>
                 <div style={{ color: '#9CA3AF', fontSize: '0.78rem', marginTop: '4px' }}>
                   Opening {signed(acct.lines.openingBalance)} • Earnings {signed(acct.lines.supplierEarnings)} • Waiting {signed(acct.lines.waitingCompensation)} • Customer money collected {signed(acct.lines.customerFundsCollected)} • Remittances {signed(acct.lines.supplierRemittances)} • Payments to supplier {signed(acct.lines.companyPayments)} • Adjustments {signed(acct.lines.adjustments)}
                 </div>

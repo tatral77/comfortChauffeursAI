@@ -103,6 +103,96 @@ export class OpportunitiesService {
     return { eligible: reasons.length === 0, reasons, vehicles: matching, provider };
   }
 
+  /** Every group an opportunity was published to (older ones only have the primary group_id). */
+  private async groupsFor(db: Db, opp: { id: string; group_id?: string | null }): Promise<GroupRow[]> {
+    const r = await db.query(`SELECT g.* FROM opportunity_groups og JOIN dispatch_groups g ON g.id = og.group_id WHERE og.opportunity_id = $1 ORDER BY g.name`, [opp.id]);
+    if (r.rows.length) return r.rows;
+    return opp.group_id ? [await this.groupOrThrow(db, opp.group_id)] : [];
+  }
+
+  /**
+   * Can this supplier take a job published to these groups? It must be an approved member of at least one of them and eligible there.
+   * The vehicles returned are the ones that fit any group it qualifies in, so a chauffeur with an E-Class and an S-Class sees both
+   * on a job posted to both groups, and the job is still listed once.
+   */
+  private async eligibleAcross(db: Db, providerId: string, groups: GroupRow[]) {
+    if (groups.length === 0) return { eligible: true, member: true, reasons: [] as string[], vehicles: null as any[] | null };
+    const reasons: string[] = [];
+    const vehicles = new Map<string, any>();
+    let ok = false;
+    let member = false;
+    for (const g of groups) {
+      const mem = await db.query(`SELECT status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [g.id, providerId]);
+      if (mem.rows[0]?.status !== 'approved') { reasons.push(`Not approved for ${g.name}`); continue; }
+      member = true;
+      const e = await this.providerEligibility(db, providerId, g);
+      if (!e.eligible) { reasons.push(...e.reasons); continue; }
+      ok = true;
+      for (const v of e.vehicles) vehicles.set(v.id, v);
+    }
+    return { eligible: ok, member, reasons: [...new Set(reasons)], vehicles: [...vehicles.values()] };
+  }
+
+  /**
+   * Keeps an independent chauffeur's model-group memberships in step with their approved, active vehicles.
+   * An approved vehicle of a model puts them in that model's group; they stay while any other vehicle of that model remains.
+   * Only memberships made here are ever removed here: a decision by staff (suspended, removed, manually added) is left alone.
+   */
+  async reconcileProvider(providerId: string) {
+    return this.reconcileMemberships(providerId);
+  }
+
+  /** Runs the same check for every independent chauffeur. One set-based pass, so it stays quick however many there are. */
+  async reconcileAll() {
+    return this.reconcileMemberships(null);
+  }
+
+  private async reconcileMemberships(providerId: string | null) {
+    const N = (x: string) => `LOWER(REGEXP_REPLACE(COALESCE(${x}, ''), '[^a-zA-Z0-9]', '', 'g'))`;
+    // Who has an approved, active, in-date vehicle that fits each model group (the same fit rule providerEligibility uses).
+    const fit = `
+      SELECT DISTINCT g.id AS group_id, p.id AS provider_id
+      FROM dispatch_groups g
+      JOIN providers p ON p.type = 'independent_chauffeur' AND p.status = 'active' AND ($1::uuid IS NULL OR p.id = $1::uuid)
+      JOIN provider_resource_links l ON l.provider_id = p.id AND l.status = 'approved' AND l.vehicle_id IS NOT NULL
+      JOIN physical_vehicles pv ON pv.id = l.vehicle_id
+      LEFT JOIN vehicles v ON v.id = pv.marketing_vehicle_id
+      WHERE g.is_active AND g.auto_membership AND g.vehicle_model IS NOT NULL
+        AND pv.operating_status = 'active'
+        AND pv.mot_expiry_date >= CURRENT_DATE AND pv.insurance_expiry_date >= CURRENT_DATE AND pv.phv_licence_expiry_date >= CURRENT_DATE
+        AND (g.vehicle_category IS NULL OR ${N('v.category')} LIKE '%' || ${N('g.vehicle_category')} || '%')
+        AND (g.vehicle_make IS NULL OR ${N('pv.make')} LIKE '%' || ${N('g.vehicle_make')} || '%')
+        AND ${N('pv.model')} LIKE '%' || ${N('g.vehicle_model')} || '%'`;
+    const added = await this.db.query(
+      `WITH fit AS (${fit})
+       INSERT INTO dispatch_group_members (group_id, provider_id, status, auto_managed, approved_at)
+       SELECT group_id, provider_id, 'approved', TRUE, NOW() FROM fit
+       ON CONFLICT (group_id, provider_id) DO UPDATE
+         SET status = 'approved', suspended_reason = NULL, approved_at = NOW(), updated_at = NOW()
+         WHERE dispatch_group_members.auto_managed AND dispatch_group_members.status <> 'approved'`,
+      [providerId]
+    );
+    // Only memberships made here are ever taken away here; a staff decision (suspended, removed, added by hand) is left alone.
+    const removed = await this.db.query(
+      `WITH fit AS (${fit})
+       UPDATE dispatch_group_members m SET status = 'removed', is_preferred = FALSE, suspended_reason = 'No approved, active vehicle of this model', updated_at = NOW()
+       FROM dispatch_groups g
+       WHERE g.id = m.group_id AND g.is_active AND g.auto_membership AND g.vehicle_model IS NOT NULL
+         AND m.auto_managed AND m.status = 'approved' AND ($1::uuid IS NULL OR m.provider_id = $1::uuid)
+         AND NOT EXISTS (SELECT 1 FROM fit WHERE fit.group_id = m.group_id AND fit.provider_id = m.provider_id)`,
+      [providerId]
+    );
+    return { added: added.rowCount || 0, removed: removed.rowCount || 0 };
+  }
+
+  /** Marks a chauffeur as a favourite: they see jobs first, in every group where they have an eligible vehicle. */
+  async setFavourite(providerId: string, favourite: boolean, actorId: string) {
+    const r = await this.db.query(`UPDATE providers SET is_favourite = $2, updated_at = NOW() WHERE id = $1 RETURNING id, business_name, is_favourite`, [providerId, favourite]);
+    if (r.rows.length === 0) throw new NotFoundException('Supplier not found.');
+    await this.auditEvent(actorId, 'supplier', providerId, favourite ? 'supplier.favourite_set' : 'supplier.favourite_cleared', {});
+    return r.rows[0];
+  }
+
   private async supplierFor(db: Db, userId: string) {
     const res = await db.query(
       `SELECT pm.provider_id, pm.role AS member_role, p.type AS provider_type, p.status AS provider_status, p.business_name
@@ -142,7 +232,17 @@ export class OpportunitiesService {
     return r.rows[0];
   }
 
+  /** There is one group per vehicle model. Make and model are compared ignoring case and punctuation. */
+  private async assertOneGroupPerModel(make: string | null | undefined, model: string | null | undefined, exceptId?: string) {
+    if (!model) return;
+    const key = norm(`${make || ''}${model}`);
+    const rows = await this.db.query(`SELECT id, name, vehicle_make, vehicle_model FROM dispatch_groups WHERE vehicle_model IS NOT NULL`);
+    const clash = rows.rows.find((g: any) => g.id !== exceptId && norm(`${g.vehicle_make || ''}${g.vehicle_model}`) === key);
+    if (clash) throw new ConflictException(`There is already a group for this model: "${clash.name}". Each vehicle model has one group.`);
+  }
+
   async createGroup(dto: CreateGroupDto) {
+    await this.assertOneGroupPerModel(dto.vehicle_make, dto.vehicle_model);
     let slug = slugify(dto.name) || 'group';
     const clash = await this.db.query(`SELECT 1 FROM dispatch_groups WHERE slug = $1`, [slug]);
     if (clash.rows.length) slug = `${slug}-${randomBytes(2).toString('hex')}`;
@@ -152,11 +252,29 @@ export class OpportunitiesService {
       [slug, dto.name.trim(), dto.description || null, dto.vehicle_category || null, dto.vehicle_make || null, dto.vehicle_model || null,
         dto.service_area || null, dto.auto_membership ?? true, dto.is_active ?? true]
     );
+    // A group created later takes in the chauffeurs who already have an approved vehicle of that model.
+    if (r.rows[0].vehicle_model && r.rows[0].auto_membership && r.rows[0].is_active) await this.reconcileAll();
     return r.rows[0];
   }
 
+  /** The vehicle models in the catalogue, for the group dropdown. Models that already have a group are marked. */
+  async catalogueModels() {
+    const veh = await this.db.query(`SELECT DISTINCT display_name, category FROM vehicles ORDER BY display_name`);
+    const groups = await this.db.query(`SELECT id, name, vehicle_make, vehicle_model FROM dispatch_groups WHERE vehicle_model IS NOT NULL`);
+    return veh.rows.map((v: any) => {
+      const key = norm(v.display_name);
+      const g = groups.rows.find((x: any) => norm(`${x.vehicle_make || ''}${x.vehicle_model}`) === key || norm(x.vehicle_model) === key);
+      // "Mercedes-Benz E-Class" -> make "Mercedes-Benz", model "E-Class". Staff can still correct them after choosing.
+      const parts = String(v.display_name).trim().split(/\s+/);
+      return { name: v.display_name, category: v.category, make: parts.length > 1 ? parts[0] : null, model: parts.length > 1 ? parts.slice(1).join(' ') : parts[0], groupId: g?.id || null, groupName: g?.name || null };
+    });
+  }
+
   async updateGroup(id: string, dto: UpdateGroupDto) {
-    await this.groupOrThrow(this.db, id);
+    const existing = await this.groupOrThrow(this.db, id);
+    if (dto.vehicle_model !== undefined || dto.vehicle_make !== undefined) {
+      await this.assertOneGroupPerModel(dto.vehicle_make ?? existing.vehicle_make, dto.vehicle_model ?? existing.vehicle_model, id);
+    }
     const sets: string[] = ['updated_at = NOW()'];
     const params: unknown[] = [];
     for (const [k, v] of Object.entries(dto)) {
@@ -172,7 +290,7 @@ export class OpportunitiesService {
   async listMembers(groupId: string) {
     const group = await this.groupOrThrow(this.db, groupId);
     const res = await this.db.query(
-      `SELECT m.*, p.business_name, p.trading_name, p.type AS provider_type, p.status AS provider_status
+      `SELECT m.*, p.business_name, p.trading_name, p.type AS provider_type, p.status AS provider_status, p.is_favourite
        FROM dispatch_group_members m JOIN providers p ON p.id = m.provider_id
        WHERE m.group_id = $1
        ORDER BY (m.status = 'approved') DESC, m.is_preferred DESC, m.preference_rank NULLS LAST, p.business_name`,
@@ -349,26 +467,47 @@ export class OpportunitiesService {
     // A fixed-rate offer with no deadline stays open until the pickup, or until it is assigned.
     const effectiveDeadline = deadline || new Date(job.pickup_at);
 
-    const group = dto.group_id ? await this.groupOrThrow(this.db, dto.group_id) : await this.bestGroupForJob(job);
-    if (!group) throw new BadRequestException('No dispatch group fits this vehicle. Choose a group or create one first.');
-    if (!(group as any).is_active) throw new BadRequestException('That dispatch group is switched off.');
-
-    const members = await this.db.query(
-      `SELECT m.provider_id, m.is_preferred, m.preference_rank FROM dispatch_group_members m
-       WHERE m.group_id = $1 AND m.status = 'approved'`,
-      [group.id]
-    );
-    const recipients: Array<{ providerId: string; preferred: boolean; rank: number }> = [];
-    for (const m of members.rows) {
-      const e = await this.providerEligibility(this.db, m.provider_id, group);
-      if (e.eligible) recipients.push({ providerId: m.provider_id, preferred: m.is_preferred, rank: m.preference_rank ?? 999 });
+    // One or several model groups. With none chosen, the group that best fits the job's vehicle is used.
+    const wanted = [...new Set([...(dto.group_ids || []), ...(dto.group_id ? [dto.group_id] : [])])];
+    const groups: GroupRow[] = [];
+    for (const gid of wanted) groups.push(await this.groupOrThrow(this.db, gid));
+    if (groups.length === 0) {
+      const best = await this.bestGroupForJob(job);
+      if (best) groups.push(best);
     }
+    if (groups.length === 0) throw new BadRequestException('No dispatch group fits this vehicle. Choose a group or create one first.');
+    const off = groups.find((g: any) => !g.is_active);
+    if (off) throw new BadRequestException(`The dispatch group "${(off as any).name}" is switched off.`);
+    const group = groups[0];
+    const groupNames = groups.map((g: any) => g.name).join(' / ');
+
+    // Memberships follow approved vehicles, so bring them up to date before choosing who is told.
+    await this.reconcileAll();
+
+    // A chauffeur in several of the chosen groups is one recipient: the job is listed once.
+    const byProvider = new Map<string, { providerId: string; preferred: boolean; rank: number }>();
+    for (const g of groups) {
+      const members = await this.db.query(
+        `SELECT m.provider_id, m.is_preferred, m.preference_rank, p.is_favourite FROM dispatch_group_members m JOIN providers p ON p.id = m.provider_id
+         WHERE m.group_id = $1 AND m.status = 'approved'`,
+        [g.id]
+      );
+      for (const m of members.rows) {
+        const e = await this.providerEligibility(this.db, m.provider_id, g);
+        if (!e.eligible) continue;
+        const prev = byProvider.get(m.provider_id);
+        const preferred = !!(m.is_preferred || m.is_favourite);
+        byProvider.set(m.provider_id, { providerId: m.provider_id, preferred: !!prev?.preferred || preferred, rank: Math.min(prev?.rank ?? 999, m.preference_rank ?? 999) });
+      }
+    }
+    const recipients = [...byProvider.values()];
     if (recipients.length === 0) {
-      throw new BadRequestException(`No approved, eligible supplier in "${group.name}". Approve a supplier in the group first.`);
+      throw new BadRequestException(`No approved, eligible supplier in "${groupNames}". Approve a supplier in the group first.`);
     }
 
+    // Favourites and preferred suppliers get a head start of 30 minutes by default, counted from the server's publication time.
     const hasPreferred = recipients.some((r) => r.preferred);
-    const inviteMinutes = hasPreferred ? dto.preferred_invite_minutes ?? 0 : 0;
+    const inviteMinutes = hasPreferred ? dto.preferred_invite_minutes ?? 30 : 0;
     const openAt = new Date(Date.now() + inviteMinutes * 60000);
     if (inviteMinutes > 0 && openAt.getTime() >= effectiveDeadline.getTime()) {
       throw new BadRequestException('The preferred-supplier head start must end before the deadline.');
@@ -376,7 +515,7 @@ export class OpportunitiesService {
 
     const summary = {
       bookingType: job.service_type,
-      vehicle: { category: job.vehicle_category || null, name: job.vehicle_name || null, group: group.name },
+      vehicle: { category: job.vehicle_category || null, name: job.vehicle_name || null, group: groupNames },
       pickupArea: approximateLocation(job.pickup_address),
       destinationArea: approximateLocation(job.dropoff_address),
       pickupAt: job.pickup_at,
@@ -403,16 +542,21 @@ export class OpportunitiesService {
       try {
         ins = await client.query(
           `INSERT INTO opportunities (job_id, group_id, mode, status, offered_supplier_price_pence, target_price_pence, quotation_deadline,
-                                       preferred_invite_until, acceptance_method, customer_payment_collector, public_summary, created_by, short_code)
-           VALUES ($1,$2,$3,'open',$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+                                       preferred_invite_until, acceptance_method, customer_payment_collector, public_summary, created_by, short_code,
+                                       include_congestion_charge, include_parking, include_tolls)
+           VALUES ($1,$2,$3,'open',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
           [jobId, group.id, dto.mode, dto.offered_supplier_price_pence ?? null, dto.target_price_pence ?? null, effectiveDeadline.toISOString(),
-            inviteMinutes > 0 ? openAt.toISOString() : null, method, dto.customer_payment_collector || 'company', JSON.stringify(summary), actorId, code]
+            inviteMinutes > 0 ? openAt.toISOString() : null, method, dto.customer_payment_collector || 'company', JSON.stringify(summary), actorId, code,
+            !!dto.include_congestion_charge, !!dto.include_parking, !!dto.include_tolls]
         );
       } catch (e: any) {
         if (e.code === '23505') throw new ConflictException('This job already has a live opportunity. Withdraw it before publishing again.');
         throw e;
       }
       opp = ins.rows[0];
+      for (const g of groups) {
+        await client.query(`INSERT INTO opportunity_groups (opportunity_id, group_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [opp.id, g.id]);
+      }
       for (const r of recipients) {
         await client.query(
           `INSERT INTO opportunity_recipients (opportunity_id, provider_id, source, visible_from) VALUES ($1,$2,$3,$4)`,
@@ -421,7 +565,7 @@ export class OpportunitiesService {
       }
       await client.query(
         `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations','opportunity',$2,'opportunity.published',$3)`,
-        [actorId, opp.id, JSON.stringify({ jobId, mode: dto.mode, group: group.name, recipients: recipients.length, preferred: recipients.filter((r) => r.preferred).length, method })]
+        [actorId, opp.id, JSON.stringify({ jobId, mode: dto.mode, group: groupNames, includedCharges: { congestionCharge: !!dto.include_congestion_charge, parking: !!dto.include_parking, tolls: !!dto.include_tolls }, recipients: recipients.length, preferred: recipients.filter((r) => r.preferred).length, method })]
       );
       await client.query('COMMIT');
     } catch (err) {
@@ -451,10 +595,13 @@ export class OpportunitiesService {
 
     const recipients: Array<{ providerId: string; preferred: boolean }> = [];
     if (group) {
-      const members = await this.db.query(`SELECT provider_id, is_preferred FROM dispatch_group_members WHERE group_id = $1 AND status = 'approved'`, [group.id]);
+      await this.reconcileAll();
+      const members = await this.db.query(
+        `SELECT m.provider_id, m.is_preferred, p.is_favourite FROM dispatch_group_members m JOIN providers p ON p.id = m.provider_id WHERE m.group_id = $1 AND m.status = 'approved'`, [group.id]
+      );
       for (const m of members.rows) {
         const e = await this.providerEligibility(this.db, m.provider_id, group);
-        if (e.eligible) recipients.push({ providerId: m.provider_id, preferred: m.is_preferred });
+        if (e.eligible) recipients.push({ providerId: m.provider_id, preferred: m.is_preferred || m.is_favourite });
       }
     }
     if (!group || recipients.length === 0) {
@@ -471,6 +618,8 @@ export class OpportunitiesService {
       await client.query('BEGIN');
       const summary = { ...(live.public_summary || {}), vehicle: { category: job.vehicle_category || null, name: job.vehicle_name || null, group: group.name } };
       await client.query(`UPDATE opportunities SET group_id = $2, public_summary = $3, updated_at = NOW() WHERE id = $1`, [live.id, group.id, JSON.stringify(summary)]);
+      await client.query(`DELETE FROM opportunity_groups WHERE opportunity_id = $1`, [live.id]);
+      await client.query(`INSERT INTO opportunity_groups (opportunity_id, group_id) VALUES ($1,$2)`, [live.id, group.id]);
       // Suppliers outside the new group no longer see it and their responses end.
       await client.query(
         `UPDATE supplier_quotations SET status = 'withdrawn', updated_at = NOW()
@@ -618,11 +767,25 @@ export class OpportunitiesService {
        JOIN supplier_quotations q ON q.id = r.quotation_id WHERE q.opportunity_id = $1 ORDER BY r.quotation_id, r.revision`,
       [id]
     );
-    return { ...o.rows[0], recipients: recipients.rows, quotations: quotations.rows, revisions: revisions.rows };
+    const groups = await this.groupsFor(this.db, o.rows[0]);
+    // Each application shows the published rate beside the rate the chauffeur asks for, and the vehicle they chose.
+    const applicants = [];
+    for (const q of quotations.rows) {
+      const veh = q.proposed_vehicle_id
+        ? (await this.db.query(`SELECT registration_plate, make, model FROM physical_vehicles WHERE id = $1`, [q.proposed_vehicle_id])).rows[0]
+        : null;
+      applicants.push({ ...q, published_rate_pence: o.rows[0].offered_supplier_price_pence ?? null, requested_rate_pence: q.total_price_pence, vehicle: veh });
+    }
+    return {
+      ...o.rows[0],
+      groups: groups.map((g: any) => ({ id: g.id, name: g.name })),
+      included_charges: { congestionCharge: !!o.rows[0].include_congestion_charge, parking: !!o.rows[0].include_parking, tolls: !!o.rows[0].include_tolls },
+      recipients: recipients.rows, quotations: applicants, revisions: revisions.rows
+    };
   }
 
   /** Administrator approves a supplier's acceptance (fixed rate) and awards the job. */
-  async approve(opportunityId: string, actorId: string, dto: { quotation_id?: string; reason?: string }) {
+  async approve(opportunityId: string, actorId: string, dto: { quotation_id?: string; reason?: string; agreed_rate_pence?: number }) {
     if (!dto.quotation_id) throw new BadRequestException('Choose which supplier response to approve.');
     return this.db.transaction(async (client) => {
       const opp0 = await client.query(`SELECT job_id FROM opportunities WHERE id = $1`, [opportunityId]);
@@ -633,22 +796,36 @@ export class OpportunitiesService {
       const q = await client.query(`SELECT * FROM supplier_quotations WHERE id = $1 AND opportunity_id = $2 FOR UPDATE`, [dto.quotation_id, opportunityId]);
       if (q.rows.length === 0) throw new NotFoundException('That response does not belong to this opportunity.');
       if (!['submitted', 'revised'].includes(q.rows[0].status)) throw new ConflictException('That response is no longer active.');
-      const quote = q.rows[0];
+      let quote = q.rows[0];
       const reason = (dto.reason || '').trim();
-      // A priced quotation is a judgement call between suppliers: the reason is recorded so it can be explained later.
-      if (opp.mode !== 'fixed_rate' && reason.length < 5) {
+      // A priced quotation or a counter offer is a judgement call between suppliers: the reason is recorded so it can be explained later.
+      if ((opp.mode !== 'fixed_rate' || quote.is_counter) && reason.length < 5) {
         throw new BadRequestException('Say why this quotation was chosen (at least 5 characters).');
       }
       if (quote.expires_at && new Date(quote.expires_at) <= new Date()) {
         throw new ConflictException('That quotation has expired. Ask the supplier to revise it.');
       }
-      const group = opp.group_id ? await this.groupOrThrow(client, opp.group_id) : null;
-      if (group) {
-        const e = await this.providerEligibility(client, quote.provider_id, group);
+      const groups = await this.groupsFor(client, opp);
+      if (groups.length) {
+        const e = await this.eligibleAcross(client, quote.provider_id, groups);
         if (!e.eligible) throw new BadRequestException(`That supplier is no longer eligible: ${e.reasons.join('; ')}.`);
-        if (quote.proposed_vehicle_id && !e.vehicles.some((v: any) => v.id === quote.proposed_vehicle_id)) {
+        if (quote.proposed_vehicle_id && !(e.vehicles || []).some((v: any) => v.id === quote.proposed_vehicle_id)) {
           throw new BadRequestException('The proposed vehicle is no longer approved or in date for this group.');
         }
+      }
+      // The administrator confirms the rate. A different figure from the application is recorded as a new revision of it,
+      // and that confirmed rate is what the chauffeur is paid and what settlement is based on.
+      if (dto.agreed_rate_pence != null && dto.agreed_rate_pence !== Number(quote.total_price_pence)) {
+        if (!Number.isSafeInteger(dto.agreed_rate_pence) || dto.agreed_rate_pence <= 0) throw new BadRequestException('The agreed rate must be a whole number of pence above zero.');
+        if (reason.length < 5) throw new BadRequestException('Say why the agreed rate differs from the application (at least 5 characters).');
+        quote = (await client.query(
+          `UPDATE supplier_quotations SET current_revision = current_revision + 1, net_price_pence = $2, vat_pence = 0, total_price_pence = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
+          [quote.id, dto.agreed_rate_pence]
+        )).rows[0];
+        await client.query(
+          `INSERT INTO supplier_quotation_revisions (quotation_id, revision, total_price_pence, snapshot, changed_by) VALUES ($1,$2,$3,$4,$5)`,
+          [quote.id, quote.current_revision, dto.agreed_rate_pence, JSON.stringify({ agreedByStaff: true, reason }), actorId]
+        );
       }
       await this.assertResourcesFree(client, opp.job_id, quote);
       return this.award(client, opp, quote, actorId, reason || 'Approved by administrator');
@@ -696,6 +873,11 @@ export class OpportunitiesService {
       includedDistanceOrHours: quotation.included_distance_or_hours,
       additionalChargeConditions: quotation.additional_charge_conditions,
       customerPaymentCollector: opp.customer_payment_collector,
+      // Fixed with the agreement: the rate the chauffeur is paid, the rate that was published, and what the rate already covers.
+      agreedRatePence: quotation.total_price_pence,
+      publishedRatePence: opp.offered_supplier_price_pence ?? null,
+      wasCounterOffer: !!quotation.is_counter,
+      includedCharges: { congestionCharge: !!opp.include_congestion_charge, parking: !!opp.include_parking, tolls: !!opp.include_tolls },
       proposedVehicleId: quotation.proposed_vehicle_id,
       proposedChauffeurId: quotation.proposed_chauffeur_id
     };
@@ -792,6 +974,7 @@ export class OpportunitiesService {
       status: o.status,
       acceptanceMethod: o.acceptance_method,
       customerPaymentCollector: o.customer_payment_collector,
+      includedCharges: { congestionCharge: !!o.include_congestion_charge, parking: !!o.include_parking, tolls: !!o.include_tolls },
       offeredSupplierPricePence: o.mode === 'fixed_rate' ? o.offered_supplier_price_pence : null,
       targetPricePence: o.mode === 'target_price' ? o.target_price_pence : null,
       deadline: o.quotation_deadline,
@@ -812,6 +995,8 @@ export class OpportunitiesService {
 
   async listForSupplier(userId: string) {
     const sup = await this.supplierFor(this.db, userId);
+    // A vehicle approved or removed since the last visit changes which model groups this chauffeur is in.
+    await this.reconcileProvider(sup.provider_id).catch(() => undefined);
     const avail = await this.db.query(
       `SELECT o.*, r.visible_from,
               (SELECT q.status FROM supplier_quotations q WHERE q.opportunity_id = o.id AND q.provider_id = $1) AS my_response
@@ -889,9 +1074,9 @@ export class OpportunitiesService {
       [id, sup.provider_id]
     );
     if (o.rows.length === 0 || new Date(o.rows[0].visible_from) > new Date()) throw new NotFoundException('Opportunity not found.');
-    const group = o.rows[0].group_id ? await this.groupOrThrow(this.db, o.rows[0].group_id) : null;
-    const vehicles = group
-      ? (await this.providerEligibility(this.db, sup.provider_id, group)).vehicles
+    const groups = await this.groupsFor(this.db, o.rows[0]);
+    const vehicles = groups.length
+      ? ((await this.eligibleAcross(this.db, sup.provider_id, groups)).vehicles || [])
       : (await this.db.query(`SELECT pv.id, pv.registration_plate, pv.make, pv.model FROM provider_resource_links l JOIN physical_vehicles pv ON pv.id = l.vehicle_id WHERE l.provider_id = $1 AND l.status = 'approved'`, [sup.provider_id])).rows;
     const chauffeurs = await this.db.query(
       `SELECT c.id, c.callsign, c.full_name FROM provider_resource_links l JOIN chauffeurs c ON c.id = l.chauffeur_id
@@ -930,17 +1115,15 @@ export class OpportunitiesService {
       const job = jobLock.rows[0];
       if (opp.status !== 'open' || (opp.quotation_deadline && new Date(opp.quotation_deadline) <= new Date())) throw gone();
       if (job.assigned_status === 'assigned' || job.assigned_provider_id || job.is_cancelled) throw gone();
-      if (opp.mode === 'fixed_rate') throw new BadRequestException('This job has a fixed rate: accept it instead of quoting.');
-
-      const group = opp.group_id ? await this.groupOrThrow(client, opp.group_id) : null;
+      // On a fixed-rate job a different price is a counter offer; the administrator decides whether to agree it.
+      const groups = await this.groupsFor(client, opp);
       let eligibleVehicles: any[] = [];
-      if (group) {
-        const mem = await client.query(`SELECT status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [group.id, sup.provider_id]);
-        if (mem.rows[0]?.status !== 'approved') throw new ForbiddenException('Your account is not approved for this group.');
-        const e = await this.providerEligibility(client, sup.provider_id, group);
-        if (!e.eligible) throw new BadRequestException(`You are not eligible for this job: ${e.reasons.join('; ')}.`);
-        eligibleVehicles = e.vehicles;
+      if (groups.length) {
+        const e = await this.eligibleAcross(client, sup.provider_id, groups);
+        if (!e.eligible) throw e.member ? new BadRequestException(`You are not eligible for this job: ${e.reasons.join('; ')}.`) : new ForbiddenException('Your account is not approved for this group.');
+        eligibleVehicles = e.vehicles || [];
       }
+      const group = groups.length ? groups[0] : null;
       if (dto.proposed_vehicle_id) {
         const ok = group
           ? eligibleVehicles.some((v: any) => v.id === dto.proposed_vehicle_id)
@@ -959,15 +1142,16 @@ export class OpportunitiesService {
 
       const existing = await client.query(`SELECT * FROM supplier_quotations WHERE opportunity_id = $1 AND provider_id = $2 FOR UPDATE`, [id, sup.provider_id]);
       const cols = [dto.net_price_pence, vatPence, total, dto.vat_status, dto.proposed_vehicle_id || null, dto.proposed_chauffeur_id || null, true,
-        dto.included_waiting_minutes ?? null, dto.included_distance_or_hours || null, dto.additional_charge_conditions || null, dto.notes || null, expires ? expires.toISOString() : null];
+        dto.included_waiting_minutes ?? null, dto.included_distance_or_hours || null, dto.additional_charge_conditions || null, dto.notes || null, expires ? expires.toISOString() : null,
+        opp.mode === 'fixed_rate' && total !== Number(opp.offered_supplier_price_pence), opp.mode === 'fixed_rate' ? opp.offered_supplier_price_pence : null];
       let quote: any;
       let created = false;
       if (existing.rows.length === 0) {
         quote = (await client.query(
           `INSERT INTO supplier_quotations (opportunity_id, provider_id, status, current_revision, net_price_pence, vat_pence, total_price_pence, vat_status,
              proposed_vehicle_id, proposed_chauffeur_id, availability_confirmed, included_waiting_minutes, included_distance_or_hours,
-             additional_charge_conditions, notes, expires_at)
-           VALUES ($1,$2,'submitted',1,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+             additional_charge_conditions, notes, expires_at, is_counter, published_rate_pence)
+           VALUES ($1,$2,'submitted',1,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
           [id, sup.provider_id, ...cols]
         )).rows[0];
         created = true;
@@ -978,7 +1162,7 @@ export class OpportunitiesService {
         quote = (await client.query(
           `UPDATE supplier_quotations SET status = 'revised', current_revision = current_revision + 1, net_price_pence = $3, vat_pence = $4, total_price_pence = $5,
              vat_status = $6, proposed_vehicle_id = $7, proposed_chauffeur_id = $8, availability_confirmed = $9, included_waiting_minutes = $10,
-             included_distance_or_hours = $11, additional_charge_conditions = $12, notes = $13, expires_at = $14, decision_reason = NULL,
+             included_distance_or_hours = $11, additional_charge_conditions = $12, notes = $13, expires_at = $14, is_counter = $15, published_rate_pence = $16, decision_reason = NULL,
              decided_by = NULL, decided_at = NULL, updated_at = NOW()
            WHERE opportunity_id = $1 AND provider_id = $2 RETURNING *`,
           [id, sup.provider_id, ...cols]
@@ -1164,7 +1348,7 @@ export class OpportunitiesService {
   }
 
   /** A supplier accepts a fixed-rate opportunity. Needs a live connection: nothing is queued for later. */
-  async acceptAsSupplier(userId: string, id: string) {
+  async acceptAsSupplier(userId: string, id: string, vehicleId?: string) {
     const sup = await this.supplierFor(this.db, userId);
     this.mustCommit(sup);
     return this.db.transaction(async (client) => {
@@ -1182,33 +1366,65 @@ export class OpportunitiesService {
       if (job.assigned_status === 'assigned' || job.assigned_provider_id || job.is_cancelled) throw gone();
       if (opp.mode !== 'fixed_rate') throw new BadRequestException('This opportunity needs a price quotation, not an acceptance.');
 
-      const group = opp.group_id ? await this.groupOrThrow(client, opp.group_id) : null;
-      if (group) {
-        const mem = await client.query(`SELECT status FROM dispatch_group_members WHERE group_id = $1 AND provider_id = $2`, [group.id, sup.provider_id]);
-        if (mem.rows[0]?.status !== 'approved') throw new ForbiddenException('Your account is not approved for this group.');
-        const e = await this.providerEligibility(client, sup.provider_id, group);
-        if (!e.eligible) throw new BadRequestException(`You are not eligible for this job: ${e.reasons.join('; ')}.`);
+      const groups = await this.groupsFor(client, opp);
+      let eligibleVehicles: any[] = [];
+      if (groups.length) {
+        const e = await this.eligibleAcross(client, sup.provider_id, groups);
+        if (!e.eligible) throw e.member ? new BadRequestException(`You are not eligible for this job: ${e.reasons.join('; ')}.`) : new ForbiddenException('Your account is not approved for this group.');
+        eligibleVehicles = e.vehicles || [];
+      }
+      // Applying names the vehicle to be driven. It must be one of the chauffeur's approved vehicles that fits the job.
+      if (vehicleId) {
+        const ok = groups.length
+          ? eligibleVehicles.some((v: any) => v.id === vehicleId)
+          : (await client.query(`SELECT 1 FROM provider_resource_links WHERE provider_id = $1 AND vehicle_id = $2 AND status = 'approved'`, [sup.provider_id, vehicleId])).rows.length > 0;
+        if (!ok) throw new BadRequestException('That vehicle is not one of your approved vehicles for this job.');
+        await this.assertResourcesFree(client, opp.job_id, { proposed_vehicle_id: vehicleId });
       }
 
       const price = opp.offered_supplier_price_pence;
       const existing = await client.query(`SELECT * FROM supplier_quotations WHERE opportunity_id = $1 AND provider_id = $2 FOR UPDATE`, [id, sup.provider_id]);
       let quotation = existing.rows[0];
       if (quotation && ['submitted', 'revised'].includes(quotation.status) && opp.acceptance_method === 'admin_approval') {
+        // Taking the published rate after proposing another one replaces the counter offer.
+        if (Number(quotation.total_price_pence) !== Number(price) || (vehicleId && quotation.proposed_vehicle_id !== vehicleId)) {
+          quotation = (await client.query(
+            `UPDATE supplier_quotations SET current_revision = current_revision + 1, net_price_pence = $2, vat_pence = 0, total_price_pence = $2, is_counter = FALSE,
+                    published_rate_pence = $2, proposed_vehicle_id = COALESCE($3::uuid, proposed_vehicle_id), notes = 'Accepted the offered fixed rate', status = 'revised', updated_at = NOW()
+             WHERE id = $1 RETURNING *`,
+            [quotation.id, price, vehicleId || null]
+          )).rows[0];
+          await client.query(
+            `INSERT INTO supplier_quotation_revisions (quotation_id, revision, total_price_pence, snapshot, changed_by) VALUES ($1,$2,$3,$4,$5)`,
+            [quotation.id, quotation.current_revision, price, JSON.stringify({ acceptedPublishedRate: true }), userId]
+          );
+        }
         return { opportunityId: id, status: 'pending_approval', message: 'Your acceptance is waiting for approval.' };
       }
       if (!quotation) {
         quotation = (
           await client.query(
-            `INSERT INTO supplier_quotations (opportunity_id, provider_id, status, net_price_pence, vat_pence, total_price_pence, vat_status, availability_confirmed, notes)
-             VALUES ($1,$2,'submitted',$3,0,$3,'unknown',TRUE,'Accepted the offered fixed rate') RETURNING *`,
-            [id, sup.provider_id, price]
+            `INSERT INTO supplier_quotations (opportunity_id, provider_id, status, net_price_pence, vat_pence, total_price_pence, vat_status, availability_confirmed, notes, proposed_vehicle_id, published_rate_pence)
+             VALUES ($1,$2,'submitted',$3,0,$3,'unknown',TRUE,'Accepted the offered fixed rate',$4,$3) RETURNING *`,
+            [id, sup.provider_id, price, vehicleId || null]
           )
         ).rows[0];
       } else if (['withdrawn', 'rejected'].includes(quotation.status)) {
-        quotation = (await client.query(`UPDATE supplier_quotations SET status = 'submitted', decision_reason = NULL, updated_at = NOW() WHERE id = $1 RETURNING *`, [quotation.id])).rows[0];
+        quotation = (await client.query(
+          `UPDATE supplier_quotations SET status = 'submitted', decision_reason = NULL, net_price_pence = $2, vat_pence = 0, total_price_pence = $2, is_counter = FALSE,
+                  proposed_vehicle_id = COALESCE($3::uuid, proposed_vehicle_id), updated_at = NOW() WHERE id = $1 RETURNING *`,
+          [quotation.id, price, vehicleId || null]
+        )).rows[0];
       }
 
       if (opp.acceptance_method === 'first_accept') {
+        // Taking the job outright means taking the published rate, whatever was proposed before.
+        if (Number(quotation.total_price_pence) !== Number(price)) {
+          quotation = (await client.query(
+            `UPDATE supplier_quotations SET current_revision = current_revision + 1, net_price_pence = $2, vat_pence = 0, total_price_pence = $2, is_counter = FALSE, updated_at = NOW() WHERE id = $1 RETURNING *`,
+            [quotation.id, price]
+          )).rows[0];
+        }
         const res = await this.award(client, opp, quotation, null, 'First eligible acceptance');
         return { ...res, status: 'awarded', message: 'The job is yours. Open My jobs for the full details.' };
       }

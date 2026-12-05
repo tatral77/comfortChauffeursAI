@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsInt, Min, Max, IsIn, IsBoolean, MaxLength, IsISO8601, Matches } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsInt, Min, Max, IsIn, IsBoolean, MaxLength, IsISO8601, Matches, IsArray, ArrayMaxSize } from 'class-validator';
 import { ID_PATTERN } from '../../vehicles/id.pipe';
 
 export class CreateGroupDto {
@@ -45,6 +45,12 @@ export class PreferredChauffeurDto {
 export class PublishOpportunityDto {
   @IsIn(['fixed_rate', 'request_for_quotation', 'target_price']) mode!: string;
   @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) group_id?: string;
+  /** Publish to several model groups at once. A chauffeur in more than one of them still sees the job once. */
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @Matches(ID_PATTERN, { each: true, message: 'each group must be an id' }) group_ids?: string[];
+  /** What the published rate already covers: the chauffeur is not paid these on top. */
+  @IsOptional() @IsBoolean() include_congestion_charge?: boolean;
+  @IsOptional() @IsBoolean() include_parking?: boolean;
+  @IsOptional() @IsBoolean() include_tolls?: boolean;
   /** Whole pence the supplier is paid (fixed rate). */
   @IsOptional() @IsInt() @Min(1) offered_supplier_price_pence?: number;
   /** Whole pence shown as a target (target-price quotations). */
@@ -62,6 +68,17 @@ export class PublishOpportunityDto {
 export class DecisionDto {
   @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) quotation_id?: string;
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
+  /** The rate the administrator confirms, in whole pence. Leave out to agree the application's own rate. */
+  @IsOptional() @IsInt() @Min(1) agreed_rate_pence?: number;
+}
+
+export class AcceptOpportunityDto {
+  /** The vehicle the chauffeur will drive. */
+  @IsOptional() @Matches(ID_PATTERN, { message: 'must be an id' }) vehicle_id?: string;
+}
+
+export class FavouriteDto {
+  @IsBoolean() favourite!: boolean;
 }
 
 export class SubmitQuotationDto {

@@ -16,6 +16,7 @@ export class OpportunitiesSweeperService implements OnModuleInit, OnModuleDestro
     if (process.env.OPPORTUNITY_SWEEPER === 'false') return;
     this.timer = setInterval(() => {
       this.svc.notifyVisibleRecipients().catch((e) => this.logger.warn(`notify failed: ${e.message}`));
+      this.svc.reconcileAll().catch((e) => this.logger.warn(`membership sync failed: ${e.message}`));
       this.svc.expireDue().catch((e) => this.logger.warn(`expiry failed: ${e.message}`));
       this.svc.flagOverdueNominations().catch((e) => this.logger.warn(`nomination check failed: ${e.message}`));
     }, 60_000);

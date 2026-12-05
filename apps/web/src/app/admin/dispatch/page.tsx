@@ -64,13 +64,15 @@ export default function AdminDispatchPage() {
   // Publish to external suppliers
   const [pub, setPub] = useState<any | null>(null);
   const [groupsList, setGroupsList] = useState<any[]>([]);
-  const [pubForm, setPubForm] = useState({
-    mode: 'fixed_rate', group_id: '', pounds: '', deadline: '', head_start: '15', method: 'admin_approval', collector: 'company', instructions: ''
-  });
+  const EMPTY_PUB = {
+    mode: 'fixed_rate', group_ids: [] as string[], pounds: '', deadline: '', head_start: '30', method: 'admin_approval', collector: 'company', instructions: '',
+    inc_congestion: false, inc_parking: false, inc_tolls: false
+  };
+  const [pubForm, setPubForm] = useState(EMPTY_PUB);
 
   const openPublish = async (job: any) => {
     setPub(job);
-    setPubForm({ mode: 'fixed_rate', group_id: '', pounds: '', deadline: '', head_start: '15', method: 'admin_approval', collector: 'company', instructions: '' });
+    setPubForm(EMPTY_PUB);
     try { setGroupsList((await listDispatchGroups()).filter((g: any) => g.is_active)); } catch { setGroupsList([]); }
   };
 
@@ -84,7 +86,10 @@ export default function AdminDispatchPage() {
       if (pence !== undefined && !Number.isFinite(pence)) throw new Error('Enter the price in pounds, for example 180.00.');
       const r = await publishOpportunity(pub.id, {
         mode: pubForm.mode,
-        group_id: pubForm.group_id || undefined,
+        group_ids: pubForm.group_ids.length ? pubForm.group_ids : undefined,
+        include_congestion_charge: pubForm.inc_congestion,
+        include_parking: pubForm.inc_parking,
+        include_tolls: pubForm.inc_tolls,
         offered_supplier_price_pence: pubForm.mode === 'fixed_rate' ? pence : undefined,
         target_price_pence: pubForm.mode === 'target_price' ? pence : undefined,
         quotation_deadline: pubForm.deadline ? new Date(pubForm.deadline).toISOString() : undefined,
@@ -422,13 +427,29 @@ export default function AdminDispatchPage() {
                   <option value="target_price">Target price: show a target, allow other quotes</option>
                 </select>
               </div>
-              <div>
-                <label htmlFor="pub-group" style={label}>Dispatch group</label>
-                <select id="pub-group" value={pubForm.group_id} onChange={(e) => setPubForm({ ...pubForm, group_id: e.target.value })} style={field}>
-                  <option value="">Best match for this vehicle</option>
-                  {groupsList.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.approved_members} approved)</option>)}
-                </select>
-              </div>
+              <fieldset style={{ border: '1px solid #374151', borderRadius: '6px', padding: '8px 10px', margin: 0 }}>
+                <legend style={label}>Vehicle model groups (tick one or more; none = best match for this vehicle)</legend>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+                  {groupsList.map((g) => (
+                    <label key={g.id} style={{ color: '#E5E7EB', fontSize: '0.85rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={pubForm.group_ids.includes(g.id)}
+                        onChange={(e) => setPubForm({ ...pubForm, group_ids: e.target.checked ? [...pubForm.group_ids, g.id] : pubForm.group_ids.filter((x) => x !== g.id) })}
+                      />{' '}
+                      {g.name} ({g.approved_members} approved)
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset style={{ border: '1px solid #374151', borderRadius: '6px', padding: '8px 10px', margin: 0 }}>
+                <legend style={label}>Included in chauffeur rate (the chauffeur is not paid these on top)</legend>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+                  <label style={{ color: '#E5E7EB', fontSize: '0.85rem' }}><input type="checkbox" checked={pubForm.inc_congestion} onChange={(e) => setPubForm({ ...pubForm, inc_congestion: e.target.checked })} /> Congestion charge</label>
+                  <label style={{ color: '#E5E7EB', fontSize: '0.85rem' }}><input type="checkbox" checked={pubForm.inc_parking} onChange={(e) => setPubForm({ ...pubForm, inc_parking: e.target.checked })} /> Parking fees</label>
+                  <label style={{ color: '#E5E7EB', fontSize: '0.85rem' }}><input type="checkbox" checked={pubForm.inc_tolls} onChange={(e) => setPubForm({ ...pubForm, inc_tolls: e.target.checked })} /> Tolls</label>
+                </div>
+              </fieldset>
               {pubForm.mode !== 'request_for_quotation' && (
                 <div>
                   <label htmlFor="pub-price" style={label}>{pubForm.mode === 'fixed_rate' ? 'Price you will pay the supplier (£)' : 'Target price (£)'}</label>
@@ -441,7 +462,7 @@ export default function AdminDispatchPage() {
                   <input id="pub-deadline" type="datetime-local" required={pubForm.mode !== 'fixed_rate'} value={pubForm.deadline} onChange={(e) => setPubForm({ ...pubForm, deadline: e.target.value })} style={field} />
                 </div>
                 <div>
-                  <label htmlFor="pub-head" style={label}>Preferred suppliers first for (minutes)</label>
+                  <label htmlFor="pub-head" style={label}>Favourites first for (minutes, default 30)</label>
                   <input id="pub-head" type="number" min={0} max={1440} value={pubForm.head_start} onChange={(e) => setPubForm({ ...pubForm, head_start: e.target.value })} style={field} />
                 </div>
               </div>

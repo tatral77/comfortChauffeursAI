@@ -395,6 +395,95 @@ export class SupplierAccountsService {
     return this.ledger.settings();
   }
 
+  // ===============================================================================================
+  // Balance with an external chauffeur, booking by booking
+  // ===============================================================================================
+
+  /**
+   * What Comfort and one chauffeur owe each other, per booking and in total.
+   *
+   *   entitlement = agreed rate + approved expense reimbursements (expenses the rate already covers add nothing)
+   *   balance     = entitlement - customer money the chauffeur collected - payments Comfort made to the chauffeur
+   *                 + payments the chauffeur made to Comfort
+   *
+   * Positive: Comfort owes the chauffeur. Negative: the chauffeur owes Comfort. Zero: settled. Fare the customer has not paid
+   * is never counted as collected; it is shown separately. Money the customer paid Comfort online does not change what the
+   * chauffeur owes, because the chauffeur never held it.
+   */
+  async chauffeurBalance(providerId: string) {
+    const prov = (await this.db.query(`SELECT id, business_name FROM providers WHERE id = $1`, [providerId])).rows[0];
+    if (!prov) throw new NotFoundException('Supplier not found.');
+    const jobs = (await this.db.query(
+      `SELECT j.id, j.booking_id, j.pickup_at, j.service_status, j.is_cancelled, j.agreed_supplier_price_pence, j.agreed_terms, b.public_reference
+       FROM booking_jobs j JOIN bookings b ON b.id = j.booking_id
+       WHERE j.assigned_provider_id = $1 AND j.agreed_supplier_price_pence IS NOT NULL AND NOT j.is_cancelled
+       ORDER BY j.pickup_at DESC LIMIT 500`, [providerId]
+    )).rows;
+    const bookings: any[] = [];
+    let total = 0;
+    for (const j of jobs) {
+      const ex = (await this.db.query(
+        `SELECT COALESCE(SUM(amount_pence) FILTER (WHERE status IN ('approved','reimbursed') AND NOT covered_by_rate), 0)::bigint AS reimbursable,
+                COALESCE(SUM(amount_pence) FILTER (WHERE status = 'reimbursed' AND NOT covered_by_rate), 0)::bigint AS already_paid,
+                COALESCE(SUM(amount_pence) FILTER (WHERE covered_by_rate), 0)::bigint AS covered,
+                COALESCE(SUM(amount_pence) FILTER (WHERE status = 'submitted'), 0)::bigint AS awaiting_review
+         FROM approved_expenses WHERE job_id = $1`, [j.id]
+      )).rows[0];
+      const col = (await this.db.query(
+        `SELECT COALESCE(SUM(amount_pence) FILTER (WHERE status IN ('declared','verified')), 0)::bigint AS collected,
+                COALESCE(SUM(amount_pence) FILTER (WHERE status = 'declared'), 0)::bigint AS unverified
+         FROM collection_declarations WHERE job_id = $1 AND provider_id = $2`, [j.id, providerId]
+      )).rows[0];
+      const st = (await this.db.query(
+        `SELECT COALESCE(SUM(sa.amount_pence) FILTER (WHERE (s.direction = 'company_pays_supplier') OR (s.direction = 'offset' AND sa.side = 'earned')), 0)::bigint AS comfort_paid,
+                COALESCE(SUM(sa.amount_pence) FILTER (WHERE (s.direction = 'supplier_pays_company') OR (s.direction = 'offset' AND sa.side = 'owed')), 0)::bigint AS chauffeur_paid
+         FROM settlement_allocations sa JOIN supplier_settlements s ON s.id = sa.settlement_id
+         WHERE sa.job_id = $1 AND s.provider_id = $2 AND s.status = 'completed'`, [j.id, providerId]
+      )).rows[0];
+      const due = await this.dueForBooking(this.db, j.booking_id).catch(() => null);
+      const agreed = Number(j.agreed_supplier_price_pence);
+      const entitlement = agreed + Number(ex.reimbursable);
+      const comfortPaid = Number(st.comfort_paid) + Number(ex.already_paid);
+      const balance = entitlement - Number(col.collected) - comfortPaid + Number(st.chauffeur_paid);
+      total += balance;
+      bookings.push({
+        jobId: j.id, bookingId: j.booking_id, bookingReference: j.public_reference, pickupAt: j.pickup_at, jobStatus: j.service_status,
+        agreedRatePence: agreed, includedCharges: j.agreed_terms?.includedCharges || null,
+        approvedReimbursementsPence: Number(ex.reimbursable), expensesCoveredByRatePence: Number(ex.covered), expensesAwaitingReviewPence: Number(ex.awaiting_review),
+        entitlementPence: entitlement,
+        collectedByChauffeurPence: Number(col.collected), collectedNotYetVerifiedPence: Number(col.unverified),
+        paidToChauffeurPence: comfortPaid, paidToCompanyPence: Number(st.chauffeur_paid),
+        customerFarePence: due?.farePence ?? null, customerPaidToCompanyPence: due?.paidToCompanyPence ?? null, customerFareUnpaidPence: due?.dueToCollectPence ?? null,
+        balancePence: balance, ...this.owes(balance, prov.business_name)
+      });
+    }
+    // Payments not tied to a booking still move the running balance.
+    const loose = (await this.db.query(
+      `SELECT s.direction, (s.amount_pence - COALESCE((SELECT SUM(amount_pence) FROM settlement_allocations WHERE settlement_id = s.id AND (s.direction <> 'offset' OR side = 'owed')), 0))::bigint AS rest
+       FROM supplier_settlements s WHERE s.provider_id = $1 AND s.status = 'completed' AND s.direction <> 'offset'`, [providerId]
+    )).rows;
+    let unallocated = 0;
+    for (const l of loose) unallocated += (l.direction === 'supplier_pays_company' ? 1 : -1) * Number(l.rest);
+    total += unallocated;
+    return {
+      providerId, supplier: prov.business_name, balancePence: total, unallocatedPaymentsPence: unallocated, ...this.owes(total, prov.business_name),
+      formula: 'Entitlement (agreed rate + approved reimbursements) - customer money the chauffeur collected - paid to the chauffeur + paid by the chauffeur to Comfort.',
+      bookings
+    };
+  }
+
+  private owes(balance: number, name: string) {
+    if (balance > 0) return { owes: 'comfort_owes_chauffeur', partyOwing: 'Comfort Chauffeurs', partyOwed: name, summary: `Comfort Chauffeurs owes ${name} ${gbp(balance)}` };
+    if (balance < 0) return { owes: 'chauffeur_owes_comfort', partyOwing: name, partyOwed: 'Comfort Chauffeurs', summary: `${name} owes Comfort Chauffeurs ${gbp(-balance)}` };
+    return { owes: 'settled', partyOwing: null, partyOwed: null, summary: 'Settled: nothing is owed either way' };
+  }
+
+  async myChauffeurBalance(userId: string) {
+    const m = (await this.db.query(`SELECT provider_id FROM provider_memberships WHERE user_id = $1 AND status = 'active' LIMIT 1`, [userId])).rows[0];
+    if (!m) throw new ForbiddenException('No active supplier account for this user.');
+    return this.chauffeurBalance(m.provider_id);
+  }
+
   /** The supplier's own account: same figures, labelled, with a statement. Never another supplier's. */
   async myAccount(userId: string) {
     const m = (await this.db.query(`SELECT provider_id FROM provider_memberships WHERE user_id = $1 AND status = 'active' LIMIT 1`, [userId])).rows[0];
