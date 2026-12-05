@@ -3,6 +3,7 @@ import { ServiceExtras } from '../../../components/ServiceSections';
 import { SERVICE_FAQS } from '../../../lib/serviceFaqs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { TempNote } from '../../../components/TempNote';
 import { Plane, Check, Clock, Shield, Calendar, ArrowRight } from 'lucide-react';
 import { AIRPORT_MILES_FROM_CENTRAL_LONDON } from '@comfort-chauffeurs/contracts';
 import { getVehicles } from '../../../lib/api';
@@ -103,7 +104,7 @@ export default async function AirportTransfersPage() {
               </span>
               <h2 style={{ marginBottom: '12px' }}>Transfer Rates to Central London (Mayfair)</h2>
               <p style={{ color: '#94A3B8', fontSize: '0.92rem', maxWidth: '640px', margin: '0 auto' }}>
-                Reference rates between Central London and each airport, worked out from the distance (about {miles.LHR} miles to Heathrow, {miles.LGW} to Gatwick, {miles.STN} to Stansted and {miles.LTN} to Luton) at each vehicle's rate per mile, rounded to the nearest £5. All rates are before VAT and exclude car park and airport drop-off charges. Your exact fare is shown when you enter your journey.
+                <TempNote />Reference rates between Central London and each airport, worked out from the distance (about {miles.LHR} miles to Heathrow, {miles.LGW} to Gatwick, {miles.STN} to Stansted and {miles.LTN} to Luton) at each vehicle's rate per mile, rounded to the nearest £5. All rates are before VAT and exclude car park and airport drop-off charges. Your exact fare is shown when you enter your journey.
               </p>
             </div>
 
@@ -144,7 +145,7 @@ export default async function AirportTransfersPage() {
               </table>
             </div>
             <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '12px', textAlign: 'center' }}>
-              Note: Car park and drop-off charges are charged at cost. The minimum hours for hourly hire do not apply to fixed-rate airport transfers.
+              <TempNote />Car park and drop-off charges are charged at cost. The minimum hours for hourly hire do not apply to fixed-rate airport transfers.
             </p>
           </div>
 

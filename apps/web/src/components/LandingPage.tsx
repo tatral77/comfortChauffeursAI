@@ -1,4 +1,5 @@
 import React from 'react';
+import { TempNote } from './TempNote';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Calendar, Check, Phone, Users } from 'lucide-react';
@@ -140,7 +141,7 @@ export const LandingPage: React.FC<LandingProps> = ({
                   </tbody>
                 </table>
               </div>
-              <p className="rates-note">{rateNote}</p>
+              <p className="rates-note"><TempNote />{rateNote}</p>
             </div>
           )}
 
