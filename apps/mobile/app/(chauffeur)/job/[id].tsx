@@ -39,6 +39,8 @@ export default function ChauffeurJobDetailScreen() {
   const { token } = useAuth();
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // The answer to "any expenses?" for the completion in progress, kept so a retry after "waiting is open" sends it too.
+  const expensesRef = useRef<'entered' | 'none' | undefined>(undefined);
 
   const [job, setJob] = useState<(ChauffeurJob & { events?: ServiceEvent[] }) | null>(null);
   // Lets the customer follow the car while the journey is under way.
@@ -231,7 +233,7 @@ export default function ChauffeurJobDetailScreen() {
       const res = await fetch(`${API_BASE_URL}/api/v1/chauffeur/jobs/${job.id}/actions/completed`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ client_event_id: newEventId(), occurred_at: new Date().toISOString(), waiting_resolution: resolution, notes })
+        body: JSON.stringify({ client_event_id: newEventId(), occurred_at: new Date().toISOString(), waiting_resolution: resolution, notes, expenses_confirmation: expensesRef.current })
       });
       if (res.ok) {
         setDiscardVisible(false);
@@ -249,8 +251,9 @@ export default function ChauffeurJobDetailScreen() {
     }
   };
 
-  const handleProgress = async (nextAction: QueuedOperationalEvent['action']) => {
+  const handleProgress = async (nextAction: QueuedOperationalEvent['action'], expenses?: 'entered' | 'none') => {
     if (!job || !token) return;
+    if (nextAction === 'completed') expensesRef.current = expenses;
     setIsActionLoading(true);
     const eventId = newEventId();
 
@@ -265,7 +268,8 @@ export default function ChauffeurJobDetailScreen() {
           },
           body: JSON.stringify({
             occurred_at: new Date().toISOString(),
-            client_event_id: eventId
+            client_event_id: eventId,
+            expenses_confirmation: nextAction === 'completed' ? expenses : undefined
           })
         }
       );
@@ -291,7 +295,7 @@ export default function ChauffeurJobDetailScreen() {
       }
     } catch {
       // Offline fallback
-      await queueOperationalEvent(job.id, job.booking_reference, nextAction, { eventId });
+      await queueOperationalEvent(job.id, job.booking_reference, nextAction, { eventId, expensesConfirmation: nextAction === 'completed' ? expenses : undefined });
       Alert.alert(
         'Recorded Offline',
         `Network unavailable. '${nextAction.replace('_', ' ').toUpperCase()}' will automatically sync once connectivity returns.`
@@ -481,6 +485,15 @@ export default function ChauffeurJobDetailScreen() {
               }
               if (tripLoaded && nextStep.action === 'completed' && trip?.startMileage != null && trip?.endMileage == null) {
                 Alert.alert('End mileage needed', 'Enter the vehicle mileage in the Trip mileage card below, then complete the transfer.');
+                return;
+              }
+              if (nextStep.action === 'completed') {
+                // Ask about expenses before finishing: every cost is logged, even one the rate covers.
+                Alert.alert('Any expenses on this job?', 'Parking, tolls, congestion charge or anything else you paid for the journey must be logged before you finish.', [
+                  { text: 'No expenses', onPress: () => handleProgress('completed', 'none') },
+                  { text: 'All entered', onPress: () => handleProgress('completed', 'entered') },
+                  { text: 'Add an expense', onPress: () => router.push('/(chauffeur)/expenses' as any) }
+                ], { cancelable: true });
                 return;
               }
               handleProgress(nextStep.action);

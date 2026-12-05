@@ -31,7 +31,7 @@ export class PaymentLinksService {
 
   /** What is still unpaid on a booking: the agreed fare, less what was paid to the company or collected by a supplier. */
   async outstanding(db: Db, bookingId: string) {
-    const b = (await db.query(`SELECT id, public_reference, status, total_paid_pence FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+    const b = (await db.query(`SELECT id, public_reference, status, total_paid_pence, fare_adjustment_pence FROM bookings WHERE id = $1`, [bookingId])).rows[0];
     if (!b) throw new NotFoundException('Booking not found.');
     const rev = (await db.query(`SELECT total_gross_pence FROM itinerary_revisions WHERE booking_id = $1 AND status = 'accepted' ORDER BY revision_number DESC LIMIT 1`, [bookingId])).rows[0];
     let fare = rev ? Number(rev.total_gross_pence) : null;
@@ -51,6 +51,8 @@ export class PaymentLinksService {
     // Charges added after the trip (waiting, parking, tolls, extra time or miles) once the office has approved them.
     const later = Number((await db.query(`SELECT COALESCE(SUM(total_pence), 0)::bigint AS n FROM booking_charges WHERE booking_id = $1 AND status IN ('approved', 'paid')`, [bookingId])).rows[0].n);
     if (later > 0) fare = (fare ?? 0) + later;
+    // A reduced or waived no-show fee is written off the booking (never more than the fare itself).
+    if (fare != null && Number(b.fare_adjustment_pence || 0) < 0) fare = Math.max(0, fare + Number(b.fare_adjustment_pence));
     const held = Number((await db.query(`SELECT COALESCE(SUM(amount_pence), 0)::bigint AS n FROM collection_declarations WHERE booking_id = $1 AND status IN ('declared', 'verified', 'disputed')`, [bookingId])).rows[0].n);
     const paid = Number(b.total_paid_pence || 0);
     return { booking: b, farePence: fare, paidPence: paid, heldBySupplierPence: held, outstandingPence: fare == null ? null : Math.max(0, fare - paid - held) };

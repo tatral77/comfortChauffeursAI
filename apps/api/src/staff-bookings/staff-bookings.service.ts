@@ -279,6 +279,87 @@ export class StaffBookingsService {
     for (const u of users) this.notifications.createNotification({ userId: u.user_id, title, body, category: 'dispatch', reference: ref, route }).catch(() => undefined);
   }
 
+  /** What staff need to decide a no-show fee: the fare, what is paid, and the default fee (the full fare). */
+  async noShowDetail(jobId: string) {
+    const j = (await this.db.query(
+      `SELECT bj.id, bj.booking_id, bj.service_status, bj.no_show_decision, bj.no_show_fee_pence, bj.no_show_reason, bj.no_show_decided_at,
+              b.public_reference, b.booker_name, b.status AS booking_status,
+              (SELECT COUNT(*)::int FROM booking_jobs x WHERE x.booking_id = bj.booking_id AND NOT x.is_cancelled) AS live_jobs
+       FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id WHERE bj.id = $1`, [jobId]
+    )).rows[0];
+    if (!j) throw new NotFoundException('Job not found.');
+    const o = await this.paymentLinks.outstanding(this.db, j.booking_id);
+    const fare = o.farePence != null ? Number(o.farePence) : null;
+    return {
+      jobId: j.id, bookingId: j.booking_id, reference: j.public_reference, customer: j.booker_name, isNoShow: j.service_status === 'no_show',
+      decided: !!j.no_show_decision, decision: j.no_show_decision, feePence: j.no_show_fee_pence, reason: j.no_show_reason, decidedAt: j.no_show_decided_at,
+      farePence: fare, paidPence: Number(o.paidPence || 0), outstandingPence: o.outstandingPence, defaultFeePence: fare,
+      manualOnly: j.live_jobs > 1,
+      note: j.live_jobs > 1 ? 'This booking has more than one vehicle, so the no-show fee has to be handled by hand.' : null
+    };
+  }
+
+  /**
+   * Staff decide the no-show fee. The default is the full fare. A reduction or waiver needs a reason and is written off the booking, so what
+   * the customer owes (and any payment link) is the agreed fee. Anything already paid above the fee is reported as a refund due, never refunded
+   * automatically. The chauffeur is still paid the agreed rate for a journey they did attend.
+   */
+  async decideNoShow(actor: any, jobId: string, dto: { decision: string; fee_pence?: number; reason?: string }) {
+    const reason = (dto.reason || '').trim();
+    if (dto.decision !== 'charge_full' && !reasonOk(reason)) throw new BadRequestException('Give a reason for reducing or waiving the fee (at least 5 characters).');
+    const out = await this.db.transaction(async (client) => {
+      const job = (await client.query(
+        `SELECT bj.*, b.public_reference, b.booker_name, b.booker_email, b.status AS booking_status
+         FROM booking_jobs bj JOIN bookings b ON b.id = bj.booking_id WHERE bj.id = $1 FOR UPDATE OF bj`, [jobId]
+      )).rows[0];
+      if (!job) throw new NotFoundException('Job not found.');
+      if (job.service_status !== 'no_show') throw new ConflictException('This journey was not marked as a passenger no-show.');
+      if (job.no_show_decision) throw new ConflictException('The no-show fee has already been decided.');
+      await client.query(`SELECT id FROM bookings WHERE id = $1 FOR UPDATE`, [job.booking_id]);
+      const live = Number((await client.query(`SELECT COUNT(*)::int AS n FROM booking_jobs WHERE booking_id = $1 AND NOT is_cancelled`, [job.booking_id])).rows[0].n);
+      if (live > 1) throw new ConflictException('This booking has more than one vehicle, so the no-show fee has to be handled by hand.');
+      const o = await this.paymentLinks.outstanding(client, job.booking_id);
+      if (o.farePence == null) throw new BadRequestException('This booking has no agreed fare, so there is nothing to charge.');
+      const fare = Number(o.farePence);
+      let fee: number;
+      if (dto.decision === 'charge_full') fee = fare;
+      else if (dto.decision === 'waive') fee = 0;
+      else {
+        fee = Number(dto.fee_pence);
+        if (!Number.isInteger(fee) || fee <= 0 || fee >= fare) throw new BadRequestException(`A reduced fee must be more than nothing and less than the fare of £${(fare / 100).toFixed(2)}.`);
+      }
+      const writeOff = fare - fee;
+      if (writeOff > 0) await client.query(`UPDATE bookings SET fare_adjustment_pence = fare_adjustment_pence - $2 WHERE id = $1`, [job.booking_id, writeOff]);
+      // Any earlier link was for the old amount, so it is cancelled; a fresh one for what is now owed is sent below.
+      await client.query(`UPDATE payment_links SET status = 'cancelled', cancelled_reason = 'No-show fee decided' WHERE booking_id = $1 AND purpose = 'customer_payment' AND status = 'active'`, [job.booking_id]);
+      const after = await this.paymentLinks.outstanding(client, job.booking_id);
+      const paid = Number(after.paidPence || 0);
+      await client.query(
+        `UPDATE bookings SET balance_due_pence = $2, payment_status = CASE WHEN $2 = 0 AND $3 > 0 THEN 'paid' ELSE payment_status END, updated_at = NOW() WHERE id = $1`,
+        [job.booking_id, after.outstandingPence ?? 0, paid]
+      );
+      await client.query(
+        `UPDATE booking_jobs SET no_show_decision = $2, no_show_fee_pence = $3, no_show_reason = $4, no_show_decided_by = $5, no_show_decided_at = NOW() WHERE id = $1`,
+        [jobId, dto.decision, fee, reason || null, actor.id]
+      );
+      await client.query(
+        `UPDATE operational_tasks SET status = 'resolved', resolved_at = NOW() WHERE task_type = 'no_show_review' AND reference_id = $1 AND status <> 'resolved'`, [jobId]
+      );
+      await this.audit(actor.id, 'booking_job', jobId, 'job.no_show_fee_decided', { reference: job.public_reference, decision: dto.decision, farePence: fare, feePence: fee, writtenOffPence: writeOff, paidPence: paid, reason }, client);
+      return { reference: job.public_reference, bookingId: job.booking_id, farePence: fare, feePence: fee, writtenOffPence: writeOff, paidPence: paid, outstandingPence: after.outstandingPence ?? 0, refundDuePence: Math.max(0, paid - fee) };
+    });
+
+    // Ask the customer to pay what is still owed. A failure to send is reported, not hidden: staff can resend from the booking.
+    let payment: any = null, paymentError: string | null = null;
+    if (out.outstandingPence > 0) {
+      try {
+        payment = await this.sendPaymentLink(actor, out.bookingId, undefined, `no-show-${jobId}`,
+          `Your chauffeur arrived for booking ${out.reference} but the passenger did not meet them, so the no-show fee of \u00a3${(out.feePence / 100).toFixed(2)} applies.`);
+      } catch (e: any) { paymentError = e?.message || 'The payment link could not be sent.'; }
+    }
+    return { ...out, paymentUrl: payment?.url || null, paymentError, message: out.refundDuePence > 0 ? `The customer has paid £${(out.refundDuePence / 100).toFixed(2)} more than the fee. Refund it from the booking's payments.` : undefined };
+  }
+
   private async audit(actorId: string, entityType: string, entityId: string, action: string, metadata: Record<string, unknown>, db: { query: (s: string, p?: unknown[]) => Promise<any> } = this.db) {
     await db.query(`INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'operations',$2,$3,$4,$5)`, [actorId, entityType, entityId, action, JSON.stringify(metadata)]);
   }

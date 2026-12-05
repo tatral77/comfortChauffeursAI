@@ -41,3 +41,11 @@ export class SendPaymentLinkDto {
 export class CancelJobDto {
   @IsString() @MaxLength(500) reason!: string;
 }
+
+export class NoShowDecisionDto {
+  @IsIn(['charge_full', 'reduce', 'waive']) decision!: string;
+  /** For "reduce": the fee to charge in pence, more than nothing and less than the fare. */
+  @IsOptional() @IsInt() @Min(1) @Max(10000000) fee_pence?: number;
+  /** Needed to reduce or waive. Kept on the record. */
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}

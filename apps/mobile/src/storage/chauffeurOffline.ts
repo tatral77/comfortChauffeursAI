@@ -54,6 +54,7 @@ export interface QueuedOperationalEvent {
   reason?: string;
   stopReference?: string;
   waitingResolution?: 'end_now' | 'discard';
+  expensesConfirmation?: 'entered' | 'none';
   locationLat?: number;
   locationLng?: number;
   status: 'pending' | 'synced' | 'rejected';
@@ -174,6 +175,7 @@ export async function queueOperationalEvent(
     reason?: string;
     stopReference?: string;
     waitingResolution?: 'end_now' | 'discard';
+    expensesConfirmation?: 'entered' | 'none';
     eventId?: string;
   }
 ): Promise<QueuedOperationalEvent> {
@@ -205,6 +207,7 @@ export async function queueOperationalEvent(
     reason: details?.reason,
     stopReference: details?.stopReference,
     waitingResolution: details?.waitingResolution,
+    expensesConfirmation: details?.expensesConfirmation,
     locationLat: details?.locationLat,
     locationLng: details?.locationLng,
     status: 'pending',
@@ -308,7 +311,8 @@ export async function replayEventQueue(
                 location_lat: event.locationLat,
                 location_lng: event.locationLng,
                 notes: event.notes,
-                waiting_resolution: event.waitingResolution
+                waiting_resolution: event.waitingResolution,
+                expenses_confirmation: event.expensesConfirmation
               }
         )
       });

@@ -293,6 +293,18 @@ const ok = (r) => [200, 201].includes(r.status);
     assert(ok(await call('POST', `/api/v1/chauffeur/jobs/${J.id}/actions/completed`, N.token, {})));
   });
 
+  await check('the confirmation can travel with the completion itself (as the phone sends it, even from the offline queue)', async () => {
+    const J = await newJob();
+    await db.query(`UPDATE booking_jobs SET assigned_provider_id = $2, provider_commitment_status = 'resources_allocated', agreed_supplier_price_pence = 9000 WHERE id = $1`, [J.id, N.prov]);
+    assert(ok(await call('POST', `/api/v1/external-chauffeur/jobs/${J.id}/start-driving`, N.token, { vehicleId: N.vehicles[M1] })));
+    for (const a of ['acknowledged', 'en_route', 'arrived', 'passenger_onboard']) assert(ok(await call('POST', `/api/v1/chauffeur/jobs/${J.id}/actions/${a}`, N.token, {})), a);
+    assert.strictEqual((await call('POST', `/api/v1/chauffeur/jobs/${J.id}/actions/completed`, N.token, { expenses_confirmation: 'entered' })).status, 400, 'cannot say entered when there are none');
+    assert.strictEqual((await call('POST', `/api/v1/chauffeur/jobs/${J.id}/actions/completed`, N.token, { expenses_confirmation: 'maybe' })).status, 400, 'only entered or none');
+    const done = await call('POST', `/api/v1/chauffeur/jobs/${J.id}/actions/completed`, N.token, { expenses_confirmation: 'none' });
+    assert(ok(done), done.text);
+    assert.strictEqual((await q(`SELECT expenses_confirmation FROM booking_jobs WHERE id = $1`, [J.id]))[0].expenses_confirmation, 'none');
+  });
+
   // ---- 5. settlement examples -----------------------------------------------------------------------------------------
   const S = await makeChauffeur('settle', [MX]);
   const settleJob = async ({ agreed = 12000, included = {} }) => {

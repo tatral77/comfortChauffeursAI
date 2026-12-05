@@ -186,6 +186,15 @@ export class ChauffeursService {
       );
     }
 
+    // The completion can carry the expenses confirmation (so it also works from the offline queue). It is recorded only when it is true.
+    if (action === 'completed' && dto.expenses_confirmation && !job.expenses_confirmation) {
+      const n = Number((await this.db.query(`SELECT COUNT(*)::int AS n FROM approved_expenses WHERE job_id = $1 AND chauffeur_id = $2 AND status <> 'rejected'`, [jobId, chauffeur.id])).rows[0].n);
+      if (dto.expenses_confirmation === 'none' && n > 0) throw new BadRequestException(`You have logged ${n} expense${n === 1 ? '' : 's'} for this job, so you cannot say there were none.`);
+      if (dto.expenses_confirmation === 'entered' && n === 0) throw new BadRequestException('You have not logged any expense for this job. Add them, or confirm there were none.');
+      await this.db.query(`UPDATE booking_jobs SET expenses_confirmation = $2, expenses_confirmed_at = NOW() WHERE id = $1`, [jobId, dto.expenses_confirmation]);
+      job.expenses_confirmation = dto.expenses_confirmation;
+    }
+
     // A job given to a supplier cannot be completed until the chauffeur confirms their expenses are all entered (or that there were none).
     if (action === 'completed' && job.assigned_provider_id && !job.expenses_confirmation) {
       throw new BadRequestException('Before completing, confirm that all your expenses are entered, or that you had none.');

@@ -1,10 +1,10 @@
-import { Controller, Post, Patch, Param, Body, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, UseGuards, Request } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ParseIdPipe } from '../vehicles/id.pipe';
 import { StaffBookingsService } from './staff-bookings.service';
-import { StaffCreateBookingDto, EditJobDto, AddVehicleDto, CancelJobDto, SendPaymentLinkDto } from './staff-bookings.dto';
+import { StaffCreateBookingDto, EditJobDto, AddVehicleDto, CancelJobDto, SendPaymentLinkDto, NoShowDecisionDto } from './staff-bookings.dto';
 
 @Controller(['admin', 'api/v1/admin'])
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -26,6 +26,14 @@ export class StaffBookingsController {
   @Post('bookings/:bookingId/payment-link')
   @Roles('admin', 'operations', 'finance', 'customer_support')
   paymentLink(@Param('bookingId', ParseIdPipe) bookingId: string, @Body() dto: SendPaymentLinkDto, @Request() req: any) { return this.svc.sendPaymentLink(req.user, bookingId, dto.amount_pence); }
+
+  @Get('jobs/:jobId/no-show')
+  @Roles('admin', 'operations', 'finance')
+  noShow(@Param('jobId', ParseIdPipe) jobId: string) { return this.svc.noShowDetail(jobId); }
+
+  @Post('jobs/:jobId/no-show')
+  @Roles('admin', 'operations', 'finance')
+  decideNoShow(@Param('jobId', ParseIdPipe) jobId: string, @Body() dto: NoShowDecisionDto, @Request() req: any) { return this.svc.decideNoShow(req.user, jobId, dto); }
 
   @Post('jobs/:jobId/cancel')
   @Roles('admin', 'operations')

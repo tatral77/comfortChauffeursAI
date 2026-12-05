@@ -27,6 +27,11 @@ export class JobActionDto {
   @IsOptional()
   @IsIn(['end_now', 'discard'])
   waiting_resolution?: string;
+
+  /** Sent with the completion: "entered" (every expense is logged) or "none" (there were none). Recorded only if it is true. */
+  @IsOptional()
+  @IsIn(['entered', 'none'])
+  expenses_confirmation?: string;
 }
 
 export class VehicleCheckDto {

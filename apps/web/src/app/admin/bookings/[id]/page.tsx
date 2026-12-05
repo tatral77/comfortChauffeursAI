@@ -2,6 +2,7 @@
 
 import { JobChatToggle } from '@/components/JobChat';
 import { JobTracking } from '@/components/JobTracking';
+import { NoShowFeePanel } from '@/components/NoShowFeePanel';
 import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
 import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
@@ -209,6 +210,7 @@ export default function AdminBookingDetailPage() {
       </div>
 
       <BookingRequestsPanel booking={booking} onChanged={loadBooking} />
+      {job?.id && <NoShowFeePanel jobId={job.id} onChanged={loadBooking} />}
       {job?.id && <JobTracking jobId={job.id} />}
       {job?.id && <JobChatToggle jobId={job.id} label="Journey chat (customer, chauffeur, dispatch)" />}
       {!['cancelled', 'completed'].includes(booking.status) && <AddVehiclePanel mode="admin" bookingId={booking.id} onChanged={loadBooking} />}
