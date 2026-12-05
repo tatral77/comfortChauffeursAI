@@ -5,7 +5,7 @@ import * as StripeModule from 'stripe';
 
 // The package exports the constructor itself (CommonJS), with no .default, so the runtime value is read in a way that works either way.
 const StripeCtor: new (key: string, config?: Stripe.StripeConfig) => Stripe = (StripeModule as any).default || (StripeModule as any);
-import { CardDetails, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
+import { CardDetails, ConnectStatus, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
 
 /** Stripe metadata values must be short strings. */
 function stringMeta(m: Record<string, any>): Record<string, string> {
@@ -85,6 +85,36 @@ export class StripePaymentAdapter extends PaymentAdapter {
   /** Supplier payouts are made by bank transfer and recorded by the office; Stripe is only used to take customers' card payments. */
   async executePayout(): Promise<PayoutResult> {
     return { externalPayoutId: `manual_${crypto.randomBytes(12).toString('hex')}`, status: 'submitted' };
+  }
+
+  async createConnectAccount(email: string | null, metadata: Record<string, any>): Promise<string> {
+    const a = await this.stripe.accounts.create({
+      type: 'express',
+      country: 'GB',
+      email: email || undefined,
+      capabilities: { transfers: { requested: true } },
+      business_type: 'individual',
+      metadata: stringMeta(metadata)
+    });
+    return a.id;
+  }
+
+  async createOnboardingLink(accountId: string, returnUrl: string, refreshUrl: string): Promise<string> {
+    const l = await this.stripe.accountLinks.create({ account: accountId, type: 'account_onboarding', return_url: returnUrl, refresh_url: refreshUrl });
+    return l.url;
+  }
+
+  async getConnectStatus(accountId: string): Promise<ConnectStatus> {
+    const a = await this.stripe.accounts.retrieve(accountId);
+    return { accountId, payoutsEnabled: !!a.payouts_enabled, detailsSubmitted: !!a.details_submitted };
+  }
+
+  async createTransfer(accountId: string, amountPence: number, currency: string, idempotencyKey: string, metadata: Record<string, any> = {}): Promise<{ transferId: string }> {
+    const t = await this.stripe.transfers.create(
+      { amount: amountPence, currency: currency.toLowerCase(), destination: accountId, metadata: stringMeta(metadata) },
+      { idempotencyKey: idempotencyKey.slice(0, 200) }
+    );
+    return { transferId: t.id };
   }
 
   async cardDetails(paymentIntentObject: any): Promise<CardDetails | null> {

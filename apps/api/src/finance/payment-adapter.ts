@@ -25,6 +25,12 @@ export interface CardDetails {
   last4: string | null;
 }
 
+export interface ConnectStatus {
+  accountId: string;
+  payoutsEnabled: boolean;
+  detailsSubmitted: boolean;
+}
+
 export abstract class PaymentAdapter {
   abstract readonly provider: 'sandbox' | 'stripe' | 'disabled';
   /** The key the browser needs to show the card form (safe to publish). Null for the sandbox. */
@@ -40,6 +46,14 @@ export abstract class PaymentAdapter {
   abstract executeRefund(transactionReference: string, amountPence: number, reason: string): Promise<RefundResult>;
 
   abstract executePayout(providerId: string, amountPence: number, currency: string): Promise<PayoutResult>;
+
+  /** Creates the chauffeur's connected (payout) account at the provider and returns its id. */
+  abstract createConnectAccount(email: string | null, metadata: Record<string, any>): Promise<string>;
+  /** A short-lived link where the chauffeur enters identity and bank details with the provider (never with us). */
+  abstract createOnboardingLink(accountId: string, returnUrl: string, refreshUrl: string): Promise<string>;
+  abstract getConnectStatus(accountId: string): Promise<ConnectStatus>;
+  /** Moves money from the platform balance to a connected account. The idempotency key stops a retry paying twice. */
+  abstract createTransfer(accountId: string, amountPence: number, currency: string, idempotencyKey: string, metadata?: Record<string, any>): Promise<{ transferId: string }>;
 
   /** Brand and last four digits of the card behind a succeeded payment, when the provider can say. */
   abstract cardDetails(paymentIntentObject: any): Promise<CardDetails | null>;

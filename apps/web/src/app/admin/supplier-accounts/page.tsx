@@ -4,7 +4,7 @@ import { ChauffeurBalance } from '@/components/ChauffeurBalance';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   listSupplierAccounts, getSupplierAccount, getSupplierStatement, listSupplierSettlements, listCollections, decideCollection,
-  createSettlement, completeSettlement, postAdjustment, postOpeningBalance, holdSupplier, releaseSupplier, reviewHolds
+  createSettlement, completeSettlement, payViaStripe, postAdjustment, postOpeningBalance, holdSupplier, releaseSupplier, reviewHolds
 } from '@/lib/ledgerApi';
 import { getChauffeurBalance } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
@@ -68,10 +68,11 @@ export default function SupplierAccountsPage() {
       supplier_pays_company_pending: { direction: 'supplier_pays_company', completed: false, due_in_days: 7 },
       supplier_pays_company: { direction: 'supplier_pays_company', completed: true },
       company_pays_supplier: { direction: 'company_pays_supplier', completed: true },
+      company_pays_supplier_pending: { direction: 'company_pays_supplier', completed: false, method: 'stripe' },
       offset: { direction: 'offset' }
     };
     if (sForm.kind === 'offset') { setMsg('For an offset, use the API with allocations naming each booking (owed and earned sides).'); return; }
-    run(() => createSettlement(sel, { ...map[sForm.kind], amount_pence: amount, method: sForm.method, external_reference: sForm.ref || undefined, notes: sForm.notes || undefined, allocations: sForm.job ? [{ job_id: sForm.job, amount_pence: amount }] : undefined, idempotency_key: sForm.key }), 'Saved.').then((done) => done && setSForm((f) => ({ ...f, pounds: '', ref: '', notes: '', key: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })));
+    run(() => createSettlement(sel, { ...map[sForm.kind], amount_pence: amount, ...(sForm.kind === 'company_pays_supplier_pending' ? {} : { method: sForm.method }), external_reference: sForm.ref || undefined, notes: sForm.notes || undefined, allocations: sForm.job ? [{ job_id: sForm.job, amount_pence: amount }] : undefined, idempotency_key: sForm.key }), 'Saved.').then((done) => done && setSForm((f) => ({ ...f, pounds: '', ref: '', notes: '', key: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })));
   }
 
   return (
@@ -141,7 +142,13 @@ export default function SupplierAccountsPage() {
                 {setts.map((s) => (
                   <div key={s.id} style={{ borderTop: '1px solid #28313E', padding: '6px 0', fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                     <div>{s.reference} • {s.direction.replace(/_/g, ' ')} • {gbp(s.amountPence)} • {s.status}{s.allocations.length ? ` • for ${s.allocations.map((a: any) => a.bookingReference).filter(Boolean).join(', ')}` : ''}</div>
-                    {s.status === 'pending' && <button style={gold} onClick={() => run(() => completeSettlement(s.id, { method: 'bank_transfer' }), 'Recorded as received.')}>Money received</button>}
+                    {s.status === 'pending' && s.direction === 'company_pays_supplier' && (
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button style={gold} onClick={async () => { if (await dlg.confirm({ title: `Pay ${gbp(s.amountPence)} now?`, message: "The money is sent to the chauffeur's payout account through Stripe and cannot be taken back from here.", confirmLabel: 'Pay now' })) run(() => payViaStripe(s.id), 'Paid through Stripe.'); }}>Pay now (Stripe)</button>
+                        <button style={btn} onClick={() => run(() => completeSettlement(s.id, { method: 'bank_transfer' }), 'Recorded as paid.')}>Paid by bank</button>
+                      </div>
+                    )}
+                    {s.status === 'pending' && s.direction !== 'company_pays_supplier' && <button style={gold} onClick={() => run(() => completeSettlement(s.id, { method: 'bank_transfer' }), 'Recorded as received.')}>Money received</button>}
                   </div>
                 ))}
                 <form onSubmit={submitSettlement} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', marginTop: '8px', alignItems: 'end' }}>
@@ -149,6 +156,7 @@ export default function SupplierAccountsPage() {
                     <select style={inp} value={sForm.kind} onChange={(e) => setSForm({ ...sForm, kind: e.target.value })}>
                       <option value="supplier_pays_company_pending">Ask supplier to send money</option>
                       <option value="supplier_pays_company">Record money received</option>
+                      <option value="company_pays_supplier_pending">Prepare payment to supplier (pay by Stripe)</option>
                       <option value="company_pays_supplier">Record payment to supplier</option>
                       <option value="offset">Offset (API only)</option>
                     </select>

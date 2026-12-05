@@ -9,6 +9,8 @@ export const decideCollection = (id: string, action: 'verify' | 'reject' | 'disp
   dispatchRequest('POST', `/admin/finance/collections/${id}/${action}`, action === 'verify' ? { note: text } : { reason: text });
 export const createSettlement = (providerId: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/finance/suppliers/${providerId}/settlements`, data);
 export const completeSettlement = (id: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/finance/settlements/${id}/complete`, data);
+export const payViaStripe = (id: string) => dispatchRequest('POST', `/admin/finance/settlements/${id}/pay`);
+export const payoutStatus = (providerId: string) => dispatchRequest('GET', `/admin/finance/suppliers/${providerId}/payout-status`);
 export const postAdjustment = (providerId: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/finance/suppliers/${providerId}/adjustments`, data);
 export const postOpeningBalance = (providerId: string, data: Record<string, unknown>) => dispatchRequest('POST', `/admin/finance/suppliers/${providerId}/opening-balance`, data);
 export const holdSupplier = (providerId: string, reason: string) => dispatchRequest('POST', `/admin/finance/suppliers/${providerId}/hold`, { reason });

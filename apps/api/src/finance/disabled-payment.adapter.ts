@@ -1,5 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { CardDetails, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
+import { CardDetails, ConnectStatus, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
 
 /**
  * Used when PAYMENTS_DISABLED=true: the system runs without a payment provider (no Stripe keys yet). Bookings, quotes and cash/later
@@ -17,5 +17,9 @@ export class DisabledPaymentAdapter extends PaymentAdapter {
   verifyWebhookSignature(): boolean { return false; }
   async executeRefund(): Promise<RefundResult> { return this.unavailable(); }
   async executePayout(): Promise<PayoutResult> { return this.unavailable(); }
+  async createConnectAccount(): Promise<string> { return this.unavailable(); }
+  async createOnboardingLink(): Promise<string> { return this.unavailable(); }
+  async getConnectStatus(): Promise<ConnectStatus> { return this.unavailable(); }
+  async createTransfer(): Promise<{ transferId: string }> { return this.unavailable(); }
   async cardDetails(): Promise<CardDetails | null> { return null; }
 }

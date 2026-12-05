@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, Linking, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -7,6 +7,8 @@ import { BrandHeader } from '../../src/components/BrandHeader';
 import { api } from '../../src/api/client';
 
 const gbp = (p: number) => `£${(Math.abs(p) / 100).toFixed(2)}`;
+
+interface PayoutStatus { available: boolean; connected: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean }
 
 interface Account {
   position: string;
@@ -27,11 +29,26 @@ export default function ExternalEarningsScreen() {
   const [acct, setAcct] = useState<Account | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [payout, setPayout] = useState<PayoutStatus | null>(null);
+  const [payoutBusy, setPayoutBusy] = useState(false);
+
+  async function setUpPayouts() {
+    setPayoutBusy(true);
+    try {
+      const r = await api.request<{ url: string }>('/supplier/payouts/onboarding', { method: 'POST' });
+      await Linking.openURL(r.url);
+    } catch (e: any) {
+      setError(e?.message || 'Could not open the payout setup.');
+    } finally {
+      setPayoutBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
       setAcct(await api.request<Account>('/supplier/account'));
       setError('');
+      api.request<PayoutStatus>('/supplier/payouts/status').then(setPayout).catch(() => setPayout(null));
     } catch (e: any) {
       setError(e?.message || 'Could not load your account.');
     } finally {
@@ -63,6 +80,21 @@ export default function ExternalEarningsScreen() {
             {acct.awaitingVerification.count > 0 && <View style={styles.row}><Text style={styles.k}>Waiting to be checked ({acct.awaitingVerification.count})</Text><Text style={styles.v}>{gbp(acct.awaitingVerification.pence)}</Text></View>}
             {acct.disputed.collectionsDisputedPence > 0 && <View style={styles.row}><Text style={styles.k}>Under dispute (not in the balance)</Text><Text style={styles.v}>{gbp(acct.disputed.collectionsDisputedPence)}</Text></View>}
 
+            {payout?.available && (
+              <View style={styles.line}>
+                <Text style={styles.lineTitle}>Automatic payouts</Text>
+                {payout.payoutsEnabled ? (
+                  <Text style={styles.k}>Set up. When Comfort Chauffeurs pays you, the money is sent straight to your bank account.</Text>
+                ) : (
+                  <>
+                    <Text style={styles.k}>{payout.connected && !payout.detailsSubmitted ? 'Your setup is not finished yet. Finish it so you can be paid straight to your bank.' : 'Add your bank details once, securely with Stripe, and your earnings are paid straight to your bank account.'}</Text>
+                    <Pressable accessibilityRole="button" onPress={setUpPayouts} disabled={payoutBusy} style={styles.payBtn}>
+                      {payoutBusy ? <ActivityIndicator color={colors.charcoal} /> : <Text style={styles.payBtnText}>{payout.connected ? 'Finish payout setup' : 'Set up payouts'}</Text>}
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            )}
             <Text style={styles.section}>STATEMENT</Text>
             {acct.statement.lines.length === 0 && <Text style={styles.k}>Nothing yet.</Text>}
             {[...acct.statement.lines].reverse().map((l) => (
@@ -103,5 +135,7 @@ const styles = StyleSheet.create({
   lineTitle: { color: colors.white, fontWeight: '700' },
   lineAmt: { fontWeight: '700' },
   small: { color: colors.textSecondary, fontSize: 11 },
+  payBtn: { marginTop: 6, backgroundColor: colors.gold, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
+  payBtnText: { color: colors.charcoal, fontWeight: '700' },
   error: { color: '#F87171' }
 });

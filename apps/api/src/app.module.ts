@@ -28,6 +28,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { ReportsModule } from './reports/reports.module';
 import { FeaturesModule } from './features/features.module';
 import { LedgerModule } from './ledger/ledger.module';
+import { PayoutsModule } from './payouts/payouts.module';
 import { StaffBookingsModule } from './staff-bookings/staff-bookings.module';
 import { ChauffeursModule } from './chauffeurs/chauffeurs.module';
 import { ProvidersModule } from './providers/providers.module';
@@ -74,6 +75,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     ReportsModule,
     FeaturesModule,
     LedgerModule,
+    PayoutsModule,
     StaffBookingsModule,
     ChauffeursModule,
     ProvidersModule,

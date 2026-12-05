@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import { CardDetails, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
+import { CardDetails, ConnectStatus, PaymentAdapter, PaymentIntentResult, PayoutResult, RefundResult } from './payment-adapter';
 
 export type { PaymentIntentResult, PayoutResult, RefundResult };
 
@@ -83,6 +83,26 @@ export class SandboxPaymentAdapter extends PaymentAdapter {
 
   async cardDetails(): Promise<CardDetails | null> {
     return { brand: 'visa', last4: '4242' };
+  }
+
+  /** Sandbox accounts finish onboarding as soon as the link is opened (the link just carries the account id back). */
+  private static readonly onboarded = new Set<string>();
+
+  async createConnectAccount(): Promise<string> { return `acct_test_${crypto.randomBytes(8).toString('hex')}`; }
+
+  async createOnboardingLink(accountId: string, returnUrl: string): Promise<string> {
+    SandboxPaymentAdapter.onboarded.add(accountId);
+    return `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}sandbox_account=${accountId}`;
+  }
+
+  async getConnectStatus(accountId: string): Promise<ConnectStatus> {
+    const done = SandboxPaymentAdapter.onboarded.has(accountId) || /_ready/.test(accountId);
+    return { accountId, payoutsEnabled: done, detailsSubmitted: done };
+  }
+
+  async createTransfer(accountId: string, amountPence: number, currency: string, idempotencyKey: string, metadata: Record<string, any> = {}): Promise<{ transferId: string }> {
+    if (/_fail$/.test(accountId) || metadata.sandboxFail) throw new Error('The sandbox declined the transfer.');
+    return { transferId: `tr_test_${crypto.createHash('sha1').update(idempotencyKey).digest('hex').slice(0, 20)}` };
   }
 
   async executePayout(providerId: string, amountPence: number, currency: string): Promise<PayoutResult> {
