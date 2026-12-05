@@ -93,6 +93,10 @@ export class ExpenseDto {
   @IsOptional()
   @IsString()
   receipt_reference?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
 
 export class CreateLeaveRequestDto {

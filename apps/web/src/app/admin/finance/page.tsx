@@ -132,6 +132,7 @@ export default function AdminFinancePage() {
 
   const links = [
     { href: '/admin/payments', title: 'Payments & Refunds', hint: 'Record payments, approve refunds' },
+    { href: '/admin/expenses', title: 'Chauffeur Expenses', hint: 'Approve and reimburse claims' },
     { href: '/admin/supplier-accounts', title: 'Supplier accounts', hint: 'Balances, collections, holds' },
     { href: '/admin/reports', title: 'Reports', hint: 'Export figures by period' },
   ];

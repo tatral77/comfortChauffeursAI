@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  Query,
   Body,
   UseGuards,
   Request
@@ -25,13 +26,13 @@ export class ChauffeursController {
   constructor(private readonly chauffeursService: ChauffeursService) {}
 
   @Get(['chauffeur/jobs', 'api/v1/chauffeur/jobs'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async getMyJobs(@Request() req: any) {
     return this.chauffeursService.getMyJobs(req.user.id);
   }
 
   @Get(['chauffeur/jobs/:id', 'api/v1/chauffeur/jobs/:id'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async getJobById(@Param('id') id: string, @Request() req: any) {
     return this.chauffeursService.getJobById(req.user.id, id);
   }
@@ -48,19 +49,19 @@ export class ChauffeursController {
   }
 
   @Post(['chauffeur/vehicle-checks', 'api/v1/chauffeur/vehicle-checks'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async submitVehicleCheck(@Body() dto: VehicleCheckDto, @Request() req: any) {
     return this.chauffeursService.submitVehicleCheck(req.user.id, dto);
   }
 
   @Post(['chauffeur/defects', 'api/v1/chauffeur/defects'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async submitDefect(@Body() dto: DefectReportDto, @Request() req: any) {
     return this.chauffeursService.submitDefectReport(req.user.id, dto);
   }
 
   @Post(['chauffeur/expenses', 'api/v1/chauffeur/expenses'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async submitExpense(@Body() dto: ExpenseDto, @Request() req: any) {
     return this.chauffeursService.submitExpense(req.user.id, dto);
   }
@@ -83,8 +84,26 @@ export class ChauffeursController {
     return this.chauffeursService.getProfile(req.user.id);
   }
 
+  @Get(['chauffeur/expenses', 'api/v1/chauffeur/expenses'])
+  @Roles('company_chauffeur', 'external_chauffeur')
+  async myExpenses(@Request() req: any) {
+    return this.chauffeursService.getMyExpenses(req.user.id);
+  }
+
+  @Get(['admin/expenses', 'api/v1/admin/expenses'])
+  @Roles('admin', 'operations', 'finance')
+  async listExpenses(@Query('status') status?: string) {
+    return this.chauffeursService.listExpenses(status);
+  }
+
+  @Post(['admin/expenses/:id/decision', 'api/v1/admin/expenses/:id/decision'])
+  @Roles('admin', 'operations', 'finance')
+  async decideExpense(@Param('id') id: string, @Body() body: { decision: string; note?: string; reference?: string }, @Request() req: any) {
+    return this.chauffeursService.decideExpense(req.user.id, id, body || ({} as any));
+  }
+
   @Get(['chauffeur/vehicles', 'api/v1/chauffeur/vehicles'])
-  @Roles('company_chauffeur')
+  @Roles('company_chauffeur', 'external_chauffeur')
   async getVehicles(@Request() req: any) {
     return this.chauffeursService.getVehicles(req.user.id);
   }

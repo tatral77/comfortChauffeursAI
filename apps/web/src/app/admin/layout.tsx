@@ -70,6 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/quotes', label: 'Quotes', icon: FileText, roles: ['admin', 'operations', 'finance'] },
     { href: '/admin/ride-reviews', label: 'Ride Reviews', icon: Shield, roles: ['admin', 'operations', 'customer_support'] },
     { href: '/admin/payments', label: 'Payments & Refunds', icon: FileText, roles: ['admin', 'finance', 'operations'] },
+    { href: '/admin/expenses', label: 'Chauffeur Expenses', icon: FileText, roles: ['admin', 'finance', 'operations'] },
     { href: '/admin/supplier-accounts', label: 'Supplier Accounts', icon: FileText, roles: ['admin', 'finance'] },
     { href: '/admin/finance', label: 'Finance Console', icon: FileText, roles: ['admin', 'finance'] },
     { href: '/admin/reports', label: 'Reports', icon: FileText, roles: ['admin', 'operations', 'finance'] },

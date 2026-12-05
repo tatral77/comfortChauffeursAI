@@ -8,6 +8,7 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { api } from '../../src/api/client';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { newEventId } from '../../src/storage/chauffeurOffline';
+import { ExternalJobActions } from '../../src/components/ExternalJobActions';
 
 interface MyJob {
   id: string;
@@ -20,6 +21,10 @@ interface MyJob {
   vehicleName?: string;
   agreedSupplierFeePence?: number | null;
   passengerDetails?: { name?: string; phone?: string };
+  driver?: string | null;
+  vehicleRegistration?: string | null;
+  rideStatus?: string;
+  cancelled?: boolean;
 }
 
 const when = (iso: string) =>
@@ -99,6 +104,8 @@ export default function ExternalJobsScreen() {
             <Text style={styles.meta}>{j.vehicleName || 'Vehicle'} • {j.passengers} pax • {String(j.commitmentStatus).replace(/_/g, ' ')}</Text>
             {!!j.passengerDetails?.name && <Text style={styles.meta}>Passenger: {j.passengerDetails.name} {j.passengerDetails.phone || ''}</Text>}
             {j.agreedSupplierFeePence != null && <Text style={styles.fee}>Agreed fee £{(j.agreedSupplierFeePence / 100).toFixed(2)}</Text>}
+            {!!j.vehicleRegistration && <Text style={styles.meta}>Driving: {j.vehicleRegistration} • {String(j.rideStatus || 'planned').replace(/_/g, ' ')}</Text>}
+            <ExternalJobActions job={j} onChanged={load} />
             {collecting !== j.id ? (
               <TouchableOpacity onPress={() => openCollect(j.id)} accessibilityRole="button"><Text style={styles.link}>Customer paid me directly</Text></TouchableOpacity>
             ) : !info ? (

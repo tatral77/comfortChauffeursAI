@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getExternalJobs } from '../../../lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { ExternalJobActions } from '@/components/ExternalJobActions';
 import { useLiveTick } from '@/lib/useLiveTick';
 
 export default function ExternalChauffeurJobs() {
@@ -70,7 +71,7 @@ export default function ExternalChauffeurJobs() {
                       {job.serviceType?.replace('_', ' ').toUpperCase()}
                     </span>
                     <span style={{ background: '#065F46', color: '#A7F3D0', padding: '3px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 700 }}>
-                      ALLOCATED
+                      {job.driver ? String(job.rideStatus || 'planned').replace(/_/g, ' ').toUpperCase() : 'WON: CHOOSE YOUR VEHICLE'}
                     </span>
                   </div>
                   <div style={{ color: '#9CA3AF', fontSize: '0.85rem' }}>
@@ -113,6 +114,8 @@ export default function ExternalChauffeurJobs() {
                   </div>
                 </div>
               </div>
+              {job.vehicleRegistration && <div style={{ color: '#9CA3AF', fontSize: '0.85rem', marginTop: 10 }}>Driving: {job.vehicleRegistration}</div>}
+              <ExternalJobActions job={job} onChanged={loadJobs} />
             </div>
           ))}
         </div>

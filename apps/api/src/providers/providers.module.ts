@@ -10,12 +10,14 @@ import { DatabaseModule } from '../database/database.module';
 import { OpportunitiesModule } from '../opportunities/opportunities.module';
 import { PartnerGroupsService } from './partner-groups.service';
 import { PartnerChangesService } from './partner-changes.service';
+import { SupplierJobsController } from './supplier-jobs.controller';
+import { SupplierJobsService } from './supplier-jobs.service';
 import { PartnerChangesController, PartnerChangesAdminController } from './partner-changes.controller';
 
 @Module({
   imports: [DatabaseModule, OpportunitiesModule],
-  controllers: [ProvidersController, PartnersAdminController, PartnerVehiclesController, PartnerChangesController, PartnerChangesAdminController],
-  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService, PartnerChangesService],
+  controllers: [ProvidersController, PartnersAdminController, PartnerVehiclesController, PartnerChangesController, PartnerChangesAdminController, SupplierJobsController],
+  providers: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService, PartnerChangesService, SupplierJobsService],
   exports: [ProvidersService, DocumentsService, PartnersAdminService, PartnerVehiclesService, PartnerGroupsService]
 })
 export class ProvidersModule {}

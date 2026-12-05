@@ -2,7 +2,8 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException
+  ForbiddenException,
+  ConflictException
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -402,16 +403,84 @@ export class ChauffeursService {
 
   async submitExpense(userId: string, dto: ExpenseDto) {
     const chauffeur = await this.getChauffeurByUserId(userId);
+    const amount = Math.round(Number(dto.amount_pence));
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new BadRequestException('Enter an amount between 1p and £1,000.');
+    // An expense can only be claimed on a job the chauffeur has been given.
+    if (!/^[0-9a-f-]{36}$/i.test(String(dto.job_id))) throw new BadRequestException('Choose the job this expense belongs to.');
+    const mine = await this.db.query(
+      `SELECT 1 FROM booking_jobs WHERE id = $1 AND (assigned_chauffeur_id = $2 OR EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = booking_jobs.id AND a.chauffeur_id = $2))`,
+      [dto.job_id, chauffeur.id]
+    );
+    if (mine.rows.length === 0) throw new ForbiddenException('That job is not one of yours.');
 
     const res = await this.db.query(
       `INSERT INTO approved_expenses (
-        job_id, chauffeur_id, category, amount_pence, receipt_reference, status
-      ) VALUES ($1, $2, $3, $4, $5, 'submitted')
+        job_id, chauffeur_id, category, amount_pence, receipt_reference, status, notes
+      ) VALUES ($1, $2, $3, $4, $5, 'submitted', $6)
       RETURNING *;`,
-      [dto.job_id, chauffeur.id, dto.category, dto.amount_pence, dto.receipt_reference || null]
+      [dto.job_id, chauffeur.id, dto.category, amount, dto.receipt_reference || null, (dto as any).notes || null]
     );
+    this.notifications
+      .notifyRoles({ title: 'Expense to review', body: `${chauffeur.callsign} claimed £${(amount / 100).toFixed(2)} (${dto.category}).`, category: 'alert', route: '/(admin)/payments' })
+      .catch(() => undefined);
 
     return res.rows[0];
+  }
+
+  async getMyExpenses(userId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
+    return (
+      await this.db.query(
+        `SELECT e.id, e.job_id, b.public_reference, e.category, e.amount_pence, e.receipt_reference, e.status, e.decision_note, e.reimbursed_at, e.created_at
+         FROM approved_expenses e JOIN booking_jobs j ON j.id = e.job_id JOIN bookings b ON b.id = j.booking_id
+         WHERE e.chauffeur_id = $1 ORDER BY e.created_at DESC LIMIT 100`,
+        [chauffeur.id]
+      )
+    ).rows;
+  }
+
+  async listExpenses(status?: string) {
+    return (
+      await this.db.query(
+        `SELECT e.id, e.job_id, b.public_reference, c.callsign, c.full_name, c.engagement, e.category, e.amount_pence, e.receipt_reference, e.notes,
+                e.status, e.decision_note, e.decided_at, e.reimbursed_at, e.reimbursement_reference, e.created_at
+         FROM approved_expenses e JOIN chauffeurs c ON c.id = e.chauffeur_id JOIN booking_jobs j ON j.id = e.job_id JOIN bookings b ON b.id = j.booking_id
+         WHERE ($1::text IS NULL OR e.status = $1) ORDER BY e.created_at DESC LIMIT 300`,
+        [status || null]
+      )
+    ).rows;
+  }
+
+  /** Staff approve or reject a claim, then mark it reimbursed once it has been paid back (with the payment reference). */
+  async decideExpense(staffId: string, id: string, dto: { decision: string; note?: string; reference?: string }) {
+    const e = (await this.db.query(`SELECT e.*, c.user_id, b.public_reference FROM approved_expenses e JOIN chauffeurs c ON c.id = e.chauffeur_id JOIN booking_jobs j ON j.id = e.job_id JOIN bookings b ON b.id = j.booking_id WHERE e.id = $1`, [id])).rows[0];
+    if (!e) throw new NotFoundException('Expense not found.');
+    const d = dto.decision;
+    if (!['approved', 'rejected', 'reimbursed'].includes(d)) throw new BadRequestException('Decision must be approved, rejected or reimbursed.');
+    if (d === 'rejected' && !(dto.note || '').trim()) throw new BadRequestException('Say why the expense is rejected.');
+    if (d === 'approved' && e.status !== 'submitted') throw new ConflictException(`This expense is already ${e.status}.`);
+    if (d === 'rejected' && e.status !== 'submitted') throw new ConflictException(`This expense is already ${e.status}.`);
+    if (d === 'reimbursed' && e.status !== 'approved') throw new ConflictException('Only an approved expense can be marked reimbursed.');
+    await this.db.query(
+      `UPDATE approved_expenses SET status = $2::text, approved_by = $3, decided_at = COALESCE(decided_at, NOW()), decision_note = COALESCE($4, decision_note),
+              reimbursed_at = CASE WHEN $2::text = 'reimbursed' THEN NOW() ELSE reimbursed_at END, reimbursement_reference = COALESCE($5, reimbursement_reference)
+       WHERE id = $1`,
+      [id, d, staffId, (dto.note || '').trim() || null, (dto.reference || '').trim() || null]
+    );
+    await this.db.query(
+      `INSERT INTO audit_events (actor_user_id, actor_role, entity_type, entity_id, action, metadata) VALUES ($1,'staff','expense',$2,$3,$4)`,
+      [staffId, id, `expense.${d}`, JSON.stringify({ amountPence: e.amount_pence, reference: e.public_reference })]
+    );
+    this.notifications
+      .createNotification({
+        userId: e.user_id,
+        title: d === 'rejected' ? 'Expense rejected' : d === 'approved' ? 'Expense approved' : 'Expense paid back',
+        body: `£${(e.amount_pence / 100).toFixed(2)} for ${e.public_reference}${d === 'rejected' ? `: ${dto.note}` : ''}`.slice(0, 220),
+        category: 'dispatch',
+        route: '/(chauffeur)/expenses'
+      } as any)
+      .catch(() => undefined);
+    return { id, status: d };
   }
 
   async getMyAvailability(userId: string) {
@@ -477,6 +546,18 @@ export class ChauffeursService {
   /** Company vehicles (not partner-owned), plus any vehicle on one of this chauffeur's own jobs, never another company's fleet. */
   async getVehicles(userId: string) {
     const chauffeur = await this.getChauffeurByUserId(userId);
+    if (chauffeur.engagement === 'supplier') {
+      // A freelance chauffeur sees only their own approved vehicles.
+      return (
+        await this.db.query(
+          `SELECT v.id, v.registration_plate, v.make, v.model, v.operating_status FROM physical_vehicles v
+           JOIN provider_resource_links l ON l.vehicle_id = v.id AND l.status = 'approved'
+           JOIN provider_resource_links me ON me.provider_id = l.provider_id AND me.chauffeur_id = $1
+           ORDER BY v.registration_plate`,
+          [chauffeur.id]
+        )
+      ).rows;
+    }
     const res = await this.db.query(
       `SELECT id, registration_plate, make, model, operating_status
        FROM physical_vehicles pv

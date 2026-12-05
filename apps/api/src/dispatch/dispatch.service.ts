@@ -184,7 +184,7 @@ export class DispatchService {
       ['medical_check_expiry', 'medical check', 'chauffeur_medical']
     ];
     for (const [field, label, code] of docs) {
-      if (new Date(chauffeur[field]) < dropoffDate) {
+      if (chauffeur[field] && new Date(chauffeur[field]) < dropoffDate) {
         hard(code, `Chauffeur ${label} expired on ${chauffeur[field]}, prior to service completion.`);
       }
     }

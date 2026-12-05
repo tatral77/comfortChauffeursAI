@@ -64,3 +64,10 @@ Done 2026-10-25 (phone): bank details and invoices (freelance and company), the 
 ## From earlier improvement lists
 
 See `improvements/improvements-required-1.md` and `improvements/website-comparison-improvements.md` for items not marked as executed.
+
+## Done 2026-12-06: external chauffeurs
+
+- A freelance chauffeur names the approved vehicle they will drive on a job they won and then runs the ride (accept, on my way, arrived, on board, complete, passenger no-show) from the phone and web. Before this they could see awarded jobs but not drive them.
+- A freelance chauffeur or company coordinator can hand an awarded job back before it starts, with a reason; it returns to staff for reassignment and their unapproved payable is removed.
+- Expenses: freelancers and company chauffeurs claim on their own jobs only; staff approve, reject (with a reason) and mark reimbursed on Admin > Chauffeur Expenses; the chauffeur is notified.
+- Still open for external chauffeurs: automatic no-show billing, live tracking for the customer, three-way journey chat on the web, paying settlements out automatically, a handed-back job does not yet count against the supplier's reliability record.
