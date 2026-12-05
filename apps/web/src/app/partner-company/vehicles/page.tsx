@@ -82,7 +82,7 @@ export default function PartnerCompanyVehicles() {
         <form onSubmit={handleLink} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <input
             type="text"
-            placeholder="Vehicle UUID / Record Reference..."
+            placeholder="Vehicle registration plate, for example AB12 CDE"
             value={vehicleId}
             onChange={(e) => setVehicleId(e.target.value)}
             required

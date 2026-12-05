@@ -27,7 +27,8 @@ export const adminApi = {
   dashboard: () => api.request<any>('/admin/dashboard').then((d) => ({ ...d, recentBookings: uniq(d?.recentBookings) })),
 
   // bookings
-  bookings: (status?: string, search?: string) => listReq(`/admin/bookings${qs({ status, search })}`),
+  bookings: (status?: string, search?: string, limit?: number) => listReq(`/admin/bookings${qs({ status, search, limit })}`),
+  bookingCounts: (search?: string) => api.request<{ total: number; counts: Record<string, number> }>(`/admin/booking-counts${qs({ search })}`),
   booking: (id: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(id)}`),
   saveNotes: (id: string, internalNotes: string) =>
     api.request<any>(`/admin/bookings/${encodeURIComponent(id)}/notes`, { method: 'PATCH', body: j({ internalNotes }) }),

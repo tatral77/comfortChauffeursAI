@@ -85,8 +85,8 @@ export class ChauffeursController {
 
   @Get(['chauffeur/vehicles', 'api/v1/chauffeur/vehicles'])
   @Roles('company_chauffeur')
-  async getVehicles() {
-    return this.chauffeursService.getVehicles();
+  async getVehicles(@Request() req: any) {
+    return this.chauffeursService.getVehicles(req.user.id);
   }
 }
 

@@ -8,6 +8,7 @@ import {
 import { percentOfPence, percentToBasisPoints, allocatePence } from '../common/money';
 import { PaymentLinksService } from './payment-links.service';
 import { RefundsService } from './refunds.service';
+import { LedgerService, ACC } from '../ledger/ledger.service';
 import { DatabaseService } from '../database/database.service';
 import { PaymentAdapter } from './payment-adapter';
 import {
@@ -27,7 +28,8 @@ export class FinanceService {
     private readonly db: DatabaseService,
     private readonly paymentAdapter: PaymentAdapter,
     private readonly links: PaymentLinksService,
-    private readonly refundsV2: RefundsService
+    private readonly refundsV2: RefundsService,
+    private readonly ledger: LedgerService
   ) {}
 
   // 1. PRICING RULES & SERVER-SIDE CALCULATION
@@ -789,6 +791,17 @@ export class FinanceService {
          WHERE id = $3;`,
         [updatedTotalRefunded, paymentStatus, tx.booking_id]
       );
+      // The money leaving the company bank is recorded in the ledger, as the newer refund workflow does.
+      const entry = await this.ledger.post(client, {
+        type: 'customer_refund', key: `refund:${refRes.rows[0].id}`, providerId: null, bookingId: tx.booking_id, jobId: null,
+        sourceType: 'refund', sourceId: refRes.rows[0].id, createdBy: reviewer.id,
+        description: `Customer refund £${(amountPence / 100).toFixed(2)} (card). ${request.reason || ''}`.trim(),
+        postings: [
+          { account: 'customer_refunds', party: 'company', direction: 'debit', amountPence },
+          { account: ACC.BANK, party: 'company', direction: 'credit', amountPence }
+        ]
+      });
+      await client.query(`UPDATE refunds SET journal_entry_id = $2 WHERE id = $1`, [refRes.rows[0].id, entry.entryId]);
       // The customer is told once the refund has really happened (the same email the newer refund workflow sends).
       const bk = (await client.query(`SELECT public_reference, booker_email FROM bookings WHERE id = $1`, [tx.booking_id])).rows[0];
       if (bk) {

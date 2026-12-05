@@ -16,8 +16,8 @@ export default function CompanyChauffeursScreen() {
       {act.notice && <Notice type={act.notice.type} text={act.notice.text} />}
       <SectionTitle>Link a licensed chauffeur</SectionTitle>
       <Card>
-        <Field label="Chauffeur record reference" value={ref} onChangeText={setRef} autoCapitalize="none" placeholder="Reference from our team" />
-        <Btn title="Add to my company" loading={act.busy === 'link'} disabled={ref.trim().length < 8} onPress={() => act.run('link', async () => { await api.request(`/api/v1/partner-company/chauffeurs/${encodeURIComponent(ref.trim())}/link`, { method: 'POST' }); setRef(''); }, 'Chauffeur linked. Our team approves each link before the driver can be used.')} />
+        <Field label="Chauffeur email address" value={ref} onChangeText={setRef} autoCapitalize="none" keyboardType="email-address" placeholder="name@example.com" />
+        <Btn title="Add to my company" loading={act.busy === 'link'} disabled={ref.trim().length < 5} onPress={() => act.run('link', async () => { await api.request(`/api/v1/partner-company/chauffeurs/${encodeURIComponent(ref.trim())}/link`, { method: 'POST' }); setRef(''); }, 'Chauffeur linked. Our team approves each link before the driver can be used.')} />
       </Card>
       <SectionTitle>Your chauffeurs ({rows.length})</SectionTitle>
       {rows.length === 0 && <Empty text="No chauffeurs under your company yet." />}

@@ -474,11 +474,16 @@ export class ChauffeursService {
     return { ...chauffeur, rating: { average: r.rows[0].reviews ? Number(r.rows[0].average) : null, reviews: r.rows[0].reviews } };
   }
 
-  async getVehicles() {
+  /** Company vehicles (not partner-owned), plus any vehicle on one of this chauffeur's own jobs, never another company's fleet. */
+  async getVehicles(userId: string) {
+    const chauffeur = await this.getChauffeurByUserId(userId);
     const res = await this.db.query(
       `SELECT id, registration_plate, make, model, operating_status
-       FROM physical_vehicles
-       ORDER BY registration_plate ASC;`
+       FROM physical_vehicles pv
+       WHERE pv.provider_id IS NULL
+          OR pv.id IN (SELECT assigned_vehicle_id FROM booking_jobs WHERE assigned_chauffeur_id = $1 AND assigned_vehicle_id IS NOT NULL)
+       ORDER BY registration_plate ASC;`,
+      [chauffeur.id]
     );
     return res.rows;
   }

@@ -16,8 +16,8 @@ export default function CompanyFleetScreen() {
       {act.notice && <Notice type={act.notice.type} text={act.notice.text} />}
       <SectionTitle>Link a vehicle</SectionTitle>
       <Card>
-        <Field label="Vehicle record reference" value={ref} onChangeText={setRef} autoCapitalize="none" placeholder="Reference from our team" />
-        <Btn title="Add to my fleet" loading={act.busy === 'link'} disabled={ref.trim().length < 8} onPress={() => act.run('link', async () => { await api.request(`/api/v1/partner-company/vehicles/${encodeURIComponent(ref.trim())}/link`, { method: 'POST' }); setRef(''); }, 'Vehicle linked. Our team approves each link before the vehicle can be used.')} />
+        <Field label="Vehicle registration plate" value={ref} onChangeText={setRef} autoCapitalize="characters" placeholder="For example AB12 CDE" />
+        <Btn title="Add to my fleet" loading={act.busy === 'link'} disabled={ref.trim().length < 3} onPress={() => act.run('link', async () => { await api.request(`/api/v1/partner-company/vehicles/${encodeURIComponent(ref.trim())}/link`, { method: 'POST' }); setRef(''); }, 'Vehicle linked. Our team approves each link before the vehicle can be used.')} />
       </Card>
       <SectionTitle>Your vehicles ({rows.length})</SectionTitle>
       {rows.length === 0 && <Empty text="No vehicles under your company yet." />}

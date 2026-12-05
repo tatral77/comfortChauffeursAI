@@ -941,9 +941,19 @@ Comfort Chauffeurs Operations`;
     return res.rows;
   }
 
+  /** Finds a record by its id (when the text is a UUID) or by the given human-friendly condition. */
+  private async findId(table: string, col: string, text: string, byText: string): Promise<string | null> {
+    const t = String(text || '').trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t);
+    const r = await this.db.query(`SELECT ${col} AS id FROM ${table} WHERE ${isUuid ? col + ' = $1' : byText} LIMIT 1`, [t]);
+    return r.rows[0]?.id ?? null;
+  }
+
   async linkCompanyChauffeur(userId: string, chauffeurId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
-    if (!(await this.db.query(`SELECT 1 FROM chauffeurs WHERE id = $1`, [chauffeurId])).rows[0]) throw new NotFoundException('Chauffeur not found.');
+    // The company types the chauffeur's email address (a record id is also accepted).
+    chauffeurId = (await this.findId('chauffeurs', 'id', chauffeurId, 'lower(email) = lower($1)'))  || '';
+    if (!chauffeurId) throw new NotFoundException('Chauffeur not found. Check the email address.');
 
     // A company can only request a link; staff approve it after checking compliance documents.
     // (The table's unique key does not catch NULL columns, so look for an existing link first.)
@@ -971,7 +981,9 @@ Comfort Chauffeurs Operations`;
 
   async linkCompanyVehicle(userId: string, vehicleId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
-    if (!(await this.db.query(`SELECT 1 FROM physical_vehicles WHERE id = $1`, [vehicleId])).rows[0]) throw new NotFoundException('Vehicle not found.');
+    // The company types the registration plate (a record id is also accepted).
+    vehicleId = (await this.findId('physical_vehicles', 'id', vehicleId, "upper(replace(registration_plate, ' ', '')) = upper(replace($1, ' ', ''))")) || '';
+    if (!vehicleId) throw new NotFoundException('Vehicle not found. Check the registration plate.');
 
     // A company can only request a link; staff approve it after checking compliance documents.
     // (The table's unique key does not catch NULL columns, so look for an existing link first.)

@@ -122,6 +122,20 @@ export class AdminService {
     };
   }
 
+  async getBookingCounts(search?: string) {
+    const params: any[] = [];
+    let where = '';
+    if (search) {
+      params.push(`%${search}%`);
+      where = ` WHERE (b.public_reference ILIKE $1 OR b.booker_name ILIKE $1 OR b.booker_email ILIKE $1)`;
+    }
+    const res = await this.db.query(`SELECT b.status, COUNT(*)::int AS n FROM bookings b${where} GROUP BY b.status`, params);
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const r of res.rows) { counts[r.status] = r.n; total += r.n; }
+    return { total, counts };
+  }
+
   async getBookings(filters?: { status?: string; search?: string; limit?: number; offset?: number }) {
     let query = `
       SELECT b.id, b.public_reference, b.booking_type, b.customer_user_id, b.booker_name, b.booker_email,

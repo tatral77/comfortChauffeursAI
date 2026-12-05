@@ -82,7 +82,7 @@ export default function PartnerCompanyChauffeurs() {
         <form onSubmit={handleLink} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <input
             type="text"
-            placeholder="Chauffeur UUID / Record Reference..."
+            placeholder="Chauffeur email address"
             value={chauffeurId}
             onChange={(e) => setChauffeurId(e.target.value)}
             required

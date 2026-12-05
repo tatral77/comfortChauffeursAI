@@ -921,7 +921,7 @@ export async function getCompanyChauffeurs() {
 }
 
 export async function linkCompanyChauffeur(chauffeurId: string) {
-  const res = await fetch(`${API_BASE}/api/v1/partner-company/chauffeurs/${chauffeurId}/link`, {
+  const res = await fetch(`${API_BASE}/api/v1/partner-company/chauffeurs/${encodeURIComponent(chauffeurId.trim())}/link`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() }
   });
@@ -940,7 +940,7 @@ export async function getCompanyVehicles() {
 }
 
 export async function linkCompanyVehicle(vehicleId: string) {
-  const res = await fetch(`${API_BASE}/api/v1/partner-company/vehicles/${vehicleId}/link`, {
+  const res = await fetch(`${API_BASE}/api/v1/partner-company/vehicles/${encodeURIComponent(vehicleId.trim())}/link`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() }
   });

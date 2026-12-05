@@ -167,10 +167,10 @@ export class StaffBookingsService {
         serviceType: base0.service_type,
         hours: base0.hourly_hours ? Number(base0.hourly_hours) : undefined,
         pickupDateTime: new Date(base0.pickup_at).toISOString(),
-        pickup: { address: base0.pickup_address },
-        dropoff: { address: base0.dropoff_address },
+        pickup: { placeId: base0.pickup_place_id || undefined, address: base0.pickup_address },
+        dropoff: { placeId: base0.dropoff_place_id || undefined, address: base0.dropoff_address },
         returnJourney: !!base0.return_journey,
-        returnTo: base0.return_journey ? { address: base0.return_address || base0.pickup_address } : undefined,
+        returnTo: base0.return_journey ? { placeId: (base0.return_address ? base0.return_place_id : base0.pickup_place_id) || undefined, address: base0.return_address || base0.pickup_address } : undefined,
         extras: { childSeats, passengers: pax, services: [] }
       });
       if (q?.available) quote = q; else fareProblem = 'No rate is set for this vehicle, so the office will confirm the price.';
@@ -190,9 +190,9 @@ export class StaffBookingsService {
       if (STARTED.includes(base.service_status)) throw new ConflictException('The first journey has already started.');
       const seq = Number((await client.query(`SELECT COALESCE(MAX(job_sequence), 0) + 1 AS n FROM booking_jobs WHERE booking_id = $1`, [bookingId])).rows[0].n);
       const ins = (await client.query(
-        `INSERT INTO booking_jobs (booking_id, vehicle_id, service_type, pickup_address, dropoff_address, local_timezone, pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags, hourly_hours, notes, airport_details, job_sequence, child_seats, return_journey, return_address, return_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
-        [bookingId, v0.id, base.service_type, base.pickup_address, base.dropoff_address, base.local_timezone, base.pickup_at, base.requested_dropoff_at, pax, dto.large_suitcases ?? base.large_suitcases, dto.cabin_bags ?? base.cabin_bags, base.hourly_hours, base.notes, base.airport_details, seq, childSeats, !!base.return_journey, base.return_address, base.return_at]
+        `INSERT INTO booking_jobs (booking_id, vehicle_id, service_type, pickup_address, dropoff_address, local_timezone, pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags, hourly_hours, notes, airport_details, job_sequence, child_seats, return_journey, return_address, return_at, pickup_place_id, dropoff_place_id, return_place_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
+        [bookingId, v0.id, base.service_type, base.pickup_address, base.dropoff_address, base.local_timezone, base.pickup_at, base.requested_dropoff_at, pax, dto.large_suitcases ?? base.large_suitcases, dto.cabin_bags ?? base.cabin_bags, base.hourly_hours, base.notes, base.airport_details, seq, childSeats, !!base.return_journey, base.return_address, base.return_at, base.pickup_place_id, base.dropoff_place_id, base.return_place_id]
       )).rows[0];
       // The extra fare joins what the customer owes (the balance already counts approved charges), so one payment settles the lot.
       if (fare && fare.totalPence > 0) {

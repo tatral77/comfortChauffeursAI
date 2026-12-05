@@ -43,6 +43,13 @@ export class AdminController {
     return this.adminService.getBookings({ status, search, limit: limit ? Number(limit) : undefined, offset: offset ? Number(offset) : undefined });
   }
 
+  /** Booking counts by status (for the status tabs), optionally narrowed by the same search as the list. */
+  @Get('booking-counts')
+  @Roles('admin', 'operations', 'customer_support')
+  async getBookingCounts(@Query('search') search?: string) {
+    return this.adminService.getBookingCounts(search);
+  }
+
   @Get('bookings/:id')
   @Roles('admin', 'operations', 'customer_support')
   async getBookingById(@Param('id') id: string) {
