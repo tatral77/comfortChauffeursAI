@@ -24,6 +24,8 @@ export interface LandingProps {
   rateColumns?: string[];
   rates?: RateRow[];
   rateNote?: string;
+  /** Id of the temporary note shown before the rate note, e.g. TN-03. */
+  rateNoteId?: string;
   sections?: Array<{ title: string; body: string }>;
   faqs: Array<{ q: string; a: string }>;
   related: Array<{ href: string; label: string }>;
@@ -36,7 +38,7 @@ const json = (o: unknown) => JSON.stringify(o).replace(/</g, '\\u003c');
 
 /** Shared layout for service and airport landing pages. All content comes from the caller (facts only). */
 export const LandingPage: React.FC<LandingProps> = ({
-  path, eyebrow, h1, intro, image, imageAlt, points, rateTitle, rateColumns, rates, rateNote, sections, faqs, related, bookQuery, multiVehicleCta
+  path, eyebrow, h1, intro, image, imageAlt, points, rateTitle, rateColumns, rates, rateNote, rateNoteId, sections, faqs, related, bookQuery, multiVehicleCta
 }) => {
   const base = 'https://comfortchauffeur.com';
   const ld = [
@@ -141,7 +143,7 @@ export const LandingPage: React.FC<LandingProps> = ({
                   </tbody>
                 </table>
               </div>
-              <p className="rates-note"><TempNote />{rateNote}</p>
+              <p className="rates-note">{rateNoteId && <TempNote id={rateNoteId} />}{rateNote}</p>
             </div>
           )}
 

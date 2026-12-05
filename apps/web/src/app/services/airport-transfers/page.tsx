@@ -104,7 +104,7 @@ export default async function AirportTransfersPage() {
               </span>
               <h2 style={{ marginBottom: '12px' }}>Transfer Rates to Central London (Mayfair)</h2>
               <p style={{ color: '#94A3B8', fontSize: '0.92rem', maxWidth: '640px', margin: '0 auto' }}>
-                <TempNote />Reference rates between Central London and each airport, worked out from the distance (about {miles.LHR} miles to Heathrow, {miles.LGW} to Gatwick, {miles.STN} to Stansted and {miles.LTN} to Luton) at each vehicle's rate per mile, rounded to the nearest £5. All rates are before VAT and exclude car park and airport drop-off charges. Your exact fare is shown when you enter your journey.
+                <TempNote id="TN-01" />Reference rates between Central London and each airport, worked out from the distance (about {miles.LHR} miles to Heathrow, {miles.LGW} to Gatwick, {miles.STN} to Stansted and {miles.LTN} to Luton) at each vehicle's rate per mile, rounded to the nearest £5. All rates are before VAT and exclude car park and airport drop-off charges. Your exact fare is shown when you enter your journey.
               </p>
             </div>
 
@@ -145,7 +145,7 @@ export default async function AirportTransfersPage() {
               </table>
             </div>
             <p style={{ fontSize: '0.82rem', color: '#94A3B8', marginTop: '12px', textAlign: 'center' }}>
-              <TempNote />Car park and drop-off charges are charged at cost. The minimum hours for hourly hire do not apply to fixed-rate airport transfers.
+              <TempNote id="TN-02" />Car park and drop-off charges are charged at cost. The minimum hours for hourly hire do not apply to fixed-rate airport transfers.
             </p>
           </div>
 

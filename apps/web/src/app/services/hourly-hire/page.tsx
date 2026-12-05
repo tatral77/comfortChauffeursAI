@@ -48,6 +48,7 @@ export default async function HourlyHirePage() {
           { label: 'Outside London', pence: v.priceSchedule.outsideLondonPerMilePence, suffix: ' / mile' }
         ]
       }))}
+      rateNoteId="TN-04"
       rateNote={`Hourly hire has a minimum of ${minHours} hours. All prices are subject to VAT, car park and drop-off charges.`}
       faqs={HOURLY_FAQS}
       related={[

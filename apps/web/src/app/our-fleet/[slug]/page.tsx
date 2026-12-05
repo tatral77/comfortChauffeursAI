@@ -114,7 +114,7 @@ export default async function VehicleDetailPage({ params }: Props) {
 
   const vehicleFaqs = [
     { q: `How many passengers and bags does the ${vehicle.displayName} take?`, a: `Published as ${vehicle.publishedSeatLabel} and ${vehicle.publishedBagLabel}. Our team confirms suitability for your passengers and luggage when we confirm the booking.` },
-    { q: 'How is the price worked out?', a: `Temporary note: Reference rates are published above (from ${hourlyFormatted} an hour, with a ${vehicle.publishedMinHours}-hour minimum for hourly hire). They are subject to VAT, car park and drop-off charges, and our team confirms the price for your journey.` },
+    { q: 'How is the price worked out?', a: `Temporary note [TN-06]: Reference rates are published above (from ${hourlyFormatted} an hour, with a ${vehicle.publishedMinHours}-hour minimum for hourly hire). They are subject to VAT, car park and drop-off charges, and our team confirms the price for your journey.` },
     { q: 'Is my booking confirmed straight away?', a: 'No. Online requests are reviewed by our team, who confirm availability and price with you. Until then it is a request, not a confirmed reservation.' },
     { q: 'Can I book this vehicle for an airport transfer or a wedding?', a: 'Yes. Choose the service in the booking form, or use Request a quote if you would like us to plan it with you.' }
   ];
@@ -324,7 +324,7 @@ export default async function VehicleDetailPage({ params }: Props) {
               Published Booking Rates Schedule
             </h3>
             <p style={{ color: 'var(--t-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
-              <TempNote />Reference rates as published. Final quotes confirmed by our office based on route, schedule, and waiting requirements.
+              <TempNote id="TN-05" />Reference rates as published. Final quotes confirmed by our office based on route, schedule, and waiting requirements.
             </p>
 
             <div className="grid-3" style={{ marginBottom: '32px' }}>

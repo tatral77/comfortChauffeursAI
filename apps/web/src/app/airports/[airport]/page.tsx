@@ -57,6 +57,7 @@ export default async function AirportPage({ params }: Props) {
         vehicle: v,
         cells: [{ label: `${a.code} to Mayfair`, pence: v.priceSchedule.airportTransfersToMayfair[a.rateKey], suffix: ' + car park' }]
       }))}
+      rateNoteId="TN-03"
       rateNote="All prices are subject to VAT, car park and drop-off charges. Rates to other destinations are confirmed by our team."
       faqs={airportFaqs(a)}
       related={[
