@@ -301,6 +301,11 @@ class ApiClient {
     return this.request<any[]>('/api/v1/airports');
   }
 
+  /** Address suggestions (UK) as the user types. */
+  async placesAutocomplete(q: string, session: string): Promise<{ suggestions: Array<{ placeId: string; description: string }> }> {
+    return this.request<any>(`/api/v1/places/autocomplete?q=${encodeURIComponent(q)}&session=${encodeURIComponent(session)}`);
+  }
+
   /** The fare for a journey (by miles, both ways, or by hours), with VAT on its own line. */
   async quoteFare(body: any): Promise<any> {
     return this.request<any>('/api/v1/places/quote', { method: 'POST', body: JSON.stringify(body) });

@@ -5,6 +5,7 @@ import { adminApi } from '../../src/admin/adminApi';
 import { londonToIso } from '../../src/admin/time';
 import { AdminScreen, Btn, Card, Chips, Field, Notice, SectionTitle, useAction, useLoad } from '../../src/admin/ui';
 import { colors } from '../../src/theme/tokens';
+import { AddressSuggestions } from '../../src/components/AddressSuggestions';
 
 /**
  * Take a booking for a customer who phoned, emailed or walked in. The customer confirms the terms with you. This creates the
@@ -71,7 +72,9 @@ export default function AdminNewBookingScreen() {
           <Chips options={(vehicles.data || []).slice(0, 10).map((v: any) => ({ value: v.slug, label: v.displayName || v.display_name || v.slug }))} value={f.vehicle} onChange={set('vehicle')} />
           <Chips options={[{ value: 'point-to-point', label: 'Transfer' }, { value: 'airport-pickup', label: 'Airport pickup' }, { value: 'airport-dropoff', label: 'Airport drop-off' }, { value: 'hourly-hire', label: 'By the hour' }]} value={f.service} onChange={set('service')} />
           <Field label="Pickup address *" value={f.pickup} onChangeText={set('pickup')} />
+          <AddressSuggestions value={f.pickup} onPick={(a) => set('pickup')(a)} />
           <Field label="Drop-off address *" value={f.dropoff} onChangeText={set('dropoff')} />
+          <AddressSuggestions value={f.dropoff} onPick={(a) => set('dropoff')(a)} />
           {f.service.startsWith('airport') && <Field label={f.service === 'airport-pickup' ? 'Arrival airport *' : 'Departure airport *'} value={f.airport} onChangeText={set('airport')} />}
           {f.service === 'airport-pickup' && <Field label="Flight number" value={f.flight} onChangeText={set('flight')} />}
           <Field label="Pickup date * (2026-12-01)" value={f.date} onChangeText={set('date')} />

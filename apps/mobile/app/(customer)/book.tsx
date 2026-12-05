@@ -30,6 +30,7 @@ import { SEED_VEHICLES, Vehicle } from '@comfort-chauffeurs/contracts';
 import * as Location from 'expo-location';
 import { PickerField } from '../../src/components/PickerField';
 import { FareCard, WEB_BASE_URL, gbp as gbpFromPence } from '../../src/components/FareCard';
+import { AddressSuggestions } from '../../src/components/AddressSuggestions';
 import { VehicleImage, hasVehicleImage } from '../../src/components/VehicleImage';
 import { AirportPicker, AirportPick } from '../../src/components/AirportPicker';
 
@@ -729,6 +730,7 @@ export default function CustomerBookScreen() {
                   value={draft.pickupAddress}
                   onChangeText={(text) => updateDraft({ pickupAddress: text })}
                 />
+                <AddressSuggestions value={draft.pickupAddress} onPick={(a) => updateDraft({ pickupAddress: a })} />
                 <TouchableOpacity style={styles.locBtn} onPress={useMyLocation} disabled={locating} accessibilityRole="button" accessibilityLabel="Use my current location as the pickup address">
                   {locating ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.locBtnText}>📍 USE MY CURRENT LOCATION</Text>}
                 </TouchableOpacity>
@@ -747,6 +749,7 @@ export default function CustomerBookScreen() {
                   value={draft.dropoffAddress}
                   onChangeText={(text) => updateDraft({ dropoffAddress: text })}
                 />
+                <AddressSuggestions value={draft.dropoffAddress} onPick={(a) => updateDraft({ dropoffAddress: a })} />
               </>
             )}
 
@@ -774,6 +777,7 @@ export default function CustomerBookScreen() {
                       value={draft.returnAddress}
                       onChangeText={(text) => updateDraft({ returnAddress: text })}
                     />
+                    <AddressSuggestions value={draft.returnAddress} onPick={(a) => updateDraft({ returnAddress: a })} />
                     <View style={styles.formRow}>
                       <View style={styles.halfCol}>
                         <Text style={styles.inputLabel}>RETURN DATE</Text>

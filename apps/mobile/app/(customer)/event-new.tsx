@@ -7,6 +7,7 @@ import { useVehicles } from '../../src/hooks/useVehicles';
 import { londonToIso } from '../../src/admin/time';
 import { AdminScreen, Btn, Card, Chips, Field, Notice, SectionTitle } from '../../src/admin/ui';
 import { colors, spacing } from '../../src/theme/tokens';
+import { AddressSuggestions } from '../../src/components/AddressSuggestions';
 
 const EVENT_TYPES = [
   { value: 'corporate_event', label: 'Corporate' }, { value: 'wedding', label: 'Wedding' }, { value: 'private_tour', label: 'Private tour' },
@@ -135,9 +136,11 @@ export default function CustomerEventNewScreen() {
           <Chips options={vehicles.slice(0, 12).map((v) => ({ value: v.slug, label: v.displayName }))} value={j.vehicleSlug} onChange={(x) => setJ(i, 'vehicleSlug', x)} />
           <Chips options={JOB_TYPES} value={j.jobType} onChange={(x) => setJ(i, 'jobType', x)} />
           <Field label="Pickup address *" value={j.pickupAddress} onChangeText={(x) => setJ(i, 'pickupAddress', x)} />
+          <AddressSuggestions value={j.pickupAddress} onPick={(a) => setJ(i, 'pickupAddress', a)} />
           <Field label="Pickup date * (2026-12-01)" value={j.pickupDate} onChangeText={(x) => setJ(i, 'pickupDate', x)} keyboardType="numbers-and-punctuation" />
           <Field label="Pickup time * (14:30)" value={j.pickupTime} onChangeText={(x) => setJ(i, 'pickupTime', x)} keyboardType="numbers-and-punctuation" />
           <Field label="Drop-off address *" value={j.dropoffAddress} onChangeText={(x) => setJ(i, 'dropoffAddress', x)} />
+          <AddressSuggestions value={j.dropoffAddress} onPick={(a) => setJ(i, 'dropoffAddress', a)} />
           <Field label="Drop-off date (same day if blank)" value={j.dropoffDate} onChangeText={(x) => setJ(i, 'dropoffDate', x)} keyboardType="numbers-and-punctuation" />
           <Field label="Drop-off time * (16:00)" value={j.dropoffTime} onChangeText={(x) => setJ(i, 'dropoffTime', x)} keyboardType="numbers-and-punctuation" />
           <Field label="Passengers *" value={j.passengers} onChangeText={(x) => setJ(i, 'passengers', x)} keyboardType="number-pad" />

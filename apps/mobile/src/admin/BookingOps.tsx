@@ -4,6 +4,7 @@ import { adminApi } from './adminApi';
 import { Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, label, money, useAction } from './ui';
 import { londonToIso, isoToLondonParts } from './time';
 import { ChatLink } from '../components/ChatLink';
+import { AddressSuggestions } from '../components/AddressSuggestions';
 import { AddVehicleForm } from '../components/AddVehicleForm';
 import { colors, spacing } from '../theme/tokens';
 
@@ -99,7 +100,9 @@ export function BookingOps({ bookingId, roles, onChanged }: { bookingId: string;
               <Field label="New pickup date (2026-12-01)" value={f.date} onChangeText={(x) => setF({ ...f, date: x })} />
               <Field label="New pickup time (14:30)" value={f.time} onChangeText={(x) => setF({ ...f, time: x })} />
               <Field label="New pickup address" value={f.pickup} onChangeText={(x) => setF({ ...f, pickup: x })} />
+              <AddressSuggestions value={f.pickup} onPick={(a) => setF({ ...f, pickup: a })} />
               <Field label="New drop-off address" value={f.dropoff} onChangeText={(x) => setF({ ...f, dropoff: x })} />
+              <AddressSuggestions value={f.dropoff} onPick={(a) => setF({ ...f, dropoff: a })} />
               <Field label="Passengers" value={f.pax} onChangeText={(x) => setF({ ...f, pax: x })} keyboardType="number-pad" />
               <Field label="Notes" value={f.notes} onChangeText={(x) => setF({ ...f, notes: x })} />
               <Field label="Why is it changing? *" value={f.reason} onChangeText={(x) => setF({ ...f, reason: x })} />
