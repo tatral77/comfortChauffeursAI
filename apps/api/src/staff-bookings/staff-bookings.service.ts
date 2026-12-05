@@ -5,6 +5,8 @@ import { BookingsService } from '../bookings/bookings.service';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
 import { supplierRoute } from '../common/routes';
+import { PricingService } from '../places/pricing.service';
+import { PaymentLinksService } from '../finance/payment-links.service';
 import { StaffCreateBookingDto, EditJobDto, AddVehicleDto } from './staff-bookings.dto';
 
 const STARTED = ['en_route', 'arrived', 'passenger_onboard', 'in_progress', 'completed', 'no_show'];
@@ -21,7 +23,9 @@ export class StaffBookingsService {
     private readonly bookings: BookingsService,
     private readonly dispatch: DispatchService,
     private readonly opportunities: OpportunitiesService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly pricing: PricingService,
+    private readonly paymentLinks: PaymentLinksService
   ) {}
 
   /** A booking for a customer who contacted us another way. The customer confirms the terms with staff; that is recorded. */
@@ -126,27 +130,115 @@ export class StaffBookingsService {
     return result;
   }
 
-  /** Adds another vehicle to a booking, copying the journey. The customer needs a revised quotation for it. */
-  async addVehicle(actor: any, bookingId: string, dto: AddVehicleDto) {
-    if (!reasonOk(dto.reason)) throw new BadRequestException('Give a reason (at least 5 characters).');
-    return this.db.transaction(async (client) => {
+  /** A customer adds a vehicle to their own booking. Same rules and fare as staff, no reason needed. */
+  async addVehicleForCustomer(user: any, reference: string, dto: AddVehicleDto) {
+    const b = (await this.db.query(`SELECT id, customer_user_id FROM bookings WHERE public_reference = $1 OR id::text = $1`, [reference])).rows[0];
+    if (!b) throw new NotFoundException('Booking not found.');
+    if (b.customer_user_id !== user.id) throw new BadRequestException('You do not have access to this booking.');
+    return this.addVehicle({ id: user.id, fullName: user.fullName || 'Customer' }, b.id, { ...dto, reason: dto.reason || 'Vehicle added by the customer', send_payment_link: dto.preview ? false : true }, true);
+  }
+
+  /**
+   * Adds another vehicle to a booking, copying the journey. The extra fare is worked out from the vehicle's own rates for the same
+   * route or hours, added to what the customer owes, and a payment link for everything still unpaid (earlier balance included) is emailed.
+   */
+  async addVehicle(actor: any, bookingId: string, dto: AddVehicleDto, byCustomer = false) {
+    if (!byCustomer && !reasonOk(dto.reason || '')) throw new BadRequestException('Give a reason (at least 5 characters).');
+    const pre = (await this.db.query(`SELECT b.status, b.public_reference, b.booker_name, b.booker_email FROM bookings b WHERE b.id = $1`, [bookingId])).rows[0];
+    if (!pre) throw new NotFoundException('Booking not found.');
+    const v0 = (await this.db.query(`SELECT id, display_name, slug, verified_passenger_capacity AS cap FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
+    if (!v0) throw new BadRequestException('That vehicle is not available.');
+    const base0 = (await this.db.query(`SELECT * FROM booking_jobs WHERE booking_id = $1 AND NOT is_cancelled ORDER BY job_sequence NULLS LAST, created_at LIMIT 1`, [bookingId])).rows[0];
+    if (!base0) throw new ConflictException('This booking has no active journey to copy.');
+    const pax = dto.passengers ?? base0.passengers;
+    if (v0.cap && pax > v0.cap) throw new BadRequestException(`The ${v0.display_name} seats up to ${v0.cap} passengers.`);
+    const childSeats = dto.child_seats ?? 0;
+
+    // The fare for the new vehicle on the same journey. If the route cannot be priced the vehicle is still added and the office prices it.
+    let quote: any = null;
+    let fareProblem: string | null = null;
+    try {
+      const q: any = await this.pricing.quote({
+        vehicleSlug: dto.vehicle_slug,
+        serviceType: base0.service_type,
+        hours: base0.hourly_hours ? Number(base0.hourly_hours) : undefined,
+        pickupDateTime: new Date(base0.pickup_at).toISOString(),
+        pickup: { address: base0.pickup_address },
+        dropoff: { address: base0.dropoff_address },
+        returnJourney: !!base0.return_journey,
+        returnTo: base0.return_journey ? { address: base0.return_address || base0.pickup_address } : undefined,
+        extras: { childSeats, passengers: pax, services: [] }
+      });
+      if (q?.available) quote = q; else fareProblem = 'No rate is set for this vehicle, so the office will confirm the price.';
+    } catch (e: any) {
+      fareProblem = 'The fare could not be worked out automatically, so the office will confirm the price.';
+    }
+    const fare = quote ? { netPence: quote.netPence, vatPence: quote.vatPence, totalPence: quote.totalPence, lines: quote.lines } : null;
+    const owed0 = await this.paymentLinks.outstanding(this.db, bookingId);
+    if (dto.preview) {
+      return { preview: true, vehicle: v0.display_name, fare, fareProblem, alreadyOwedPence: owed0.outstandingPence ?? 0, totalToPayPence: (owed0.outstandingPence ?? 0) + (fare?.totalPence ?? 0) };
+    }
+
+    const result = await this.db.transaction(async (client) => {
       const b = (await client.query(`SELECT id, status, public_reference FROM bookings WHERE id = $1 FOR UPDATE`, [bookingId])).rows[0];
-      if (!b) throw new NotFoundException('Booking not found.');
       if (b.status === 'cancelled') throw new ConflictException('This booking is cancelled.');
-      const v = (await client.query(`SELECT id FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
-      if (!v) throw new BadRequestException('That vehicle is not available.');
       const base = (await client.query(`SELECT * FROM booking_jobs WHERE booking_id = $1 AND NOT is_cancelled ORDER BY job_sequence NULLS LAST, created_at LIMIT 1`, [bookingId])).rows[0];
-      if (!base) throw new ConflictException('This booking has no active journey to copy.');
       if (STARTED.includes(base.service_status)) throw new ConflictException('The first journey has already started.');
       const seq = Number((await client.query(`SELECT COALESCE(MAX(job_sequence), 0) + 1 AS n FROM booking_jobs WHERE booking_id = $1`, [bookingId])).rows[0].n);
       const ins = (await client.query(
-        `INSERT INTO booking_jobs (booking_id, vehicle_id, service_type, pickup_address, dropoff_address, local_timezone, pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags, hourly_hours, notes, airport_details, job_sequence)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-        [bookingId, v.id, base.service_type, base.pickup_address, base.dropoff_address, base.local_timezone, base.pickup_at, base.requested_dropoff_at, dto.passengers ?? base.passengers, dto.large_suitcases ?? base.large_suitcases, dto.cabin_bags ?? base.cabin_bags, base.hourly_hours, base.notes, base.airport_details, seq]
+        `INSERT INTO booking_jobs (booking_id, vehicle_id, service_type, pickup_address, dropoff_address, local_timezone, pickup_at, requested_dropoff_at, passengers, large_suitcases, cabin_bags, hourly_hours, notes, airport_details, job_sequence, child_seats, return_journey, return_address, return_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+        [bookingId, v0.id, base.service_type, base.pickup_address, base.dropoff_address, base.local_timezone, base.pickup_at, base.requested_dropoff_at, pax, dto.large_suitcases ?? base.large_suitcases, dto.cabin_bags ?? base.cabin_bags, base.hourly_hours, base.notes, base.airport_details, seq, childSeats, !!base.return_journey, base.return_address, base.return_at]
       )).rows[0];
-      await this.audit(actor.id, 'booking', b.public_reference, 'booking.vehicle_added', { jobId: ins.id, vehicle: dto.vehicle_slug, reason: dto.reason.trim() }, client);
-      return { jobId: ins.id, jobSequence: seq, reminder: 'The customer quotation does not include this vehicle yet. Issue a revised quotation.' };
+      // The extra fare joins what the customer owes (the balance already counts approved charges), so one payment settles the lot.
+      if (fare && fare.totalPence > 0) {
+        await client.query(
+          `INSERT INTO booking_charges (booking_id, job_id, charge_type, description, quantity, net_pence, vat_pence, total_pence, status, source, details, created_by, approved_by, approved_at)
+           VALUES ($1,$2,'other',$3,1,$4,$5,$6,'approved','admin',$7,$8,$8,NOW())`,
+          [bookingId, ins.id, `Extra vehicle: ${v0.display_name}`, fare.netPence, fare.vatPence, fare.totalPence, JSON.stringify({ extraVehicle: true, lines: fare.lines }), actor.id]
+        );
+        const o = await this.paymentLinks.outstanding(client, bookingId);
+        const paid = Number(o.paidPence || 0);
+        await client.query(
+          `UPDATE bookings SET balance_due_pence = $2, payment_status = CASE WHEN $2 = 0 THEN 'paid' WHEN $3 > 0 THEN 'part_paid' ELSE payment_status END, updated_at = NOW() WHERE id = $1`,
+          [bookingId, o.outstandingPence ?? 0, paid]
+        );
+      }
+      await this.audit(actor.id, 'booking', b.public_reference, 'booking.vehicle_added', { jobId: ins.id, vehicle: dto.vehicle_slug, reason: (dto.reason || '').trim(), farePence: fare?.totalPence ?? null, byCustomer }, client);
+      return { jobId: ins.id, jobSequence: seq };
     });
+
+    const owed = await this.paymentLinks.outstanding(this.db, bookingId);
+    let payment: any = null;
+    if ((owed.outstandingPence ?? 0) > 0 && dto.send_payment_link !== false && (byCustomer || dto.send_payment_link)) {
+      try { payment = await this.sendPaymentLink(actor, bookingId, undefined, `extra-vehicle-${result.jobId}`, fare ? `The ${v0.display_name} has been added for \u00a3${(fare.totalPence / 100).toFixed(2)} including VAT.` : `The ${v0.display_name} has been added. We will confirm its price.`); } catch { payment = null; }
+    }
+    return {
+      ...result, vehicle: v0.display_name, fare, farePence: fare?.totalPence ?? null, fareProblem,
+      outstandingPence: owed.outstandingPence, paymentToken: payment?.token || null, paymentUrl: payment?.url || null,
+      reminder: fare ? 'The extra fare is added to what the customer owes. One payment covers the whole unpaid balance.' : 'No fare was added. Confirm the price with the customer.'
+    };
+  }
+
+  /**
+   * A payment link for everything still unpaid on the booking (an earlier unpaid balance and any extra vehicle together), emailed to the
+   * customer. When they pay, the usual receipt is created and emailed for the full amount.
+   */
+  async sendPaymentLink(actor: any, bookingId: string, amountPence?: number, idempotencyKey?: string, intro?: string) {
+    const b = (await this.db.query(`SELECT id, public_reference, booker_name, booker_email FROM bookings WHERE id = $1`, [bookingId])).rows[0];
+    if (!b) throw new NotFoundException('Booking not found.');
+    const link: any = await this.paymentLinks.createCustomerLink(actor.id, { booking_id: bookingId, amount_pence: amountPence, expires_in_hours: 72, idempotency_key: idempotencyKey });
+    const o = await this.paymentLinks.outstanding(this.db, bookingId);
+    const web = (process.env.WEB_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    await this.notifications.queueEmail({
+      eventKey: `extra-paylink-${link.id}`, recordType: 'booking', recordId: bookingId, template: 'payment_link', to: b.booker_email,
+      subject: `Payment due for booking ${b.public_reference}`,
+      payload: {
+        reference: b.public_reference, type: 'payment',
+        rawContent: `Dear ${b.booker_name},\n\n${intro ? intro + '\n\n' : ''}The amount to pay for booking ${b.public_reference} is \u00a3${(link.amountPence / 100).toFixed(2)} including VAT${(o.paidPence || 0) > 0 ? ` (after \u00a3${(o.paidPence / 100).toFixed(2)} already paid)` : ''}, covering anything not yet paid. You can pay securely by card here:\n${web}/pay/${link.token}\n\nA receipt is emailed to you as soon as the payment is made. The link works for 72 hours.`
+      }
+    });
+    return link;
   }
 
   /** Cancels one vehicle's journey. Frees the chauffeur and vehicle, withdraws any supplier opportunity and tells everyone involved. */

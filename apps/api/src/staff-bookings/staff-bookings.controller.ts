@@ -4,7 +4,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ParseIdPipe } from '../vehicles/id.pipe';
 import { StaffBookingsService } from './staff-bookings.service';
-import { StaffCreateBookingDto, EditJobDto, AddVehicleDto, CancelJobDto } from './staff-bookings.dto';
+import { StaffCreateBookingDto, EditJobDto, AddVehicleDto, CancelJobDto, SendPaymentLinkDto } from './staff-bookings.dto';
 
 @Controller(['admin', 'api/v1/admin'])
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -23,7 +23,21 @@ export class StaffBookingsController {
   @Roles('admin', 'operations')
   addVehicle(@Param('bookingId', ParseIdPipe) bookingId: string, @Body() dto: AddVehicleDto, @Request() req: any) { return this.svc.addVehicle(req.user, bookingId, dto); }
 
+  @Post('bookings/:bookingId/payment-link')
+  @Roles('admin', 'operations', 'finance', 'customer_support')
+  paymentLink(@Param('bookingId', ParseIdPipe) bookingId: string, @Body() dto: SendPaymentLinkDto, @Request() req: any) { return this.svc.sendPaymentLink(req.user, bookingId, dto.amount_pence); }
+
   @Post('jobs/:jobId/cancel')
   @Roles('admin', 'operations')
   cancel(@Param('jobId', ParseIdPipe) jobId: string, @Body() dto: CancelJobDto, @Request() req: any) { return this.svc.cancelJob(req.user, jobId, dto.reason); }
+}
+
+/** A customer adds another vehicle to their own booking, sees the extra fare and gets a link to pay what is owed. */
+@Controller(['customer/bookings', 'api/v1/customer/bookings'])
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class CustomerExtraVehicleController {
+  constructor(private readonly svc: StaffBookingsService) {}
+
+  @Post(':reference/vehicles')
+  add(@Param('reference') reference: string, @Body() dto: AddVehicleDto, @Request() req: any) { return this.svc.addVehicleForCustomer(req.user, reference, dto); }
 }

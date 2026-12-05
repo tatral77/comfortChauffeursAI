@@ -331,6 +331,11 @@ class ApiClient {
     return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/payments`);
   }
 
+  /** Add a vehicle to the customer's own booking (preview shows the extra fare without adding it). */
+  async addCustomerVehicle(reference: string, body: Record<string, unknown>): Promise<any> {
+    return this.request<any>(`/api/v1/customer/bookings/${encodeURIComponent(reference)}/vehicles`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
   async getCustomerBookings(): Promise<any[]> {
     return this.request<any[]>('/api/v1/customer/bookings');
   }

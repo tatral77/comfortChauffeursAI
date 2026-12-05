@@ -26,7 +26,16 @@ export class AddVehicleDto {
   @IsOptional() @IsInt() @Min(1) @Max(60) passengers?: number;
   @IsOptional() @IsInt() @Min(0) @Max(60) large_suitcases?: number;
   @IsOptional() @IsInt() @Min(0) @Max(60) cabin_bags?: number;
-  @IsString() @MaxLength(500) reason!: string;
+  @IsOptional() @IsInt() @Min(0) @Max(2) child_seats?: number;
+  /** Work out the fare and show it, without adding anything. */
+  @IsOptional() @IsBoolean() preview?: boolean;
+  /** Email the customer a payment link for what is now owed. */
+  @IsOptional() @IsBoolean() send_payment_link?: boolean;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
+
+export class SendPaymentLinkDto {
+  @IsOptional() @IsInt() @Min(1) amount_pence?: number;
 }
 
 export class CancelJobDto {

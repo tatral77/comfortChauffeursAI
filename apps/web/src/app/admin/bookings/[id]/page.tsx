@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { AdminWaitingPanel } from '@/components/WaitingPanels';
 import { AdminTripChargesPanel } from '@/components/TripChargesPanels';
 import BookingRequestsPanel from '@/components/admin/BookingRequestsPanel';
+import AddVehiclePanel from '@/components/AddVehiclePanel';
 import StatusTimeline from '@/components/StatusTimeline';
 import { getStoredUser as getStoredUserForWaiting } from '@/lib/auth';
 import Link from 'next/link';
@@ -206,6 +207,7 @@ export default function AdminBookingDetailPage() {
       </div>
 
       <BookingRequestsPanel booking={booking} onChanged={loadBooking} />
+      {!['cancelled', 'completed'].includes(booking.status) && <AddVehiclePanel mode="admin" bookingId={booking.id} onChanged={loadBooking} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary & Internal Notes */}

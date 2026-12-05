@@ -136,6 +136,8 @@ export const adminApi = {
   waitingDecision: (sessionId: string, action: 'approve' | 'dispute' | 'adjust', body: Record<string, unknown> = {}) =>
     api.request<any>(`/admin/waiting-sessions/${encodeURIComponent(sessionId)}/${action}`, { method: 'POST', body: j(body) }),
   paymentSources: (bookingId: string) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/payments`),
+  /** Creates a payment link for what is unpaid (or a part) and emails it to the customer. */
+  emailPaymentLink: (bookingId: string, amountPence?: number) => api.request<any>(`/admin/bookings/${encodeURIComponent(bookingId)}/payment-link`, { method: 'POST', body: j(amountPence ? { amount_pence: amountPence } : {}) }),
   createPaymentLink: (data: Record<string, unknown>) => api.request<any>('/admin/payments/links', { method: 'POST', body: j(data) }),
   recordCash: (data: Record<string, unknown>) => api.request<any>('/admin/payments/cash', { method: 'POST', body: j(data) }),
   vehicleOptions: () => api.request<any[]>('/vehicles'),

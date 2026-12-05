@@ -4,6 +4,7 @@ import { adminApi } from './adminApi';
 import { Btn, Card, Chips, Empty, Field, Notice, Pill, PromptModal, Row, SectionTitle, label, money, useAction } from './ui';
 import { londonToIso, isoToLondonParts } from './time';
 import { ChatLink } from '../components/ChatLink';
+import { AddVehicleForm } from '../components/AddVehicleForm';
 import { colors, spacing } from '../theme/tokens';
 
 /**
@@ -110,18 +111,7 @@ export function BookingOps({ bookingId, roles, onChanged }: { bookingId: string;
           )}
         </Card>
       ))}
-      {adding && (
-        <Card>
-          <Text style={{ color: colors.gold, fontWeight: '700' }}>Add another vehicle</Text>
-          <Chips options={vehicles.slice(0, 12).map((v: any) => ({ value: v.slug, label: v.displayName || v.display_name || v.slug }))} value={slug} onChange={setSlug} />
-          <Field label="Reason *" value={addReason} onChangeText={setAddReason} />
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>The journey is copied. The customer quotation does not include the new vehicle until you issue a revised one.</Text>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Btn title="Add" loading={act.busy === 'add'} disabled={!slug || addReason.trim().length < 5} onPress={() => act.run('add', async () => { await adminApi.addVehicle(bookingId, { vehicle_slug: slug, reason: addReason }); setAdding(false); setAddReason(''); }, 'Vehicle added.')} />
-            <Btn title="Close" variant="secondary" onPress={() => setAdding(false)} />
-          </View>
-        </Card>
-      )}
+      {adding && <AddVehicleForm mode="admin" loadVehicles={() => adminApi.vehicleOptions()} submit={(body) => adminApi.addVehicle(bookingId, body)} onDone={() => { setAdding(false); load(); onChanged(); }} />}
 
       {w.jobs.length > 1 && <Chips options={w.jobs.map((j: any, i: number) => ({ value: j.jobId, label: `Vehicle ${i + 1}` }))} value={chat} onChange={setChat} />}
       {!!chat && <ChatLink jobId={chat} label="OPEN CHAT WITH THE CHAUFFEUR AND CUSTOMER" />}
@@ -157,9 +147,9 @@ export function BookingOps({ bookingId, roles, onChanged }: { bookingId: string;
             <>
               <Field label="Payment link amount (£, blank = all unpaid)" value={linkPounds} onChangeText={setLinkPounds} keyboardType="decimal-pad" />
               <Btn title="Create payment link" loading={act.busy === 'link'} onPress={() => act.run('link', async () => {
-                const l = await adminApi.createPaymentLink({ booking_id: bookingId, amount_pence: linkPounds.trim() ? Math.round(Number(linkPounds) * 100) : undefined, idempotency_key: `m-${bookingId}-${linkPounds || 'all'}-${Date.now() >> 12}` });
+                const l = await adminApi.emailPaymentLink(bookingId, linkPounds.trim() ? Math.round(Number(linkPounds) * 100) : undefined);
                 await Share.share({ message: `Pay securely for your Comfort Chauffeurs booking (valid until ${new Date(l.expiresAt).toLocaleDateString('en-GB')}): ${l.url.startsWith('http') ? l.url : `https://comfortchauffeur.com${l.url}`}` });
-              }, 'Payment link created.')} />
+              }, 'Payment link created and emailed to the customer.')} />
               {canCash && (
                 <>
                   <Field label="Cash received (£)" value={cashPounds} onChangeText={setCashPounds} keyboardType="decimal-pad" />

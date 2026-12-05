@@ -30,6 +30,7 @@ import { ChatLink } from '../../../src/components/ChatLink';
 import { bookingDraftStorage } from '../../../src/storage/bookingDraft';
 import { useNotifications } from '../../../src/notifications/NotificationContext';
 import { WEB_BASE_URL, gbp } from '../../../src/components/FareCard';
+import { AddVehicleForm } from '../../../src/components/AddVehicleForm';
 
 export default function TripDetailsScreen() {
   const router = useRouter();
@@ -44,6 +45,7 @@ export default function TripDetailsScreen() {
   const [error, setError] = useState<string | null>(null);
   // The fare, charges added after the trip, and what is still to pay.
   const [charges, setCharges] = useState<any>(null);
+  const [addingVehicle, setAddingVehicle] = useState(false);
   const [paying, setPaying] = useState(false);
   const tick = useRef(0);
 
@@ -372,6 +374,13 @@ export default function TripDetailsScreen() {
             </View>
           )}
         </View>
+
+        {/* Add another vehicle: the extra fare joins the booking and is paid with the rest */}
+        {booking && !['cancelled', 'completed'].includes(String(booking.status)) && (
+          addingVehicle
+            ? <AddVehicleForm mode="customer" loadVehicles={() => api.request<any[]>('/api/v1/vehicles')} submit={(body) => api.addCustomerVehicle(reference, body)} onDone={() => { loadData(); }} />
+            : <SecondaryButton title="ADD ANOTHER VEHICLE" onPress={() => setAddingVehicle(true)} style={{ marginBottom: spacing.lg }} />
+        )}
 
         {/* Fare, charges after the trip, and payment */}
         {charges && charges.farePence != null && (
