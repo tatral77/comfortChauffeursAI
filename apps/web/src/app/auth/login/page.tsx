@@ -92,6 +92,7 @@ export default function LoginPage() {
 
         {error && (
           <div
+            role="alert"
             style={{
               backgroundColor: 'rgba(239, 68, 68, 0.1)',
               border: '1px solid var(--color-error)',
@@ -136,6 +137,7 @@ export default function LoginPage() {
             <div style={{ position: 'relative' }}>
               <input
                 id="auth-email-address"
+                aria-invalid={error ? true : undefined}
                 autoComplete="email"
                 type="email"
                 required
@@ -170,6 +172,7 @@ export default function LoginPage() {
             </div>
             <PasswordInput
                 id="auth-password"
+                aria-invalid={error ? true : undefined}
                 autoComplete="current-password"
                 required
                 value={password}

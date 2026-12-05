@@ -301,10 +301,11 @@ export async function getAdminDashboard() {
   return body;
 }
 
-export async function getAdminBookings(status?: string, search?: string) {
+export async function getAdminBookings(status?: string, search?: string, limit?: number) {
   const params = new URLSearchParams();
   if (status) params.append('status', status);
   if (search) params.append('search', search);
+  if (limit) params.append('limit', String(limit));
 
   const res = await fetch(`${API_BASE}/admin/bookings?${params.toString()}`, {
     headers: { ...authHeader() }
@@ -516,6 +517,15 @@ export async function resolveAllDispatchTasks() {
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to resolve all tasks.');
+  return body;
+}
+
+export async function getChauffeurVehicles() {
+  const res = await fetch(`${API_BASE}/chauffeur/vehicles`, {
+    headers: { ...authHeader() }
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Failed to fetch vehicles.');
   return body;
 }
 

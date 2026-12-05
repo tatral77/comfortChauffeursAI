@@ -217,7 +217,7 @@ export class ProvidersController {
 
   @Post(['partner-company/chauffeurs/:chauffeurId/link', 'api/v1/partner-company/chauffeurs/:chauffeurId/link'])
   async linkCompanyChauffeur(
-    @Param('chauffeurId') chauffeurId: string,
+    @Param('chauffeurId', new ParseUUIDPipe()) chauffeurId: string,
     @Request() req: any
   ) {
     return this.providersService.linkCompanyChauffeur(req.user.id, chauffeurId);
@@ -230,7 +230,7 @@ export class ProvidersController {
 
   @Post(['partner-company/vehicles/:vehicleId/link', 'api/v1/partner-company/vehicles/:vehicleId/link'])
   async linkCompanyVehicle(
-    @Param('vehicleId') vehicleId: string,
+    @Param('vehicleId', new ParseUUIDPipe()) vehicleId: string,
     @Request() req: any
   ) {
     return this.providersService.linkCompanyVehicle(req.user.id, vehicleId);

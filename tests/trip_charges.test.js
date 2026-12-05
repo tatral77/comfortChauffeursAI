@@ -37,7 +37,7 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
   const start = new Date(Date.now() + (500 + Math.floor(Math.random() * 300)) * 86400000);
   start.setUTCHours(9, 0, 0, 0);
   const booking = (over = {}) => ({
-    vehicleSlug: slug, serviceType: 'hourly-hire', hourlyHours: 3, pickupDateTime: start.toISOString(), requestedDropoffDateTime: new Date(start.getTime() + 3 * 3600000).toISOString(),
+    vehicleSlug: slug, serviceType: 'hourly-hire', hourlyHours: H, pickupDateTime: start.toISOString(), requestedDropoffDateTime: new Date(start.getTime() + H * 3600000).toISOString(),
     pickupAddress: '10 Downing Street, London SW1A 2AA', dropoffAddress: 'As directed, Central London', passengers: 1, largeSuitcases: 0, cabinBags: 1,
     bookerName: 'Trip Test', bookerEmail: email, bookerPhone: '+44 7700 900444', isPassengerBooker: true, termsAccepted: true, ...over
   });
@@ -46,33 +46,35 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
   const rate = (await db.query(`SELECT vr.* FROM vehicle_rates vr JOIN vehicles v ON v.id = vr.vehicle_id WHERE v.slug = $1 AND vr.effective_from <= CURRENT_DATE ORDER BY vr.effective_from DESC, vr.created_at DESC LIMIT 1`, [slug])).rows[0];
   assert.ok(rate && rate.per_mile_pence > 0, 'the vehicle has per-mile and hourly rates');
   const hourly = rate.hourly_rate_pence, perMile = rate.per_mile_pence;
+  const H = (await db.query('SELECT published_min_hours FROM vehicles WHERE slug = $1', [slug])).rows[0].published_min_hours || 3;
+  const MPH = rate.included_miles_per_hour || 10;
   const vat = (n) => Math.round(n * 0.2);
 
   let ref, bookingId, token, jobId;
 
-  await check('quote: a 3-hour hire is hours x hourly rate, with VAT on its own line', async () => {
-    const q = await call('POST', '/api/v1/places/quote', { vehicleSlug: slug, serviceType: 'hourly-hire', hours: 3 });
+  await check('quote: a minimum-hours hire is hours x hourly rate, with VAT on its own line', async () => {
+    const q = await call('POST', '/api/v1/places/quote', { vehicleSlug: slug, serviceType: 'hourly-hire', hours: H });
     assert.strictEqual(q.status, 201, q.text);
     assert.strictEqual(q.body.available, true);
-    assert.strictEqual(q.body.netPence, hourly * 3);
-    assert.strictEqual(q.body.vatPence, vat(hourly * 3));
-    assert.strictEqual(q.body.totalPence, hourly * 3 + vat(hourly * 3));
-    assert.strictEqual(q.body.includedMiles, 30);
+    assert.strictEqual(q.body.netPence, hourly * H);
+    assert.strictEqual(q.body.vatPence, vat(hourly * H));
+    assert.strictEqual(q.body.totalPence, hourly * H + vat(hourly * H));
+    assert.strictEqual(q.body.includedMiles, MPH * H);
     assert.ok(q.body.laterCharges && q.body.laterCharges.waitingFreeMinutes === rate.waiting_free_minutes);
   });
 
-  await check('quote: two hours is lifted to the 3-hour minimum', async () => {
+  await check('quote: two hours is lifted to the vehicle minimum', async () => {
     const q = await call('POST', '/api/v1/places/quote', { vehicleSlug: slug, serviceType: 'hourly-hire', hours: 2 });
-    assert.strictEqual(q.body.netPence, hourly * 3);
+    assert.strictEqual(q.body.netPence, hourly * H);
   });
 
   await check('a booking stores its fare and returns a payment link for it', async () => {
     const r = await call('POST', '/api/v1/booking-requests', booking());
     assert.strictEqual(r.status, 201, r.text);
     ref = r.body.reference;
-    assert.strictEqual(r.body.fare.netPence, hourly * 3);
-    assert.strictEqual(r.body.fare.vatPence, vat(hourly * 3));
-    assert.strictEqual(r.body.fare.totalPence, hourly * 3 + vat(hourly * 3));
+    assert.strictEqual(r.body.fare.netPence, hourly * H);
+    assert.strictEqual(r.body.fare.vatPence, vat(hourly * H));
+    assert.strictEqual(r.body.fare.totalPence, hourly * H + vat(hourly * H));
     assert.ok(r.body.paymentToken, 'a payment link is returned');
     token = r.body.paymentToken;
     const row = (await db.query(`SELECT id, fare_net_pence, fare_vat_pence, fare_total_pence FROM bookings WHERE public_reference = $1`, [ref])).rows[0];
@@ -84,7 +86,7 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
   await check('the payment page asks for exactly the fare', async () => {
     const v = await call('GET', `/api/v1/pay/links/${token}`);
     assert.strictEqual(v.status, 200, v.text);
-    assert.strictEqual(v.body.amountPence, hourly * 3 + vat(hourly * 3));
+    assert.strictEqual(v.body.amountPence, hourly * H + vat(hourly * H));
   });
 
   await check('paying the link settles the booking', async () => {
@@ -93,7 +95,7 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
     const row = (await db.query(`SELECT payment_status, balance_due_pence, total_paid_pence FROM bookings WHERE id = $1`, [bookingId])).rows[0];
     assert.strictEqual(row.payment_status, 'paid');
     assert.strictEqual(row.balance_due_pence, 0);
-    assert.strictEqual(row.total_paid_pence, hourly * 3 + vat(hourly * 3));
+    assert.strictEqual(row.total_paid_pence, hourly * H + vat(hourly * H));
   });
 
   await check('a return journey needs a return date after the pickup', async () => {
@@ -135,12 +137,12 @@ const login = async (email) => (await call('POST', '/api/v1/auth/login', { email
       assert.strictEqual(r.status, 400, r.text);
     });
 
-    await check('ending the trip works out the charges as drafts: 5 hours, 60 miles, parking and tolls', async () => {
+    await check('ending the trip works out the charges as drafts: two extra hours, ten extra miles, parking and tolls', async () => {
       // The trip ran 5 hours (two beyond the booking) and 60 miles (10 beyond the 50 included in 5 hours).
-      await db.query(`UPDATE job_trip_logs SET started_at = NOW() - interval '5 hours' WHERE job_id = $1`, [jobId]);
-      const r = await call('POST', `/api/v1/chauffeur/jobs/${jobId}/trip/end`, { end_mileage: 1060, parking_pence: 1500, toll_pence: 700 }, chToken);
+      await db.query(`UPDATE job_trip_logs SET started_at = NOW() - interval '${H + 2} hours' WHERE job_id = $1`, [jobId]);
+      const r = await call('POST', `/api/v1/chauffeur/jobs/${jobId}/trip/end`, { end_mileage: 1000 + MPH * (H + 2) + 10, parking_pence: 1500, toll_pence: 700 }, chToken);
       assert.strictEqual(r.status, 201, r.text);
-      assert.strictEqual(r.body.miles, 60);
+      assert.strictEqual(r.body.miles, MPH * (H + 2) + 10);
       const rows = (await db.query(`SELECT charge_type, net_pence, vat_pence, total_pence, status FROM booking_charges WHERE booking_id = $1 ORDER BY charge_type`, [bookingId])).rows;
       const by = Object.fromEntries(rows.map((x) => [x.charge_type, x]));
       assert.strictEqual(by.extra_time.net_pence, hourly * 2, 'two extra hours at the hourly rate');

@@ -943,6 +943,7 @@ Comfort Chauffeurs Operations`;
 
   async linkCompanyChauffeur(userId: string, chauffeurId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
+    if (!(await this.db.query(`SELECT 1 FROM chauffeurs WHERE id = $1`, [chauffeurId])).rows[0]) throw new NotFoundException('Chauffeur not found.');
 
     // A company can only request a link; staff approve it after checking compliance documents.
     // (The table's unique key does not catch NULL columns, so look for an existing link first.)
@@ -970,6 +971,7 @@ Comfort Chauffeurs Operations`;
 
   async linkCompanyVehicle(userId: string, vehicleId: string) {
     const { providerId } = await this.requireCompanyCoordinator(userId);
+    if (!(await this.db.query(`SELECT 1 FROM physical_vehicles WHERE id = $1`, [vehicleId])).rows[0]) throw new NotFoundException('Vehicle not found.');
 
     // A company can only request a link; staff approve it after checking compliance documents.
     // (The table's unique key does not catch NULL columns, so look for an existing link first.)

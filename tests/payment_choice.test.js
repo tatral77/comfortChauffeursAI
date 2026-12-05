@@ -28,13 +28,14 @@ async function call(method, path, body, token) {
   let failed = 0;
   const check = async (name, fn) => { try { await fn(); console.log(`PASS  ${name}`); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message}`); } };
 
+  const MINH = (await db.query("SELECT published_min_hours FROM vehicles WHERE slug = $1", ["mercedes-benz-s-class-580-e"])).rows[0].published_min_hours || 3;
   const stamp = crypto.randomBytes(3).toString('hex');
   const email = `paychoice.${stamp}@example.test`;
   const start = new Date(Date.now() + (800 + Math.floor(Math.random() * 100)) * 86400000);
   start.setUTCHours(9, 0, 0, 0);
   const make = async (suffix) => {
     const r = await call('POST', '/api/v1/booking-requests', {
-      vehicleSlug: 'mercedes-benz-s-class-580-e', serviceType: 'hourly-hire', hourlyHours: 3, pickupDateTime: start.toISOString(), requestedDropoffDateTime: new Date(start.getTime() + 3 * 3600000).toISOString(),
+      vehicleSlug: 'mercedes-benz-s-class-580-e', serviceType: 'hourly-hire', hourlyHours: MINH, pickupDateTime: start.toISOString(), requestedDropoffDateTime: new Date(start.getTime() + MINH * 3600000).toISOString(),
       pickupAddress: '10 Downing Street, London SW1A 2AA', dropoffAddress: 'As directed', passengers: 1, largeSuitcases: 0, cabinBags: 1,
       bookerName: 'Pay Choice', bookerEmail: suffix + email, bookerPhone: '+44 7700 900777', isPassengerBooker: true, termsAccepted: true
     });

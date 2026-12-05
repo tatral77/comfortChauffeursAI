@@ -39,6 +39,17 @@ export function PortalShell({
   const pathname = usePathname() || '';
   const all = user?.roles || [];
   const roles = all.filter((r) => r !== 'customer' || all.length === 1);
+  // Each page gets its own browser-tab title, taken from the menu entry for the current section.
+  const section = [...items].sort((a, b) => b.href.length - a.href.length).find((i) => pathname === i.href || pathname.startsWith(i.href + '/'));
+  const pageTitle = `${section?.label || 'Dashboard'} | ${portal} | Comfort Chauffeurs`;
+  React.useEffect(() => {
+    // The framework puts the site-wide title back after navigation, so it is re-applied whenever that happens.
+    const apply = () => { if (document.title !== pageTitle) document.title = pageTitle; };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [pageTitle]);
 
   return (
     <div className="portal-shell">

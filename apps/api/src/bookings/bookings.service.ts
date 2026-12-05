@@ -150,7 +150,9 @@ export class BookingsService {
     // the fare now; they are drafted for the office to approve once the trip is done.
     const requestedServices = Array.from(new Set<string>(dto.services || []));
     if (isAirportService && dto.meetAndGreetRequested === true && !requestedServices.includes('meet_and_greet')) requestedServices.push('meet_and_greet');
-    const airportCode = (airportPoint?.airportCode || dto.arrivalAirport || dto.departureAirport || '').toUpperCase();
+    const rawAirport = (airportPoint?.airportCode || dto.arrivalAirport || dto.departureAirport || '').toUpperCase();
+    // Free text such as "Heathrow (LHR)" (typed by staff) is reduced to its code so the airport's rates are found.
+    const airportCode = (rawAirport.match(/\(([A-Z]{3})\)/) || [])[1] || rawAirport;
     const chosenServices: Array<Record<string, any>> = [];
     if (requestedServices.length) {
       const rules = await this.pricing.activeCharges();
@@ -620,7 +622,7 @@ export class BookingsService {
               b.booker_name, b.booker_email, b.booker_phone, b.is_passenger_booker,
               b.passenger_name, b.passenger_phone, b.status, b.assigned_quote_version_id,
               b.submitted_at, b.created_at,
-              j.id as job_id, j.service_type, j.pickup_address, j.dropoff_address,
+              j.id as job_id, j.is_cancelled as job_cancelled, j.job_sequence, j.service_type, j.pickup_address, j.dropoff_address,
               j.pickup_at, j.requested_dropoff_at, j.passengers, j.large_suitcases,
               j.cabin_bags, j.special_baggage, j.hourly_hours, j.notes as job_notes,
               j.airport_details, j.services, j.return_journey, j.return_address, j.return_at, j.child_seats, j.airport_parking, v.display_name as vehicle_name, v.category as vehicle_category,
@@ -629,7 +631,8 @@ export class BookingsService {
        FROM bookings b
        LEFT JOIN booking_jobs j ON j.booking_id = b.id
        LEFT JOIN vehicles v ON v.id = j.vehicle_id
-       WHERE b.public_reference = $1 OR b.id::text = $1`,
+       WHERE b.public_reference = $1 OR b.id::text = $1
+       ORDER BY j.is_cancelled NULLS LAST, j.job_sequence NULLS LAST, j.created_at`,
       [reference]
     );
 
@@ -680,6 +683,11 @@ export class BookingsService {
       assignedQuoteVersionId: b.assigned_quote_version_id,
       submittedAt: b.submitted_at,
       createdAt: b.created_at,
+      // Every vehicle on the booking (extra vehicles added later included), so the customer sees them all.
+      vehicles: res.rows.filter((r: any) => r.job_id && !r.job_cancelled).map((r: any) => ({
+        jobId: r.job_id, vehicleName: r.vehicle_name, category: r.vehicle_category, passengers: r.passengers,
+        largeSuitcases: r.large_suitcases ?? 0, cabinBags: r.cabin_bags ?? 0, childSeats: r.child_seats ?? 0
+      })),
       chauffeurName: driver?.firstName ?? null,
       chauffeurPhone: driver?.phone ?? null,
       vehicleDescription: driver?.vehicle ?? null,

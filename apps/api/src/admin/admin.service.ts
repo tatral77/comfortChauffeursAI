@@ -122,7 +122,7 @@ export class AdminService {
     };
   }
 
-  async getBookings(filters?: { status?: string; search?: string }) {
+  async getBookings(filters?: { status?: string; search?: string; limit?: number; offset?: number }) {
     let query = `
       SELECT b.id, b.public_reference, b.booking_type, b.customer_user_id, b.booker_name, b.booker_email,
              b.booker_phone, b.status, b.internal_notes, b.assigned_quote_version_id, b.created_at,
@@ -151,6 +151,15 @@ export class AdminService {
     }
 
     query += ` ORDER BY b.created_at DESC`;
+    // Optional paging; with no limit the whole list is returned, which the web and mobile status tabs rely on for their counts.
+    if (filters?.limit && Number.isFinite(filters.limit) && filters.limit > 0) {
+      params.push(Math.min(Math.floor(filters.limit), 1000));
+      query += ` LIMIT $${params.length}`;
+      if (filters.offset && Number.isFinite(filters.offset) && filters.offset > 0) {
+        params.push(Math.floor(filters.offset));
+        query += ` OFFSET $${params.length}`;
+      }
+    }
 
     const res = await this.db.query(query, params);
 

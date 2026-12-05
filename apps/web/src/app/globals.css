@@ -818,6 +818,9 @@ textarea:focus-visible {
 
 /* Fleet comparison table */
 .compare-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--t-card-line);
   background: var(--t-card-bg);

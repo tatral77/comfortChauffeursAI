@@ -39,6 +39,7 @@ export default function BookingDetailPage() {
   const reference = params?.reference as string;
 
   const [booking, setBooking] = useState<any>(null);
+  const [chargesKey, setChargesKey] = useState(0);
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -698,8 +699,18 @@ export default function BookingDetailPage() {
           </div>
         </div>
       )}
-      {reference && !['cancelled', 'completed'].includes(String(booking?.status)) && <AddVehiclePanel mode="customer" reference={reference} onChanged={loadData} />}
-      {reference && <CustomerChargesPanel reference={reference} />}
+      {(booking?.vehicles || []).length > 1 && (
+        <section aria-label="Vehicles on this booking" style={{ marginTop: '24px' }}>
+          <h3 style={{ margin: '0 0 8px 0' }}>Vehicles on this booking</h3>
+          <ul style={{ margin: 0, paddingLeft: '18px' }}>
+            {booking.vehicles.map((v: any) => (
+              <li key={v.jobId}>{v.vehicleName}: {v.passengers} passenger{v.passengers === 1 ? '' : 's'}, {v.largeSuitcases} large and {v.cabinBags} cabin bag{v.cabinBags === 1 ? '' : 's'}{v.childSeats ? `, ${v.childSeats} child seat${v.childSeats === 1 ? '' : 's'}` : ''}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {reference && !['cancelled', 'completed'].includes(String(booking?.status)) && <AddVehiclePanel mode="customer" reference={reference} onChanged={() => { loadData(); setChargesKey((k) => k + 1); }} />}
+      {reference && <CustomerChargesPanel reference={reference} refreshKey={chargesKey} />}
       {reference && <CustomerWaitingPanel reference={reference} />}
       {reference && <CustomerPayments reference={reference} />}
       {reference && <ReviewPanel reference={reference} />}

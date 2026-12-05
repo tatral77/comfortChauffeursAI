@@ -60,10 +60,14 @@ async function runMobilePhaseM1AcceptanceGate() {
   assert.strictEqual(appJson.expo.name, 'Comfort Chauffeurs');
   assert.strictEqual(appJson.expo.backgroundColor, '#192026');
   assert.strictEqual(appJson.expo.userInterfaceStyle, 'dark');
-  assert.strictEqual(appJson.expo.splash.backgroundColor, '#192026');
-  assert.ok(appJson.expo.splash.image, 'Splash image must be defined');
+  // The splash screen is set through the expo-splash-screen plugin (newer SDKs), or the older top-level splash key.
+  const splashPlugin = (appJson.expo.plugins || []).find((p) => Array.isArray(p) && p[0] === 'expo-splash-screen');
+  const splash = splashPlugin ? splashPlugin[1] : appJson.expo.splash;
+  assert.ok(splash, 'Splash configuration must be defined');
+  assert.strictEqual(splash.backgroundColor, '#192026');
+  assert.ok(splash.image, 'Splash image must be defined');
 
-  const splashAssetPath = path.join(__dirname, '../apps/mobile', appJson.expo.splash.image);
+  const splashAssetPath = path.join(__dirname, '../apps/mobile', splash.image);
   assert.ok(fs.existsSync(splashAssetPath), `Splash asset ${splashAssetPath} must exist on disk`);
   const assetStats = fs.statSync(splashAssetPath);
   assert.ok(assetStats.size > 10000, 'Splash asset must be high-resolution branded graphic');

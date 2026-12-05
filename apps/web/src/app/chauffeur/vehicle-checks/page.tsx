@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import {
   submitChauffeurVehicleCheck,
   submitChauffeurDefect,
-  getAdminVehicles
+  getChauffeurVehicles
 } from '../../../lib/api';
 
 export default function ChauffeurVehicleChecksPage() {
@@ -33,7 +33,7 @@ export default function ChauffeurVehicleChecksPage() {
   useEffect(() => {
     async function loadVehicles() {
       try {
-        const data = await getAdminVehicles();
+        const data = await getChauffeurVehicles();
         setVehicles(data || []);
         if (data && data.length > 0) {
           setSelectedVehicle(data[0].id);

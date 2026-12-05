@@ -84,6 +84,7 @@ export class CreateBookingDto {
 
   @IsString()
   @IsNotEmpty({ message: 'Booker phone number is required' })
+  @Matches(/^\+?[0-9][0-9 ()-]{6,24}$/, { message: 'Enter a valid telephone number, for example +44 7700 900123' })
   @MaxLength(50)
   bookerPhone: string;
 

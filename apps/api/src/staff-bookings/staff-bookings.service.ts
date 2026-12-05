@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BookingsService } from '../bookings/bookings.service';
@@ -134,7 +134,7 @@ export class StaffBookingsService {
   async addVehicleForCustomer(user: any, reference: string, dto: AddVehicleDto) {
     const b = (await this.db.query(`SELECT id, customer_user_id FROM bookings WHERE public_reference = $1 OR id::text = $1`, [reference])).rows[0];
     if (!b) throw new NotFoundException('Booking not found.');
-    if (b.customer_user_id !== user.id) throw new BadRequestException('You do not have access to this booking.');
+    if (b.customer_user_id !== user.id) throw new ForbiddenException('You do not have access to this booking.');
     return this.addVehicle({ id: user.id, fullName: user.fullName || 'Customer' }, b.id, { ...dto, reason: dto.reason || 'Vehicle added by the customer', send_payment_link: dto.preview ? false : true }, true);
   }
 
@@ -146,13 +146,17 @@ export class StaffBookingsService {
     if (!byCustomer && !reasonOk(dto.reason || '')) throw new BadRequestException('Give a reason (at least 5 characters).');
     const pre = (await this.db.query(`SELECT b.status, b.public_reference, b.booker_name, b.booker_email FROM bookings b WHERE b.id = $1`, [bookingId])).rows[0];
     if (!pre) throw new NotFoundException('Booking not found.');
-    const v0 = (await this.db.query(`SELECT id, display_name, slug, verified_passenger_capacity AS cap FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
+    const v0 = (await this.db.query(`SELECT id, display_name, slug, verified_passenger_capacity AS cap, max_large_suitcases AS max_large, max_cabin_bags AS max_cabin FROM vehicles WHERE slug = $1 AND active = TRUE`, [dto.vehicle_slug])).rows[0];
     if (!v0) throw new BadRequestException('That vehicle is not available.');
     const base0 = (await this.db.query(`SELECT * FROM booking_jobs WHERE booking_id = $1 AND NOT is_cancelled ORDER BY job_sequence NULLS LAST, created_at LIMIT 1`, [bookingId])).rows[0];
     if (!base0) throw new ConflictException('This booking has no active journey to copy.');
     const pax = dto.passengers ?? base0.passengers;
     if (v0.cap && pax > v0.cap) throw new BadRequestException(`The ${v0.display_name} seats up to ${v0.cap} passengers.`);
     const childSeats = dto.child_seats ?? 0;
+    const large = dto.large_suitcases ?? base0.large_suitcases ?? 0;
+    const cabin = dto.cabin_bags ?? base0.cabin_bags ?? 0;
+    if (v0.max_large != null && large > v0.max_large) throw new BadRequestException(`The ${v0.display_name} takes up to ${v0.max_large} large suitcase${v0.max_large === 1 ? '' : 's'}.`);
+    if (v0.max_cabin != null && cabin > v0.max_cabin) throw new BadRequestException(`The ${v0.display_name} takes up to ${v0.max_cabin} cabin bag${v0.max_cabin === 1 ? '' : 's'}.`);
 
     // The fare for the new vehicle on the same journey. If the route cannot be priced the vehicle is still added and the office prices it.
     let quote: any = null;

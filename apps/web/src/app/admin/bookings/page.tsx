@@ -13,12 +13,18 @@ export default function AdminBookingsListPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
+  // The list loads 100 bookings at a time (the server sorts newest first); "Show more" asks for the next 100.
+  const PAGE_SIZE = 100;
+  const [pages, setPages] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
 
   const fetchBookings = async () => {
     if (!bookings.length) setLoading(true);
     try {
-      const data = await getAdminBookings(statusFilter || undefined, search || undefined);
-      setBookings(data);
+      const want = pages * PAGE_SIZE;
+      const data = await getAdminBookings(statusFilter || undefined, search || undefined, want + 1);
+      setHasMore(data.length > want);
+      setBookings(data.slice(0, want));
     } catch (err) {
       console.error(err);
     } finally {
@@ -29,11 +35,16 @@ export default function AdminBookingsListPage() {
   const tick = useLiveTick();
   useEffect(() => {
     fetchBookings();
-  }, [statusFilter, tick]);
+  }, [statusFilter, tick, pages]);
+
+  useEffect(() => {
+    setPages(1);
+  }, [statusFilter]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchBookings();
+    if (pages !== 1) setPages(1);
+    else fetchBookings();
   };
 
   return (
@@ -183,6 +194,13 @@ export default function AdminBookingsListPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {!loading && hasMore && (
+          <div style={{ textAlign: 'center', padding: 16 }}>
+            <button type="button" className="btn btn-outline" onClick={() => setPages((p) => Math.min(p + 1, 9))}>
+              Show more bookings
+            </button>
+          </div>
         )}
       </div>
     </div>

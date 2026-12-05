@@ -32,8 +32,12 @@ export default function ChauffeurAvailabilityPage() {
 
   async function handleLeaveSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setMessage(null);
+    if (endDate < startDate) {
+      setMessage({ type: 'error', text: 'The end date cannot be before the start date.' });
+      return;
+    }
+    setSubmitting(true);
     try {
       await requestChauffeurLeave({
         start_date: startDate,

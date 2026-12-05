@@ -245,6 +245,18 @@ export class TripsService {
     return { farePence: o.farePence, paidPence: o.paidPence, outstandingPence: o.outstandingPence };
   }
 
+  /**
+   * The fare the customer is actually charged for the booking itself: the accepted itinerary or quote when there is one, else the fare worked
+   * out at booking time. It is shown above the extra charges, so the lines add up to what is to pay. (VAT is only known for the booking-time fare.)
+   */
+  private agreedFare(bk: any, bal: { farePence: number | null }, charges: any[]) {
+    const later = charges.filter((c: any) => ['approved', 'paid'].includes(c.status)).reduce((n: number, c: any) => n + Number(c.total_pence || 0), 0);
+    const base = bal.farePence == null ? null : bal.farePence - later;
+    if (base == null) return bk.fare_total_pence == null ? null : { netPence: bk.fare_net_pence, vatPence: bk.fare_vat_pence, totalPence: bk.fare_total_pence };
+    if (bk.fare_total_pence != null && Number(bk.fare_total_pence) === base) return { netPence: bk.fare_net_pence, vatPence: bk.fare_vat_pence, totalPence: bk.fare_total_pence };
+    return { netPence: null, vatPence: null, totalPence: base };
+  }
+
   async forBooking(bookingId: string) {
     const bk = (await this.db.query(`SELECT id, public_reference, fare_net_pence, fare_vat_pence, fare_total_pence, payment_preference FROM bookings WHERE id = $1`, [bookingId])).rows[0];
     if (!bk) throw new NotFoundException('Booking not found.');
@@ -262,7 +274,7 @@ export class TripsService {
       bookingId,
       reference: bk.public_reference,
       paymentPreference: bk.payment_preference || null,
-      bookingFare: bk.fare_total_pence == null ? null : { netPence: bk.fare_net_pence, vatPence: bk.fare_vat_pence, totalPence: bk.fare_total_pence },
+      bookingFare: this.agreedFare(bk, await this.balance(bookingId), charges),
       jobs: jobs.map((j: any) => ({
         jobId: j.id, vehicle: j.vehicle, kind: j.service_type === 'hourly-hire' ? 'hourly' : 'distance', bookedHours: j.hourly_hours ? Number(j.hourly_hours) : null,
         quotedMiles: j.quoted_miles ? Number(j.quoted_miles) : null, returnJourney: j.return_journey,
@@ -408,7 +420,7 @@ export class TripsService {
     const bal = await this.balance(bk.id);
     return {
       reference: bk.public_reference,
-      bookingFare: bk.fare_total_pence == null ? null : { netPence: bk.fare_net_pence, vatPence: bk.fare_vat_pence, totalPence: bk.fare_total_pence },
+      bookingFare: this.agreedFare(bk, bal, charges),
       charges: charges.map((c: any) => ({ id: c.id, type: c.charge_type, description: c.description, netPence: c.net_pence, vatPence: c.vat_pence, totalPence: c.total_pence, status: c.status })),
       ...bal
     };

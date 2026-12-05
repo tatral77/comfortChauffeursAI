@@ -467,10 +467,11 @@ export class FinanceService {
           [
             `pay-rcpt-${transaction.id}-${Date.now()}`,
             booking.id,
-            booking.customer_email || 'office@comfortchauffeur.com',
+            booking.booker_email || booking.customer_email || 'office@comfortchauffeur.com',
             `Payment Confirmed: ${booking.public_reference} (£${(attempt.amount_pence / 100).toFixed(2)})`,
             JSON.stringify({
               reference: booking.public_reference,
+              receiptNumber: transaction.receipt_number,
               amountPence: attempt.amount_pence,
               paymentStatus,
               balanceDuePence: newBalanceDue
@@ -788,6 +789,17 @@ export class FinanceService {
          WHERE id = $3;`,
         [updatedTotalRefunded, paymentStatus, tx.booking_id]
       );
+      // The customer is told once the refund has really happened (the same email the newer refund workflow sends).
+      const bk = (await client.query(`SELECT public_reference, booker_email FROM bookings WHERE id = $1`, [tx.booking_id])).rows[0];
+      if (bk) {
+        const amountText = `£${(amountPence / 100).toFixed(2)}`;
+        await client.query(
+          `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
+           VALUES ($1,'refund',$2,'refund_update',$3,$4,$5) ON CONFLICT DO NOTHING`,
+          [`refund-${refRes.rows[0].id}`, tx.booking_id, bk.booker_email || 'office@comfortchauffeur.com', `Refund for ${bk.public_reference}: ${amountText}`,
+            JSON.stringify({ reference: bk.public_reference, amountPence, message: `We have refunded ${amountText} for booking ${bk.public_reference}. It will appear on the card you paid with in a few working days.` })]
+        );
+      }
     }
 
     return {

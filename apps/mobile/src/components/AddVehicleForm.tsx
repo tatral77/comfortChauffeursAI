@@ -31,7 +31,10 @@ export function AddVehicleForm({ mode, loadVehicles, submit, onDone }: {
     vehicle_slug: slug, passengers: Number(f.pax) || 1, large_suitcases: Number(f.large) || 0, cabin_bags: Number(f.cabin) || 0, child_seats: Math.min(2, Number(f.child) || 0),
     reason: f.reason.trim() || undefined, preview, send_payment_link: true
   });
-  const set = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); setFare(null); setError(''); };
+  const maxLarge: number | null = chosen?.maxLargeSuitcases ?? null;
+  const maxCabin: number | null = chosen?.maxCabinBags ?? null;
+  const clamp = (v: string, max: number | null) => (max != null && Number(v) > max ? String(max) : v);
+  const set = (patch: Partial<typeof f>) => { setF({ ...f, large: clamp(patch.large ?? f.large, maxLarge), cabin: clamp(patch.cabin ?? f.cabin, maxCabin), ...patch, ...(patch.large !== undefined ? { large: clamp(patch.large, maxLarge) } : {}), ...(patch.cabin !== undefined ? { cabin: clamp(patch.cabin, maxCabin) } : {}) }); setFare(null); setError(''); };
   const run = async (key: string, preview: boolean) => {
     setBusy(key); setError('');
     try {
@@ -57,7 +60,7 @@ export function AddVehicleForm({ mode, loadVehicles, submit, onDone }: {
       <Text style={{ color: colors.textSecondary, fontSize: 12 }}>The same journey. The fare comes from the vehicle's own rates and is added to the booking.</Text>
       {vehicles.length === 0 && <Text style={{ color: colors.textSecondary }}>Loading vehicles...</Text>}
       {vehicles.map((v: any) => (
-        <TouchableOpacity key={v.slug} onPress={() => { setSlug(v.slug); setFare(null); setError(''); }} accessibilityRole="button" accessibilityState={{ selected: slug === v.slug }}
+        <TouchableOpacity key={v.slug} onPress={() => { setSlug(v.slug); setFare(null); setError(''); setF((p) => ({ ...p, large: clamp(p.large, v.maxLargeSuitcases ?? null), cabin: clamp(p.cabin, v.maxCabinBags ?? null) })); }} accessibilityRole="button" accessibilityState={{ selected: slug === v.slug }}
           style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm, padding: 12, borderWidth: 1, borderRadius: 8, borderColor: slug === v.slug ? colors.gold : colors.charcoalBorder, backgroundColor: slug === v.slug ? 'rgba(215,182,93,0.12)' : 'transparent' }}>
           <Text style={{ color: colors.white, fontWeight: '600', flexShrink: 1 }}>{v.displayName || v.slug}</Text>
           <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{v.publishedSeatLabel || (v.verifiedPassengerCapacity ? `${v.verifiedPassengerCapacity} passengers` : '')}{v.publishedBagLabel ? ` · ${v.publishedBagLabel}` : ''}</Text>
@@ -66,8 +69,8 @@ export function AddVehicleForm({ mode, loadVehicles, submit, onDone }: {
       {!!slug && (
         <>
           <Field label={`Passengers${chosen?.verifiedPassengerCapacity ? ` (up to ${chosen.verifiedPassengerCapacity})` : ''}`} value={f.pax} onChangeText={(x) => set({ pax: x })} keyboardType="number-pad" />
-          <Field label="Large luggage" value={f.large} onChangeText={(x) => set({ large: x })} keyboardType="number-pad" />
-          <Field label="Cabin bags" value={f.cabin} onChangeText={(x) => set({ cabin: x })} keyboardType="number-pad" />
+          <Field label={`Large luggage${maxLarge != null ? ` (up to ${maxLarge})` : ''}`} value={f.large} onChangeText={(x) => set({ large: x })} keyboardType="number-pad" />
+          <Field label={`Cabin bags${maxCabin != null ? ` (up to ${maxCabin})` : ''}`} value={f.cabin} onChangeText={(x) => set({ cabin: x })} keyboardType="number-pad" />
           <Field label="Child seats (0 to 2)" value={f.child} onChangeText={(x) => set({ child: x })} keyboardType="number-pad" />
           {mode === 'admin' && <Field label="Reason *" value={f.reason} onChangeText={(x) => set({ reason: x })} />}
         </>

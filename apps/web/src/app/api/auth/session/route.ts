@@ -36,7 +36,9 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const res = NextResponse.json({ user: null }, { status: 401 });
+  // The page's own check passes ?quiet=1 so a visitor who is not signed in gets a normal 200 (no red 401 in the browser console).
+  const quiet = req.nextUrl.searchParams.get('quiet') === '1';
+  const res = NextResponse.json({ user: null }, { status: quiet ? 200 : 401 });
   if (access || refresh) clearSessionCookies(res);
   return res;
 }

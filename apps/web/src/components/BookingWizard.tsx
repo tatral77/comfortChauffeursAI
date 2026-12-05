@@ -413,6 +413,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
         errs.push('A valid booker email address is required.');
       }
       if (!formData.bookerPhone.trim()) errs.push('Booker telephone number is required.');
+      else if (!/^\+?[0-9][0-9 ()-]{6,24}$/.test(formData.bookerPhone.trim())) errs.push('Enter a valid telephone number, for example +44 7700 900123.');
       if (!signedIn && createAccount) {
         if (guestPassword.length < 10) errs.push('Choose a password of at least 10 characters for your customer account.');
         else if (guestPassword !== guestPassword2) errs.push('The two passwords do not match.');

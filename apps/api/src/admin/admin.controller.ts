@@ -36,9 +36,11 @@ export class AdminController {
   @Roles('admin', 'operations', 'customer_support')
   async getBookings(
     @Query('status') status?: string,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string
   ) {
-    return this.adminService.getBookings({ status, search });
+    return this.adminService.getBookings({ status, search, limit: limit ? Number(limit) : undefined, offset: offset ? Number(offset) : undefined });
   }
 
   @Get('bookings/:id')

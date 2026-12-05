@@ -423,7 +423,7 @@ export class ChauffeursService {
     );
 
     const leaveRes = await this.db.query(
-      `SELECT * FROM leave_requests WHERE chauffeur_id = $1 ORDER BY start_date DESC;`,
+      `SELECT *, start_date::text AS start_date, end_date::text AS end_date FROM leave_requests WHERE chauffeur_id = $1 ORDER BY leave_requests.start_date DESC;`,
       [chauffeur.id]
     );
 
@@ -441,6 +441,9 @@ export class ChauffeursService {
 
   async requestLeave(userId: string, dto: CreateLeaveRequestDto) {
     const chauffeur = await this.getChauffeurByUserId(userId);
+    if (!dto.start_date || !dto.end_date || String(dto.end_date) < String(dto.start_date)) {
+      throw new BadRequestException('The leave end date cannot be before the start date.');
+    }
 
     const res = await this.db.query(
       `INSERT INTO leave_requests (

@@ -208,7 +208,7 @@ export default function PayPage() {
   return (
     <div className="public-light" style={{ minHeight: '70vh', background: '#F5F6F8' }}>
       <style>{'@keyframes ccspin { to { transform: rotate(360deg); } }'}</style>
-      <main style={{ maxWidth: 480, margin: '0 auto', padding: '40px 16px 56px', fontFamily: 'Mulish, sans-serif', color: INK }}>
+      <div style={{ maxWidth: 480, margin: '0 auto', padding: '40px 16px 56px', fontFamily: 'Mulish, sans-serif', color: INK }}>
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <div style={{ fontFamily: 'Taviraj, serif', fontSize: '1.35rem', letterSpacing: '0.02em' }}>Comfort Chauffeurs</div>
           <div style={{ color: MUTED, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
@@ -292,7 +292,7 @@ export default function PayPage() {
             </div>
           </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

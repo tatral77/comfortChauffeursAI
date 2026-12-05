@@ -48,7 +48,15 @@ export default function AddVehiclePanel({ mode, bookingId, reference, onChanged 
     vehicle_slug: f.slug, passengers: Number(f.pax) || 1, large_suitcases: Number(f.large) || 0, cabin_bags: Number(f.cabin) || 0, child_seats: Number(f.child) || 0,
     reason: f.reason.trim() || undefined, preview, send_payment_link: mode === 'admin' ? f.email : true
   });
-  const change = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); setFare(null); setErr(''); };
+  const maxLarge: number | null = chosen?.maxLargeSuitcases ?? null;
+  const maxCabin: number | null = chosen?.maxCabinBags ?? null;
+  const clamp = (v: string, max: number | null) => (max != null && Number(v) > max ? String(max) : v);
+  const change = (patch: Partial<typeof f>) => {
+    const next = { ...f, ...patch };
+    const v = vehicles.find((x) => x.slug === next.slug);
+    if (v) { next.large = clamp(next.large, v.maxLargeSuitcases ?? null); next.cabin = clamp(next.cabin, v.maxCabinBags ?? null); }
+    setF(next); setFare(null); setErr('');
+  };
 
   const check = async () => {
     setErr(''); setBusy('check');
@@ -105,8 +113,8 @@ export default function AddVehiclePanel({ mode, bookingId, reference, onChanged 
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
                 <div><label htmlFor="av-pax" style={lbl}>Passengers</label><input id="av-pax" type="number" min={1} max={chosen?.verifiedPassengerCapacity || 60} style={inp} value={f.pax} onChange={(e) => change({ pax: e.target.value })} /></div>
-                <div><label htmlFor="av-large" style={lbl}>Large luggage</label><input id="av-large" type="number" min={0} max={20} style={inp} value={f.large} onChange={(e) => change({ large: e.target.value })} /></div>
-                <div><label htmlFor="av-cabin" style={lbl}>Cabin bags</label><input id="av-cabin" type="number" min={0} max={20} style={inp} value={f.cabin} onChange={(e) => change({ cabin: e.target.value })} /></div>
+                <div><label htmlFor="av-large" style={lbl}>Large luggage{maxLarge != null ? ` (up to ${maxLarge})` : ''}</label><input id="av-large" type="number" min={0} max={maxLarge ?? 20} style={inp} value={f.large} onChange={(e) => change({ large: e.target.value })} /></div>
+                <div><label htmlFor="av-cabin" style={lbl}>Cabin bags{maxCabin != null ? ` (up to ${maxCabin})` : ''}</label><input id="av-cabin" type="number" min={0} max={maxCabin ?? 20} style={inp} value={f.cabin} onChange={(e) => change({ cabin: e.target.value })} /></div>
                 <div><label htmlFor="av-child" style={lbl}>Child seats</label><select id="av-child" style={inp} value={f.child} onChange={(e) => change({ child: e.target.value })}><option value="0">None</option><option value="1">1 child seat</option><option value="2">2 child seats</option></select></div>
               </div>
               {mode === 'admin' && <div><label htmlFor="av-reason" style={lbl}>Reason * (at least 5 characters)</label><input id="av-reason" style={inp} value={f.reason} onChange={(e) => change({ reason: e.target.value })} /></div>}

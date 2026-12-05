@@ -119,14 +119,14 @@ export function registerUser(email: string, password: string, fullName: string, 
 /** Asks the server whether the cookie session is still valid (rotating it if needed). */
 export async function syncSession(): Promise<UserProfile | null> {
   try {
-    const res = await fetch('/api/auth/session', { cache: 'no-store' });
+    const res = await fetch('/api/auth/session?quiet=1', { cache: 'no-store' });
     if (!res.ok) {
       storeUser(null);
       return null;
     }
     const { user } = await res.json();
-    storeUser(user);
-    return user;
+    storeUser(user || null);
+    return user || null;
   } catch {
     return getStoredUser(); // offline: keep what we have
   }

@@ -188,7 +188,7 @@ export function AdminTripChargesPanel({ bookingId }: { bookingId: string }) {
 }
 
 /** Customer view: the fare, anything added after the trip, and a Pay button for the balance. */
-export function CustomerChargesPanel({ reference }: { reference: string }) {
+export function CustomerChargesPanel({ reference, refreshKey = 0 }: { reference: string; refreshKey?: number }) {
   const dlg = useDialogs();
   const [data, setData] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
@@ -196,7 +196,7 @@ export function CustomerChargesPanel({ reference }: { reference: string }) {
   const load = useCallback(async () => {
     try { setData(await staffCall('GET', `customer/bookings/${encodeURIComponent(reference)}/charges`)); } catch { /* nothing to show */ }
   }, [reference]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshKey]);
 
   if (!data || data.farePence == null) return null;
 
@@ -217,7 +217,7 @@ export function CustomerChargesPanel({ reference }: { reference: string }) {
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <tbody>
           {data.bookingFare && (
-            <tr><td style={td}>Booking fare <span style={{ color: '#5B6670' }}>(VAT {gbp(data.bookingFare.vatPence)} included)</span></td><td style={{ ...td, textAlign: 'right' }}>{gbp(data.bookingFare.totalPence)}</td></tr>
+            <tr><td style={td}>Booking fare{data.bookingFare.vatPence != null ? <span style={{ color: '#5B6670' }}> (VAT {gbp(data.bookingFare.vatPence)} included)</span> : null}</td><td style={{ ...td, textAlign: 'right' }}>{gbp(data.bookingFare.totalPence)}</td></tr>
           )}
           {(data.charges || []).map((c: any) => (
             <tr key={c.id}>

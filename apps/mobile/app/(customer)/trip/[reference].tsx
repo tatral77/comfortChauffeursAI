@@ -375,6 +375,17 @@ export default function TripDetailsScreen() {
           )}
         </View>
 
+        {(booking?.vehicles || []).length > 1 && (
+          <View style={{ marginBottom: spacing.lg }}>
+            <Text style={{ color: colors.gold, fontWeight: '700', marginBottom: spacing.xs }}>Vehicles on this booking</Text>
+            {booking.vehicles.map((v: any) => (
+              <Text key={v.jobId} style={{ color: colors.white, fontSize: 13, marginBottom: 2 }}>
+                {v.vehicleName}: {v.passengers} passenger{v.passengers === 1 ? '' : 's'}, {v.largeSuitcases} large, {v.cabinBags} cabin{v.childSeats ? `, ${v.childSeats} child seat${v.childSeats === 1 ? '' : 's'}` : ''}
+              </Text>
+            ))}
+          </View>
+        )}
+
         {/* Add another vehicle: the extra fare joins the booking and is paid with the rest */}
         {booking && !['cancelled', 'completed'].includes(String(booking.status)) && (
           addingVehicle
@@ -388,7 +399,7 @@ export default function TripDetailsScreen() {
             <Text style={styles.cardHeaderSmall}>FARE & PAYMENTS</Text>
             {charges.bookingFare && (
               <View style={styles.payRow}>
-                <Text style={styles.payKey}>Booking fare (VAT {gbp(charges.bookingFare.vatPence)} included)</Text>
+                <Text style={styles.payKey}>Booking fare{charges.bookingFare.vatPence != null ? ` (VAT ${gbp(charges.bookingFare.vatPence)} included)` : ''}</Text>
                 <Text style={styles.payVal}>{gbp(charges.bookingFare.totalPence)}</Text>
               </View>
             )}

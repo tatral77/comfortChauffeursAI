@@ -204,7 +204,13 @@ export class PaymentLinksService {
 
     if (choice === 'link') {
       if (l.status !== 'active') throw new BadRequestException('This payment link is no longer valid. Please contact Comfort Chauffeurs.');
-      // One email per link every five minutes, so the button cannot be used to flood an inbox.
+      // One email per link every five minutes, so the button cannot be used to flood an inbox. A booking made moments ago has already been
+      // emailed this same link, so choosing "email me the link" straight after does not send a second copy.
+      const recent = (await this.db.query(
+        `SELECT 1 FROM email_outbox WHERE associated_record_id = $1 AND template = 'payment_link' AND created_at > NOW() - INTERVAL '10 minutes' AND payload->>'rawContent' LIKE '%' || $2 || '%' LIMIT 1`,
+        [b.id, token]
+      )).rows[0];
+      if (recent) return { choice, message: `We have emailed the payment link to ${b.booker_email}.` };
       await this.notifications.queueEmail({
         eventKey: `paylink-${l.id}-${Math.floor(Date.now() / 300000)}`, recordType: 'booking', recordId: b.id, template: 'payment_link', to: b.booker_email,
         subject: `Pay for booking ${b.public_reference}`,
