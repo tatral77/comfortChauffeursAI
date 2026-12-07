@@ -231,6 +231,11 @@ export class AdminService {
       [b.id]
     ).catch(() => ({ rows: [] as any[] }));
     const link = linkRes.rows[0];
+    // A customer who pays straight from the payment link never picks an option first, so fall back to how the money actually arrived.
+    const paidVia = (await this.db.query(
+      `SELECT method, captured_at FROM payment_transactions WHERE booking_id = $1 AND status = 'succeeded' ORDER BY captured_at DESC LIMIT 1`,
+      [b.id]
+    ).catch(() => ({ rows: [] as any[] }))).rows[0];
 
     const [quotesRes, changesRes, cancRes, msgsRes] = await Promise.all([
       this.db.query(
@@ -299,8 +304,8 @@ export class AdminService {
       },
       payment: {
         status: b.payment_status || 'unpaid',
-        method: b.payment_preference || null,
-        methodChosenAt: b.payment_preference_at || null,
+        method: b.payment_preference || paidVia?.method || null,
+        methodChosenAt: b.payment_preference ? (b.payment_preference_at || null) : (paidVia?.captured_at || null),
         farePence: b.fare_total_pence ?? null,
         paidPence: b.total_paid_pence ?? 0,
         balancePence: b.balance_due_pence ?? 0,

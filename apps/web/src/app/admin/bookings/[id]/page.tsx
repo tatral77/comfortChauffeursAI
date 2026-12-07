@@ -221,7 +221,7 @@ export default function AdminBookingDetailPage() {
           {booking.payment && (() => {
             const p = booking.payment;
             const gbp = (n: number | null) => (n == null ? 'Not priced yet' : `£${(n / 100).toFixed(2)}`);
-            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later' };
+            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later', bank_transfer: 'Bank transfer' };
             const paid = p.status === 'paid';
             const part = p.status === 'part_paid';
             const badge = paid ? 'Payment received' : part ? 'Part paid' : p.status === 'refunded' || p.status === 'part_refunded' ? 'Refunded' : 'Payment pending';
@@ -239,7 +239,7 @@ export default function AdminBookingDetailPage() {
                   <span style={{ background: colour, color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', padding: '4px 12px', borderRadius: 999 }}>{badge}</span>
                 </div>
                 <div style={{ display: 'grid', gap: 12, fontSize: '0.92rem' }}>
-                  {row('Payment method chosen', p.method ? methodLabel[p.method] || p.method : 'Customer has not chosen yet')}
+                  {row('Payment method chosen', p.method ? (paid && p.method === 'card' ? 'Paid by card' : methodLabel[p.method] || p.method) : 'Customer has not chosen yet')}
                   {p.methodChosenAt && row('Chosen on', new Date(p.methodChosenAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}
                   {row('Fare (incl. VAT)', gbp(p.farePence))}
                   {row('Received', gbp(p.paidPence))}

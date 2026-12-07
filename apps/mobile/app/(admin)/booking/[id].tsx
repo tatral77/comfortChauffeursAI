@@ -83,7 +83,7 @@ export default function AdminBookingDetail() {
             const paid = p.status === 'paid';
             const part = p.status === 'part_paid';
             const refunded = p.status === 'refunded' || p.status === 'part_refunded';
-            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later' };
+            const methodLabel: Record<string, string> = { card: 'Pay by card now', link: 'Payment link emailed', cash: 'Cash to the chauffeur', later: 'Pay later', bank_transfer: 'Bank transfer' };
             return (
               <>
                 <SectionTitle>Payment</SectionTitle>
@@ -92,7 +92,7 @@ export default function AdminBookingDetail() {
                     <Text style={{ color: colors.white, fontSize: 16 }}>{paid ? 'Payment received' : part ? 'Part paid' : refunded ? 'Refunded' : 'Payment pending'}</Text>
                     <Pill text={label(p.status)} tone={paid ? 'good' : 'warn'} />
                   </View>
-                  <Row k="Method chosen" v={p.method ? methodLabel[p.method] || p.method : 'Customer has not chosen yet'} />
+                  <Row k="Method chosen" v={p.method ? (paid && p.method === 'card' ? 'Paid by card' : methodLabel[p.method] || p.method) : 'Customer has not chosen yet'} />
                   <Row k="Chosen on" v={p.methodChosenAt ? fmtDateTime(p.methodChosenAt) : undefined} />
                   <Row k="Fare (incl. VAT)" v={p.farePence != null ? money(p.farePence) : 'Not priced yet'} />
                   <Row k="Received" v={money(p.paidPence || 0)} />
