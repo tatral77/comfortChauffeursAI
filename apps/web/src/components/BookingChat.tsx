@@ -8,6 +8,7 @@ import { MessageCircle, X } from 'lucide-react';
 import { HOURLY_HIRE_MINIMUM_HOURS, SERVICE_TYPES } from '@comfort-chauffeurs/contracts';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { submitBookingRequest } from '../lib/api';
+import AddressInput from './AddressInput';
 
 const STAFF_AREAS = ['/admin', '/chauffeur', '/external-chauffeur', '/partner-company', '/pay'];
 
@@ -17,7 +18,7 @@ type StepId = 'service' | 'airport' | 'pickup' | 'dropoff' | 'hours' | 'when' | 
 interface Airport { pointId: string; airportCode: string; airportName: string; terminalName: string; address: string; label: string; search: string }
 interface VehicleOption { slug: string; name: string; seats: number | null; maxLarge: number | null; maxCabin: number | null; minHours: number; pence: number }
 interface Data {
-  service?: Service; airport?: Airport; pickup?: string; dropoff?: string; hours?: number; when?: string; flight?: string;
+  service?: Service; airport?: Airport; pickup?: string; dropoff?: string; pickupPlace?: string; dropoffPlace?: string; hours?: number; when?: string; flight?: string;
   pax?: number; large?: number; cabin?: number; vehicle?: VehicleOption; name?: string; email?: string; phone?: string; notes?: string;
 }
 interface Msg { from: 'bot' | 'me'; text: string }
@@ -88,6 +89,8 @@ function summary(d: Data): Array<[string, string]> {
   return rows;
 }
 
+function placeRef(address: string | undefined, placeId?: string) { return placeId ? { placeId, address: address || '' } : { address: address || '' }; }
+
 /** A guided booking chat: fixed questions, each answer checked on the spot, and the same booking request as the booking form at the end. */
 export function BookingChat() {
   const pathname = usePathname() || '';
@@ -96,6 +99,7 @@ export function BookingChat() {
   const [d, setD] = useState<Data>({});
   const [step, setStep] = useState<StepId>('service');
   const [text, setText] = useState('');
+  const [place, setPlace] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -157,7 +161,7 @@ export function BookingChat() {
                 vehicleSlug: v.slug, serviceType: WIRE[d.service as Service], hours: hourly ? Math.max(d.hours || 0, minHours) : undefined,
                 extras: { childSeats: 0, services: [], serviceQuantities: {}, passengers: d.pax || 1, airportCode: d.airport?.airportCode },
                 pickupDateTime: londonLocalToIso(d.when || '') || undefined,
-                pickup: { address: from || '' }, dropoff: { address: to || '' }, returnJourney: false
+                pickup: placeRef(from, d.service === 'airport_pickup' ? undefined : d.pickupPlace), dropoff: placeRef(to, d.service === 'airport_dropoff' ? undefined : d.dropoffPlace), returnJourney: false
               })
             });
             const q = await res.json().catch(() => ({}));
@@ -176,7 +180,7 @@ export function BookingChat() {
   /** Back to the first question, with a new key so a second booking is never mistaken for a repeat of the first. */
   function reset() {
     idem.current = `cc-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setD({}); setStep('service'); setText(''); setError(''); setTerms(false); setVehicles(null); setResult(null);
+    setD({}); setStep('service'); setText(''); setPlace(''); setError(''); setTerms(false); setVehicles(null); setResult(null);
     setMsgs([{ from: 'bot', text: promptFor('service', {}) }]);
   }
 
@@ -186,6 +190,7 @@ export function BookingChat() {
   function answer(shown: string, next: Data) {
     setError('');
     setText('');
+    setPlace('');
     setD(next);
     const order = stepsFor(next);
     const nextStep = order[order.indexOf(step) + 1] || 'confirm';
@@ -201,7 +206,7 @@ export function BookingChat() {
       case 'pickup': case 'dropoff': {
         if (!reqd('an address')) return;
         if (v.length < 5) { setError('That looks too short. Please give a street and town, or a postcode.'); return; }
-        return answer(v, { ...d, [step]: v });
+        return answer(v, { ...d, [step]: v, [step === 'pickup' ? 'pickupPlace' : 'dropoffPlace']: place || undefined });
       }
       case 'hours': {
         const n = Number(v);
@@ -275,19 +280,19 @@ export function BookingChat() {
   const btn: React.CSSProperties = { background: 'transparent', border: '1px solid #4B5563', color: '#D7B65D', borderRadius: 16, padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left' };
   const gold: React.CSSProperties = { background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 4, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' };
   const input: React.CSSProperties = { flex: 1, minWidth: 0, padding: '10px 12px', background: '#0F1318', border: '1px solid #374151', borderRadius: 4, color: '#FFF' };
-  const textSteps: StepId[] = ['pickup', 'dropoff', 'hours', 'flight', 'pax', 'large', 'cabin', 'name', 'email', 'phone', 'notes'];
+  const textSteps: StepId[] = ['hours', 'flight', 'pax', 'large', 'cabin', 'name', 'email', 'phone', 'notes'];
   const optional = step === 'flight' || step === 'notes';
   const inputType = step === 'email' ? 'email' : step === 'phone' ? 'tel' : ['hours', 'pax', 'large', 'cabin'].includes(step) ? 'number' : 'text';
 
   return (
     <>
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} aria-label="Book with our chat assistant" style={{ position: 'fixed', left: 18, bottom: 22, zIndex: 60, display: 'flex', alignItems: 'center', gap: 8, background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 28, padding: '12px 18px', fontWeight: 700, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', cursor: 'pointer' }}>
+        <button type="button" className="chat-fab" onClick={() => setOpen(true)} aria-label="Book with our chat assistant" style={{ position: 'fixed', left: 18, bottom: 22, zIndex: 60, display: 'flex', alignItems: 'center', gap: 8, background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 28, padding: '12px 18px', fontWeight: 700, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', cursor: 'pointer' }}>
           <MessageCircle size={20} aria-hidden="true" /> Book by chat
         </button>
       )}
       {open && (
-        <section role="dialog" aria-label="Booking chat" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 70, width: 'min(380px, calc(100vw - 24px))', height: 'min(600px, calc(100vh - 24px))', display: 'flex', flexDirection: 'column', background: '#12171D', border: '1px solid #28313E', borderRadius: 10, boxShadow: '0 12px 40px rgba(0,0,0,0.6)', color: '#F3F4F6' }}>
+        <section className="chat-panel" role="dialog" aria-label="Booking chat" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 70, width: 'min(380px, calc(100vw - 24px))', height: 'min(600px, calc(100vh - 24px))', display: 'flex', flexDirection: 'column', background: '#12171D', border: '1px solid #28313E', borderRadius: 10, boxShadow: '0 12px 40px rgba(0,0,0,0.6)', color: '#F3F4F6' }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderBottom: '1px solid #28313E' }}>
             <strong style={{ color: '#D7B65D' }}>Book your chauffeur</strong>
             <button type="button" onClick={() => { setOpen(false); if (step === 'done') reset(); }} aria-label="Close the chat" style={{ background: 'transparent', border: 'none', color: '#9CA3AF', cursor: 'pointer' }}><X size={20} /></button>
@@ -327,6 +332,24 @@ export function BookingChat() {
                 <input aria-label="Pickup date and time" type="datetime-local" style={input} value={text} min={localIso(new Date())} onChange={(e) => setText(e.target.value)} />
                 <button type="submit" style={gold}>Send</button>
               </form>
+            )}
+            {(step === 'pickup' || step === 'dropoff') && (
+              <>
+                <form onSubmit={(e) => { e.preventDefault(); submitText(); }} style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <AddressInput dropUp id={`chat-${step}`} style={{ ...input, width: '100%', boxSizing: 'border-box' }} value={text} onChange={(t, id) => { setText(t); setPlace(id || ''); }} placeholder="Start typing an address or postcode" />
+                  </div>
+                  <button type="submit" style={gold}>Send</button>
+                </form>
+                {place ? (
+                  <>
+                    <iframe title="Chosen address on the map" src={`https://www.google.com/maps?q=${encodeURIComponent(text)}&z=16&output=embed`} style={{ width: '100%', height: 150, border: '1px solid #28313E', borderRadius: 6 }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+                    <div style={{ color: '#4ADE80', fontSize: '0.78rem' }}>Exact address chosen. Press Send to confirm it.</div>
+                  </>
+                ) : (
+                  <div style={{ color: '#9CA3AF', fontSize: '0.78rem' }}>Pick a suggestion from the list to set the exact spot on the map.</div>
+                )}
+              </>
             )}
             {textSteps.includes(step) && (
               <form onSubmit={(e) => { e.preventDefault(); submitText(); }} style={{ display: 'flex', gap: 8 }}>

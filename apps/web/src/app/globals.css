@@ -799,6 +799,9 @@ textarea:focus-visible {
     border-color: var(--color-gold);
     font-weight: 700;
   }
+  /* The booking chat sits above the bar. */
+  .chat-fab { bottom: 84px !important; }
+  .chat-panel { bottom: 76px !important; height: min(600px, calc(100vh - 88px)) !important; }
   /* Leave room for the bar only on pages that show it. */
   body:has(.mobile-cta-bar) {
     padding-bottom: 72px;

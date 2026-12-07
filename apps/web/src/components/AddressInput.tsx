@@ -16,7 +16,7 @@ function newSession(): string {
  * A text box that suggests UK addresses and places as the customer types (Google Places, through our own server so the key
  * stays private). It always works as a plain text box: if suggestions are unavailable the customer just types the address.
  */
-export default function AddressInput({ id, value, onChange, placeholder, className, style, required }: {
+export default function AddressInput({ id, value, onChange, placeholder, className, style, required, dropUp }: {
   id: string;
   value: string;
   /** placeId is set when a suggestion was picked and cleared again when the customer edits the text. */
@@ -25,6 +25,7 @@ export default function AddressInput({ id, value, onChange, placeholder, classNa
   className?: string;
   style?: React.CSSProperties;
   required?: boolean;
+  dropUp?: boolean;
 }) {
   const [items, setItems] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -99,7 +100,7 @@ export default function AddressInput({ id, value, onChange, placeholder, classNa
         <ul
           id={`${id}-list`}
           role="listbox"
-          style={{ position: 'absolute', zIndex: 50, left: 0, right: 0, top: '100%', margin: 0, padding: 0, listStyle: 'none', background: '#141A1F', border: '1px solid var(--color-gold-border, #5b4d24)', maxHeight: 260, overflowY: 'auto', boxShadow: '0 12px 28px rgba(0,0,0,0.5)' }}
+          style={{ position: 'absolute', zIndex: 50, left: 0, right: 0, ...(dropUp ? { bottom: '100%' } : { top: '100%' }), margin: 0, padding: 0, listStyle: 'none', background: '#141A1F', border: '1px solid var(--color-gold-border, #5b4d24)', maxHeight: 260, overflowY: 'auto', boxShadow: '0 12px 28px rgba(0,0,0,0.5)' }}
         >
           {items.map((s, i) => (
             <li
