@@ -111,7 +111,7 @@ export default function AddVehiclePanel({ mode, bookingId, reference, onChanged 
           </div>
           {f.slug && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: 12 }}>
                 <div><label htmlFor="av-pax" style={lbl}>Passengers</label><input id="av-pax" type="number" min={1} max={chosen?.verifiedPassengerCapacity || 60} style={inp} value={f.pax} onChange={(e) => change({ pax: e.target.value })} /></div>
                 <div><label htmlFor="av-large" style={lbl}>Large luggage{maxLarge != null ? ` (up to ${maxLarge})` : ''}</label><input id="av-large" type="number" min={0} max={maxLarge ?? 20} style={inp} value={f.large} onChange={(e) => change({ large: e.target.value })} /></div>
                 <div><label htmlFor="av-cabin" style={lbl}>Cabin bags{maxCabin != null ? ` (up to ${maxCabin})` : ''}</label><input id="av-cabin" type="number" min={0} max={maxCabin ?? 20} style={inp} value={f.cabin} onChange={(e) => change({ cabin: e.target.value })} /></div>

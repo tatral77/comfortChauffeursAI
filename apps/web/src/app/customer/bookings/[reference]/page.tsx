@@ -247,7 +247,7 @@ export default function BookingDetailPage() {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '28px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary Details & Quotes */}
         <div>
           {/* Itinerary Card */}

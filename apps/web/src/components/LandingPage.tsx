@@ -97,7 +97,7 @@ export const LandingPage: React.FC<LandingProps> = ({
 
       <section className="section tone-white">
         <div className="container" style={{ maxWidth: '980px' }}>
-          <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '56px' }}>
+          <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '14px', marginBottom: '56px' }}>
             {points.map((p) => (
               <li key={p} style={{ display: 'flex', gap: '12px', color: 'var(--t-text)', alignItems: 'flex-start', lineHeight: 1.6 }}>
                 <Check size={18} color="var(--t-accent)" style={{ flexShrink: 0, marginTop: '4px' }} aria-hidden="true" />

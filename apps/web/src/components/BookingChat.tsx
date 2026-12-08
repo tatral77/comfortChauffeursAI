@@ -113,6 +113,11 @@ export function BookingChat() {
   useEffect(() => {
     if (open && !started.current) { started.current = true; setMsgs([{ from: 'bot', text: promptFor('service', {}) }]); }
   }, [open]);
+  // While the chat is open the phone's Call / Book now bar is hidden (see globals.css).
+  useEffect(() => {
+    document.body.classList.toggle('chat-open', open);
+    return () => document.body.classList.remove('chat-open');
+  }, [open]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [msgs, step, vehicles, error]);
 
   // The airport list, loaded when an airport journey is chosen.
@@ -279,7 +284,7 @@ export function BookingChat() {
 
   const btn: React.CSSProperties = { background: 'transparent', border: '1px solid #4B5563', color: '#D7B65D', borderRadius: 16, padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left' };
   const gold: React.CSSProperties = { background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 4, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' };
-  const input: React.CSSProperties = { flex: 1, minWidth: 0, padding: '10px 12px', background: '#0F1318', border: '1px solid #374151', borderRadius: 4, color: '#FFF' };
+  const input: React.CSSProperties = { flex: 1, minWidth: 0, padding: '10px 12px', background: '#0F1318', border: '1px solid #374151', borderRadius: 4, color: '#FFF', fontSize: 16 };
   const textSteps: StepId[] = ['hours', 'flight', 'pax', 'large', 'cabin', 'name', 'email', 'phone', 'notes'];
   const optional = step === 'flight' || step === 'notes';
   const inputType = step === 'email' ? 'email' : step === 'phone' ? 'tel' : ['hours', 'pax', 'large', 'cabin'].includes(step) ? 'number' : 'text';

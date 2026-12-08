@@ -185,7 +185,7 @@ export default function AdminProvidersPage() {
       )}
 
       {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: '12px', borderBottom: '1px solid #28313E', paddingBottom: '12px', marginBottom: '28px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid #28313E', paddingBottom: '12px', marginBottom: '28px' }}>
         <button
           onClick={() => setActiveTab('applications')}
           style={{
@@ -300,7 +300,7 @@ export default function AdminProvidersPage() {
                       </div>
                     </div>
 
-                    <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '16px', fontSize: '0.85rem' }}>
+                    <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '12px', marginBottom: '16px', fontSize: '0.85rem' }}>
                       <div>
                         <span style={{ color: '#6B7280' }}>Contact Phone:</span> <span style={{ color: '#FFF' }}>{formData.contactPhone || app.applicant_phone}</span>
                       </div>
@@ -474,7 +474,7 @@ export default function AdminProvidersPage() {
               Zero simulated payouts: select approved payables to compile and record a verified manual bank transfer settlement batch.
             </p>
 
-            <form onSubmit={handleRecordSettlement} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+            <form onSubmit={handleRecordSettlement} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>Batch Reference *</label>
                 <input

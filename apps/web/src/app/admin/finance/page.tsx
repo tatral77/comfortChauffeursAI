@@ -152,7 +152,7 @@ export default function AdminFinancePage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 12 }}>
         {links.map((l) => (
           <Link key={l.href} href={l.href} style={{ ...panel, padding: '12px 16px', textDecoration: 'none', display: 'block' }}>
             <span style={{ fontWeight: 600, color: '#F3F4F6' }}>{l.title} →</span>
@@ -174,7 +174,7 @@ export default function AdminFinancePage() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 14 }}>
         {loading && !summary
           ? [0, 1, 2, 3].map((i) => <div key={i} style={{ ...panel, height: 104, opacity: 0.5 }} />)
           : kpis.map((k) => (
@@ -186,7 +186,7 @@ export default function AdminFinancePage() {
           ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 18 }}>
         <div style={panel}>
           <h2 style={h2}>Create supplier settlement batch</h2>
           <p style={{ fontSize: '0.82rem', color: '#9CA3AF', margin: '6px 0 14px' }}>

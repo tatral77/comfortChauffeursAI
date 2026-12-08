@@ -144,7 +144,7 @@ export default function ExternalChauffeurOffers() {
                 </div>
 
                 {/* Scope & Movement Details (Customer price strictly omitted) */}
-                <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '20px' }}>
+                <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px', marginBottom: '20px' }}>
                   <div>
                     <div style={{ color: '#6B7280', fontSize: '0.75rem', textTransform: 'uppercase' }}>Pickup Itinerary</div>
                     <div style={{ color: '#E5E7EB', fontSize: '0.9rem', fontWeight: 600 }}>{offer.termsSnapshot?.pickupAddress}</div>

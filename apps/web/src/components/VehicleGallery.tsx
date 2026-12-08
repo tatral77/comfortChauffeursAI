@@ -84,7 +84,7 @@ export default function VehicleGallery({ images, name, category }: Props) {
       </div>
 
       {count > 1 && (
-        <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: '8px', marginTop: '8px', padding: 0 }}>
+        <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(88px, 100%), 1fr))', gap: '8px', marginTop: '8px', padding: 0 }}>
           {images.map((img, i) => (
             <li key={img.id}>
               <button

@@ -264,7 +264,7 @@ export default function AdminDispatchPage() {
       )}
 
       {/* Filters */}
-      <form onSubmit={apply} style={{ background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', alignItems: 'end' }}>
+      <form onSubmit={apply} style={{ background: '#12171B', border: '1px solid #28313E', borderRadius: '10px', padding: '16px', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '10px', alignItems: 'end' }}>
         <div><label style={label}>From date</label><input type="date" value={filters.date_from} onChange={setF('date_from')} style={field} /></div>
         <div><label style={label}>To date</label><input type="date" value={filters.date_to} onChange={setF('date_to')} style={field} /></div>
         <div>
@@ -379,7 +379,7 @@ export default function AdminDispatchPage() {
         <p style={{ color: '#9CA3AF', fontSize: '0.8rem', margin: '0 0 12px 0' }}>
           The status line shows what each chauffeur is doing from their assigned jobs. The button only marks whether they take new work. Availability for a job also considers leave, blocks, existing jobs and travel buffers.
         </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: '10px' }}>
           {overview?.chauffeurs?.map((c: any) => (
             <div key={c.id} style={{ background: '#1A2127', border: '1px solid #28313E', borderRadius: '8px', padding: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
               <div>

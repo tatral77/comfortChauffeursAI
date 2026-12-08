@@ -126,7 +126,7 @@ export default function AdminResourcesPage() {
         </div>
 
         {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '8px', background: '#12171B', padding: '4px', borderRadius: '8px', border: '1px solid #28313E' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', background: '#12171B', padding: '4px', borderRadius: '8px', border: '1px solid #28313E' }}>
           {[
             { key: 'vehicles', label: `Fleet (${vehicles.length})` },
             { key: 'chauffeurs', label: `Chauffeurs (${chauffeurs.length})` },

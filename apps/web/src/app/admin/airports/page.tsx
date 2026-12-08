@@ -92,7 +92,7 @@ export default function AdminAirportsPage() {
       {fresh && (
         <section style={box}>
           <h2 style={{ color: '#FFF', fontSize: '1.1rem', margin: '0 0 12px' }}>New airport</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 12 }}>
             <div><label style={lab}>Code (3 letters)</label><input style={inp} maxLength={4} value={fresh.code} onChange={(e) => setFresh({ ...fresh, code: e.target.value.toUpperCase() })} /></div>
             <div><label style={lab}>Name</label><input style={inp} value={fresh.name} onChange={(e) => setFresh({ ...fresh, name: e.target.value })} /></div>
             <div><label style={lab}>City</label><input style={inp} value={fresh.city} onChange={(e) => setFresh({ ...fresh, city: e.target.value })} /></div>
@@ -133,7 +133,7 @@ export default function AdminAirportsPage() {
                         </div>
                       )}
                       {edit && edit.id === a.id && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, margin: '0 0 14px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 12, margin: '0 0 14px' }}>
                           <div><label style={lab}>Name</label><input style={inp} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
                           <div><label style={lab}>City</label><input style={inp} value={edit.city || ''} onChange={(e) => setEdit({ ...edit, city: e.target.value })} /></div>
                           <div><label style={lab}>Region</label><select style={inp} value={edit.region} onChange={(e) => setEdit({ ...edit, region: e.target.value })}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></div>

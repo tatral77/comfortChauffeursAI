@@ -88,7 +88,7 @@ export default function ExternalChauffeurJobs() {
               </div>
 
               {/* Itinerary */}
-              <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+              <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px', marginBottom: '16px' }}>
                 <div>
                   <div style={{ color: '#6B7280', fontSize: '0.75rem', textTransform: 'uppercase' }}>Pickup Location & Time</div>
                   <div style={{ color: '#FFF', fontSize: '0.95rem', fontWeight: 600 }}>{job.pickupAddress}</div>

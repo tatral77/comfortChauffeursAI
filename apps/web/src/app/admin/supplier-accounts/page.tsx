@@ -151,7 +151,7 @@ export default function SupplierAccountsPage() {
                     {s.status === 'pending' && s.direction !== 'company_pays_supplier' && <button style={gold} onClick={() => run(() => completeSettlement(s.id, { method: 'bank_transfer' }), 'Recorded as received.')}>Money received</button>}
                   </div>
                 ))}
-                <form onSubmit={submitSettlement} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', marginTop: '8px', alignItems: 'end' }}>
+                <form onSubmit={submitSettlement} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: '8px', marginTop: '8px', alignItems: 'end' }}>
                   <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Action
                     <select style={inp} value={sForm.kind} onChange={(e) => setSForm({ ...sForm, kind: e.target.value })}>
                       <option value="supplier_pays_company_pending">Ask supplier to send money</option>
@@ -181,7 +181,7 @@ export default function SupplierAccountsPage() {
 
               <div>
                 <h3 style={{ color: '#D7B65D', fontSize: '0.85rem', letterSpacing: '0.1em', margin: '0 0 6px 0' }}>MANUAL ADJUSTMENT (REASON REQUIRED, AUDITED)</h3>
-                <form onSubmit={(e) => { e.preventDefault(); run(() => postAdjustment(acct.supplier.id, { effect: aForm.effect, amount_pence: pence(aForm.pounds), reason: aForm.reason }), 'Adjustment posted.'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px', alignItems: 'end' }}>
+                <form onSubmit={(e) => { e.preventDefault(); run(() => postAdjustment(acct.supplier.id, { effect: aForm.effect, amount_pence: pence(aForm.pounds), reason: aForm.reason }), 'Adjustment posted.'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px', alignItems: 'end' }}>
                   <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Effect
                     <select style={inp} value={aForm.effect} onChange={(e) => setAForm({ ...aForm, effect: e.target.value })}>
                       <option value="supplier_owes_less">Supplier owes less</option><option value="supplier_owes_more">Supplier owes more</option>
@@ -193,7 +193,7 @@ export default function SupplierAccountsPage() {
                   <button style={gold} type="submit">Post adjustment</button>
                 </form>
                 {isAdmin && (
-                  <form onSubmit={(e) => { e.preventDefault(); run(() => postOpeningBalance(acct.supplier.id, { direction: oForm.direction, amount_pence: pence(oForm.pounds), as_of: oForm.asOf, reason: oForm.reason }), 'Opening balance posted.'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px', alignItems: 'end', marginTop: '10px' }}>
+                  <form onSubmit={(e) => { e.preventDefault(); run(() => postOpeningBalance(acct.supplier.id, { direction: oForm.direction, amount_pence: pence(oForm.pounds), as_of: oForm.asOf, reason: oForm.reason }), 'Opening balance posted.'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px', alignItems: 'end', marginTop: '10px' }}>
                     <label style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>Opening balance (once)
                       <select style={inp} value={oForm.direction} onChange={(e) => setOForm({ ...oForm, direction: e.target.value })}><option value="supplier_owes">Supplier owes company</option><option value="company_owes">Company owes supplier</option></select>
                     </label>

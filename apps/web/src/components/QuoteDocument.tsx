@@ -125,7 +125,7 @@ export function QuoteDocument({ quote, footer }: { quote: QuoteVersionDto; foote
         </div>
 
         {/* Inclusions & Exclusions */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px', marginBottom: '28px', borderTop: '1px dashed var(--color-border)', paddingTop: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '20px', marginBottom: '28px', borderTop: '1px dashed var(--color-border)', paddingTop: '20px' }}>
           <div>
             <div style={{ color: '#4ADE80', fontWeight: 600, fontSize: '0.85rem', marginBottom: '8px' }}>
               &check; Inclusions

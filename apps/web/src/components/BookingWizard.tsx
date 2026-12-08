@@ -656,7 +656,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             paddingTop: '24px',
             marginBottom: '32px',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
             gap: '16px',
             fontSize: '0.92rem'
           }}

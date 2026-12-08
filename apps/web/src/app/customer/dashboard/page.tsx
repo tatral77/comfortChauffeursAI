@@ -79,7 +79,7 @@ export default function CustomerDashboardPage() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '24px', marginBottom: '36px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '24px', marginBottom: '36px' }}>
         {/* Claim Reservation Card */}
         <div
           style={{
@@ -119,7 +119,7 @@ export default function CustomerDashboardPage() {
           )}
 
           <form onSubmit={handleClaim}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px', marginBottom: '12px' }}>
               <input
                 type="text"
                 placeholder="Ref (e.g. CC-BK-2026...)"
@@ -130,7 +130,10 @@ export default function CustomerDashboardPage() {
                   backgroundColor: 'rgba(255,255,255,0.03)',
                   border: '1px solid var(--color-border)',
                   color: '#FFFFFF',
-                  fontSize: '0.85rem'
+                  fontSize: '0.85rem',
+                  minWidth: 0,
+                  width: '100%',
+                  boxSizing: 'border-box'
                 }}
               />
               <input
@@ -146,7 +149,10 @@ export default function CustomerDashboardPage() {
                   color: '#FFFFFF',
                   fontSize: '0.85rem',
                   letterSpacing: '0.1em',
-                  fontWeight: 600
+                  fontWeight: 600,
+                  minWidth: 0,
+                  width: '100%',
+                  boxSizing: 'border-box'
                 }}
               />
             </div>

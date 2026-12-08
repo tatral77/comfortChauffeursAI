@@ -54,7 +54,7 @@ export default function PartnerCompanyDashboard() {
       </div>
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', marginBottom: '36px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '20px', marginBottom: '36px' }}>
         <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '8px', padding: '20px' }}>
           <div style={{ color: '#9CA3AF', fontSize: '0.85rem', marginBottom: '6px' }}>Broadcast Offers</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: pendingOffers.length > 0 ? '#D7B65D' : '#FFF' }}>

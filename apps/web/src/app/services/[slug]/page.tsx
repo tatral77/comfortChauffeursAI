@@ -48,7 +48,7 @@ export default async function ServicePage({ params }: Props) {
 
       <section className="section tone-white public-light">
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '48px', alignItems: 'center' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '48px', alignItems: 'center' }}>
             <div className="svc-prose">
               {page.sections.map((s) => (
                 <div key={s.title}>

@@ -65,7 +65,7 @@ export default function MapLocationBox({ value, onChange }: { value: MapLocation
   return (
     <div style={{ border: '1px solid var(--color-gold-border)', padding: 14, background: 'rgba(215,182,93,0.04)' }}>
       <div style={{ color: 'var(--color-gold)', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>Map location</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: 12 }}>
         <div>
           <label style={lab} htmlFor="ml-search">Search Google Maps</label>
           <AddressInput id="ml-search" className="" style={inp} value={search} onChange={pick} placeholder="e.g. Heathrow Airport Terminal 5" />

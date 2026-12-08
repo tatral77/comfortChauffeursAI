@@ -468,7 +468,7 @@ export default function WorkWithUsPage() {
               <p style={{ color: '#9CA3AF', fontSize: '0.85rem', marginBottom: '16px' }}>
                 You will sign in with <strong>{contactEmail || 'your email address'}</strong> and this password to follow your application and, once it is approved, use your console.
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '20px' }}>
                 <div>
                   <label htmlFor="wwu-password" style={{ display: 'block', fontSize: '0.85rem', color: '#9CA3AF', marginBottom: '6px' }}>Password * (at least 10 characters)</label>
                   <PasswordInput id="wwu-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Choose a password" />

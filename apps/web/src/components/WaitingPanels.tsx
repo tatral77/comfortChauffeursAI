@@ -89,7 +89,7 @@ export function AdminWaitingPanel({ bookingId, canRecalculate }: { bookingId: st
       </div>
       <p style={{ color: '#5B6670', fontSize: '0.82rem', margin: '4px 0 14px' }}>Waits recorded by the chauffeur, what the customer is charged and what the chauffeur or supplier is paid.</p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '10px' }}>
         <div style={tile}><div style={tileLabel}>Sessions</div><div style={tileValue}>{bt.sessions}</div></div>
         <div style={tile}><div style={tileLabel}>Time waited</div><div style={tileValue}>{mins(bt.totalWaitedSeconds)}</div><div style={{ fontSize: '0.72rem', color: '#5B6670' }}>{bt.billableMinutes} min billable</div></div>
         <div style={tile}><div style={tileLabel}>Customer charge</div><div style={{ ...tileValue, color: '#166534' }}>{gbp(bt.customerChargeConfirmedPence)}</div>
@@ -121,7 +121,7 @@ export function AdminWaitingPanel({ bookingId, canRecalculate }: { bookingId: st
 
           {edit === j.jobId && (
             <div style={{ background: '#FFFFFF', border: '1px solid #E3E5E8', borderRadius: '10px', padding: '16px', margin: '10px 0' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '12px' }}>
                 <div><label style={fieldLabel} htmlFor={`wf-${j.jobId}`}>Free minutes</label><input id={`wf-${j.jobId}`} style={ainp} type="number" min={0} value={form.free} onChange={(e) => setForm({ ...form, free: e.target.value })} /></div>
                 <div><label style={fieldLabel} htmlFor={`ws-${j.jobId}`}>Free time applies</label><select id={`ws-${j.jobId}`} style={ainp} value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}><option value="per_job">once per job</option><option value="per_session">to each wait</option></select></div>
                 <div><label style={fieldLabel} htmlFor={`wc-${j.jobId}`}>Customer rate (£ per hour)</label><input id={`wc-${j.jobId}`} style={ainp} inputMode="decimal" value={form.cust} onChange={(e) => setForm({ ...form, cust: e.target.value })} /></div>

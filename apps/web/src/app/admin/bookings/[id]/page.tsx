@@ -215,7 +215,7 @@ export default function AdminBookingDetailPage() {
       {job?.id && <JobChatToggle jobId={job.id} label="Journey chat (customer, chauffeur, dispatch)" />}
       {!['cancelled', 'completed'].includes(booking.status) && <AddVehiclePanel mode="admin" bookingId={booking.id} onChanged={loadBooking} />}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '28px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: '28px' }}>
         {/* Left Column: Itinerary & Internal Notes */}
         <div>
           {booking.payment && (() => {

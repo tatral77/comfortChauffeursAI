@@ -85,7 +85,7 @@ export default function ExternalChauffeurEarnings() {
       )}
 
       {/* Financial Projections Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '32px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px', marginBottom: '32px' }}>
         <div style={{ background: '#161C24', border: '1px solid #28313E', borderRadius: '8px', padding: '20px' }}>
           <div style={{ color: '#9CA3AF', fontSize: '0.8rem', textTransform: 'uppercase' }}>Pending Review</div>
           <div style={{ fontSize: '1.8rem', fontWeight: 700, color: '#F59E0B', marginTop: '6px' }}>
@@ -178,7 +178,7 @@ export default function ExternalChauffeurEarnings() {
           Banking credentials are strictly encrypted and verified against Companies House or UK photo ID. Account numbers are masked in audit logs.
         </p>
 
-        <form onSubmit={handleBankSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+        <form onSubmit={handleBankSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>Account Beneficiary Name *</label>
             <input

@@ -32,7 +32,7 @@ export default async function AboutUsPage() {
 
       <section className="section tone-white">
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '48px', alignItems: 'center' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '48px', alignItems: 'center' }}>
             <div>
               <span className="badge-gold" style={{ marginBottom: '12px' }}>Introduction</span>
               <h2 style={{ marginBottom: '20px' }}>Excellence and Reliability in London</h2>

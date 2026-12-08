@@ -801,7 +801,11 @@ textarea:focus-visible {
   }
   /* The booking chat sits above the bar. */
   .chat-fab { bottom: 84px !important; }
-  .chat-panel { bottom: 76px !important; height: min(600px, calc(100vh - 88px)) !important; }
+  .chat-panel { bottom: 12px !important; height: min(600px, calc(100dvh - 24px)) !important; }
+  body.chat-open .mobile-cta-bar { display: none; }
+  body.chat-open { padding-bottom: 0 !important; }
+  /* 16px stops iPhones zooming in when a chat box is focused. */
+  .chat-panel input { font-size: 16px !important; }
   /* Leave room for the bar only on pages that show it. */
   body:has(.mobile-cta-bar) {
     padding-bottom: 72px;
@@ -821,6 +825,7 @@ textarea:focus-visible {
 
 /* Fleet comparison table */
 .compare-scroll {
+  position: relative; /* keeps the hidden screen-reader text inside the scroll box */
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -1648,7 +1653,7 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .pm-card h2 { font-family: var(--font-serif); font-size: 1.15rem; margin: 0 0 12px; color: #1f2933; }
 .pm-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .pm-card-head h2 { margin: 0; }
-.pm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.pm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; }
 .pm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; }
 .pm-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.78rem; color: #6b7280; }
 .pm-field input { padding: 9px 11px; border: 1px solid #d6cfbf; border-radius: 8px; background: #fff; color: #1f2933; font-size: 0.92rem; }
@@ -1746,3 +1751,11 @@ a.app-badge:hover { border-color: #d7b65d; transform: translateY(-1px); }
 .booking-form { transition: opacity 0.14s ease, transform 0.14s ease; }
 .booking-form.is-leaving { opacity: 0; transform: translateY(-6px); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .booking-form > .luxury-card { animation: none; } .booking-form { transition: none; } }
+
+/* Two-column and sidebar layouts written inline in the staff and partner pages stack into one column on phones. */
+@media (max-width: 760px) {
+  .portal-content [style*="grid-template-columns: minmax("][style*=") minmax("],
+  .portal-content [style*="grid-template-columns: 280px 1fr"],
+  .portal-content [style*="grid-template-columns: 1fr 340px"],
+  .portal-content [style*="grid-template-columns: 1fr 1fr 1.6fr auto"] { grid-template-columns: minmax(0, 1fr) !important; }
+}

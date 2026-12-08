@@ -70,7 +70,7 @@ export function AdminTripChargesPanel({ bookingId }: { bookingId: string }) {
           The customer chose to pay: <strong>{({ card: 'by card now', link: 'by payment link', cash: 'in cash (record it when received)', later: 'later' } as Record<string, string>)[data.paymentPreference] || data.paymentPreference}</strong>.
         </p>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: 10, marginBottom: 14 }}>
         <div style={tile}><div style={tileLabel}>Booking fare (inc. VAT)</div><div style={tileValue}>{data.bookingFare ? gbp(data.bookingFare.totalPence) : '-'}</div></div>
         <div style={tile}><div style={tileLabel}>Total agreed</div><div style={tileValue}>{data.farePence != null ? gbp(data.farePence) : '-'}</div></div>
         <div style={tile}><div style={tileLabel}>Paid</div><div style={tileValue}>{gbp(data.paidPence)}</div></div>
@@ -98,7 +98,7 @@ export function AdminTripChargesPanel({ bookingId }: { bookingId: string }) {
       {fix && (
         <div style={{ ...tile, marginBottom: 12, background: '#FFFBEB' }}>
           <strong>Correct the recorded figures</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginTop: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: 10, marginTop: 8 }}>
             <div><div style={tileLabel}>Start mileage</div><input style={ainp} type="number" step="0.1" value={fix.start} onChange={(e) => setFix({ ...fix, start: e.target.value })} /></div>
             <div><div style={tileLabel}>End mileage</div><input style={ainp} type="number" step="0.1" value={fix.end} onChange={(e) => setFix({ ...fix, end: e.target.value })} /></div>
             <div style={{ gridColumn: 'span 2' }}><div style={tileLabel}>Reason (kept in the audit trail)</div><input style={ainp} value={fix.reason} onChange={(e) => setFix({ ...fix, reason: e.target.value })} /></div>
@@ -165,7 +165,7 @@ export function AdminTripChargesPanel({ bookingId }: { bookingId: string }) {
       {add && (
         <div style={{ ...tile, marginTop: 12 }}>
           <strong>Add a charge</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginTop: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: 10, marginTop: 8 }}>
             <div><div style={tileLabel}>Kind</div>
               <select style={ainp} value={add.type} onChange={(e) => setAdd({ ...add, type: e.target.value })}>
                 {Object.entries(TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}

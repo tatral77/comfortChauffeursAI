@@ -149,7 +149,7 @@ export default async function VehicleDetailPage({ params }: Props) {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
               gap: '48px',
               alignItems: 'flex-start',
               marginBottom: '64px'
@@ -291,7 +291,7 @@ export default async function VehicleDetailPage({ params }: Props) {
               {groups.length > 0 && (
                 <div>
                   <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', marginBottom: '16px' }}>Full feature list</h2>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '20px' }}>
                     {groups.map((g) => (
                       <section key={g.title} className="luxury-card" style={{ padding: '24px' }} aria-label={g.title}>
                         <h3 style={{ fontSize: '1.15rem', marginBottom: '14px' }}>{g.title}</h3>

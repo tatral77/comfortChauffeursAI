@@ -178,7 +178,7 @@ export default function PricingPage() {
                   )}
                   {editing === v.vehicle_id && (
                     <tr><td colSpan={8} style={{ ...td, backgroundColor: 'rgba(215,182,93,0.05)' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: 12 }}>
                         {f('perMile', 'Per mile £ (before VAT)')}
                         <div>
                           <label style={lab}>Empty return, % of the per-mile price</label>
@@ -190,7 +190,7 @@ export default function PricingPage() {
                       </div>
                       <details style={{ marginTop: 12 }}>
                         <summary style={{ color: 'var(--color-gold)', cursor: 'pointer', fontSize: '0.88rem' }}>More terms (usually left as they are)</summary>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginTop: 10 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: 12, marginTop: 10 }}>
                           <p style={{ gridColumn: '1 / -1', margin: 0, color: '#9AA4B2', fontSize: '0.8rem' }}>The minimum hourly booking is set per vehicle in Admin &gt; Fleet.</p>{f('inclMiles', 'Miles included per hour', '1')}{f('freeMin', 'Free waiting, minutes', '1')}{f('stepMin', 'Waiting charged per, minutes', '1')}
                         </div>
                       </details>

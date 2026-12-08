@@ -91,7 +91,7 @@ export default function ChauffeurDashboardPage() {
             </Link>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px', background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px' }}>
             <div>
               <div style={{ fontSize: '0.75rem', color: '#9CA3AF' }}>PICKUP LOCATION & TIME</div>
               <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#F3F4F6' }}>{activeJob.pickup_address}</div>
@@ -141,7 +141,7 @@ export default function ChauffeurDashboardPage() {
       )}
 
       {/* KPI Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '32px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px', marginBottom: '32px' }}>
         <div style={{ background: '#161C24', border: '1px solid #28313E', padding: '20px', borderRadius: '8px' }}>
           <div style={{ fontSize: '0.8rem', color: '#9CA3AF' }}>Assigned Upcoming</div>
           <div style={{ fontSize: '1.8rem', fontWeight: 700, color: '#D7B65D', marginTop: '4px' }}>{upcomingJobs.length}</div>

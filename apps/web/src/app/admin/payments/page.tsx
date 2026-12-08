@@ -143,7 +143,7 @@ export default function PaymentsPage() {
 
       {tab === 'links' && (
         <div style={{ ...panel }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', alignItems: 'end', marginBottom: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px', alignItems: 'end', marginBottom: '12px' }}>
             <label style={{ fontSize: '0.78rem', color: '#9CA3AF' }}>Booking reference
               <input style={inp} value={lf.booking} onChange={(e) => setLf({ ...lf, booking: e.target.value })} placeholder="e.g. CC-BK-..." />
             </label>
@@ -163,7 +163,7 @@ export default function PaymentsPage() {
 
       {tab === 'cash' && canCash && (
         <div style={panel}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', alignItems: 'end', marginBottom: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px', alignItems: 'end', marginBottom: '12px' }}>
             <label style={{ fontSize: '0.78rem', color: '#9CA3AF' }}>Booking reference<input style={inp} value={cf.booking} onChange={(e) => setCf({ ...cf, booking: e.target.value })} /></label>
             <label style={{ fontSize: '0.78rem', color: '#9CA3AF' }}>Cash received (£)<input style={inp} value={cf.pounds} onChange={(e) => setCf({ ...cf, pounds: e.target.value })} /></label>
             <label style={{ fontSize: '0.78rem', color: '#9CA3AF' }}>Receipt book reference<input style={inp} value={cf.ref} onChange={(e) => setCf({ ...cf, ref: e.target.value })} /></label>

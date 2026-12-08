@@ -168,7 +168,7 @@ export default function SiteContentPage() {
         Reviews and figures on the home page, and the team and values on the About page. Nothing appears on the website until you publish it. Terms and Conditions are edited under CMS Content.
       </p>
 
-      <div style={{ display: 'flex', gap: '8px', background: '#12171B', padding: '4px', border: '1px solid #28313E', width: 'fit-content', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxWidth: '100%', background: '#12171B', padding: '4px', border: '1px solid #28313E', width: 'fit-content', marginBottom: '20px' }}>
         {([['reviews', `Reviews (${publishedReviews} of ${reviews.length} published)`], ['figures', `Figures (${publishedStats} of ${stats.length} published)`], ['team', 'Team'], ['values', 'Values']] as const).map(([k, label]) => (
           <button
             key={k}

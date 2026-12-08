@@ -39,7 +39,7 @@ export default function AdminEventBookingsPage() {
         <p style={{ color: '#5B6672', margin: 0 }}>Weddings, conferences, roadshows and tours: one booking with many vehicles. Quote, assign and manage them here.</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 14, marginBottom: 20 }}>
         {[['Waiting for a quotation', needsAction, '#9A6A0B'], ['Change requests to review', variations, '#B42318'], ['Journeys to assign', toAssign, '#2F5FC0']].map(([k, v, c]) => (
           <div key={k as string} style={{ background: '#fff', border: '1px solid #E3DED0', padding: '14px 18px' }}>
             <div style={{ fontSize: '0.74rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5B6672' }}>{k}</div>

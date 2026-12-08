@@ -138,7 +138,7 @@ export default function AdminGalleryPage() {
       {adding && (
         <Section title="Add a photo" hint="JPEG, PNG or WebP, up to 8 MB. Landscape photos at least 1200 pixels wide look best.">
           <div style={formBox}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: 18 }}>
               <div>
                 <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => pick(e.target.files?.[0])} />
                 <button
@@ -188,7 +188,7 @@ export default function AdminGalleryPage() {
 
       {shown.length === 0 && <p style={{ color: '#9CA3AF' }}>No photos yet. Use “Add photo” to upload the first one.</p>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: 16 }}>
         {shown.map((i) => {
           const position = items.findIndex((x) => x.id === i.id);
           const editing = editId === i.id;

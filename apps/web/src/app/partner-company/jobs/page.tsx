@@ -138,7 +138,7 @@ export default function PartnerCompanyJobs() {
             Only compliant fleet resources with active licences, MOT, and insurance through the service date are eligible.
           </p>
 
-          <form onSubmit={handleAllocate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+          <form onSubmit={handleAllocate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>Select Approved Chauffeur *</label>
               <select
@@ -201,7 +201,7 @@ export default function PartnerCompanyJobs() {
             Substitutions preserve operational audit history. Dispatch will be notified of the replacement.
           </p>
 
-          <form onSubmit={handleSubstitute} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+          <form onSubmit={handleSubstitute} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#9CA3AF', marginBottom: '4px' }}>Replacement Chauffeur *</label>
               <select
@@ -318,7 +318,7 @@ export default function PartnerCompanyJobs() {
                 </div>
 
                 {/* Scope */}
-                <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+                <div style={{ background: '#0F1318', border: '1px solid #28313E', borderRadius: '6px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <div style={{ color: '#6B7280', fontSize: '0.75rem', textTransform: 'uppercase' }}>Pickup Location</div>
                     <div style={{ color: '#FFF', fontSize: '0.95rem', fontWeight: 600 }}>{job.pickupAddress}</div>
