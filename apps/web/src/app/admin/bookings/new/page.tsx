@@ -80,7 +80,7 @@ export default function AdminNewBookingPage() {
   const toggleService = (code: string, on: boolean) => set('services', on ? Array.from(new Set([...f.services, code])) : f.services.filter((c) => c !== code));
   const seats: number | null = vehicles.find((v) => v.slug === f.vehicle)?.verifiedPassengerCapacity || null;
   // The fewest hours this vehicle can be hired for, as set in Admin > Pricing.
-  const minHours = Math.max(1, Math.ceil(Number(vehicles.find((v) => v.slug === f.vehicle)?.publishedMinHours) || 3));
+  const minHours = Math.max(1, Math.ceil(Number(vehicles.find((v) => v.slug === f.vehicle)?.publishedMinHours) || 6));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

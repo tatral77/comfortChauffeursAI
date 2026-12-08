@@ -37,4 +37,4 @@ export const SERVICE_TYPES = {
 
 export type ServiceType = typeof SERVICE_TYPES[keyof typeof SERVICE_TYPES];
 
-export const HOURLY_HIRE_MINIMUM_HOURS = 3;
+export const HOURLY_HIRE_MINIMUM_HOURS = 6;

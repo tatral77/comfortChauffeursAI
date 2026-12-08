@@ -65,7 +65,7 @@ export default function PricingPage() {
     setEditing(v.vehicle_id);
     setForm({
       perMile: pounds(v.per_mile_pence), hourly: pounds(v.hourly_rate_pence), waiting: pounds(v.waiting_rate_per_hour_pence),
-      minHours: String(v.minimum_hours ?? 3), emptyPct: String(v.empty_return_percent ?? 50), freeMin: String(v.waiting_free_minutes ?? 45),
+      minHours: String(v.minimum_hours ?? 6), emptyPct: String(v.empty_return_percent ?? 50), freeMin: String(v.waiting_free_minutes ?? 45),
       stepMin: String(v.waiting_increment_minutes ?? 15), inclMiles: String(v.included_miles_per_hour ?? 10), from: today()
     });
   };
@@ -76,7 +76,7 @@ export default function PricingPage() {
     const pm = toPence(form.perMile), pct = Number(form.emptyPct) || 0;
     const oneWay17 = Math.round(17 * pm + (17 * pm * pct) / 100);
     const both55 = Math.round(110 * pm);
-    const hire = Math.max(Number(form.minHours) || 3, 3) * toPence(form.hourly);
+    const hire = Math.max(Number(form.minHours) || 6, 6) * toPence(form.hourly);
     const inc = (n: number) => Math.round(n * (1 + vatRate / 100));
     return { oneWay17, both55, hire, inc };
   };
@@ -199,7 +199,7 @@ export default function PricingPage() {
                         <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
                           <li>17-mile one-way trip: <strong>£{(preview().oneWay17 / 100).toFixed(2)}</strong> → £{(preview().inc(preview().oneWay17) / 100).toFixed(2)}</li>
                           <li>55 miles each way (return journey): <strong>£{(preview().both55 / 100).toFixed(2)}</strong> → £{(preview().inc(preview().both55) / 100).toFixed(2)}</li>
-                          <li>{Math.max(Number(form.minHours) || 3, 3)}-hour hire: <strong>£{(preview().hire / 100).toFixed(2)}</strong> → £{(preview().inc(preview().hire) / 100).toFixed(2)}</li>
+                          <li>{Math.max(Number(form.minHours) || 6, 6)}-hour hire: <strong>£{(preview().hire / 100).toFixed(2)}</strong> → £{(preview().inc(preview().hire) / 100).toFixed(2)}</li>
                         </ul>
                       </div>
                       <button type="button" className="btn btn-primary" disabled={busy} onClick={saveRate}>{busy ? 'Saving…' : 'Save rates'}</button>

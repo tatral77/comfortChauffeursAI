@@ -122,7 +122,7 @@ export default function CustomerBookScreen() {
   const selectedVehicle =
     vehicles.find((v) => v.slug === draft.vehicleSlug) || vehicles[0];
   // The fewest hours this vehicle can be hired for, as set in Admin > Pricing. A half hour rounds up to the next whole hour.
-  const minHireHours = Math.max(1, Math.ceil(Number(selectedVehicle?.publishedMinHours) || 3));
+  const minHireHours = Math.max(1, Math.ceil(Number(selectedVehicle?.publishedMinHours) || 6));
   // The hours chosen, never below that minimum (also covers a minimum raised after the customer started).
   const hireHours = Math.max(draft.hourlyHours || minHireHours, minHireHours);
   // The most luggage this vehicle takes, as set in Admin > Fleet (null = no limit). Counts never show or send more than that,

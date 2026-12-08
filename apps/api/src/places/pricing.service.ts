@@ -421,7 +421,7 @@ export class PricingService {
     const [perMile, hourly, waiting] = RATE_FIELDS.map((f) => whole(b?.[f], f));
     if (perMile <= 0) throw new BadRequestException('Enter a rate per mile.');
     // Minimum hours are set on the vehicle (Admin > Fleet); the rate row just keeps a copy.
-    const minimumHours = Number((await this.db.query(`SELECT published_min_hours FROM vehicles WHERE id = $1`, [vehicleId])).rows[0]?.published_min_hours) || 3;
+    const minimumHours = Number((await this.db.query(`SELECT published_min_hours FROM vehicles WHERE id = $1`, [vehicleId])).rows[0]?.published_min_hours) || 6;
     const pct = Number(b?.empty_return_percent ?? 50);
     if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new BadRequestException('The empty-return share must be between 0 and 100 percent.');
     const free = Number(b?.waiting_free_minutes ?? 45);

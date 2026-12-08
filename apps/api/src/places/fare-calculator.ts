@@ -5,7 +5,7 @@
  * At booking the customer pays only the journey fare (and any optional extras they chose):
  *   - distance bookings: passenger miles x per-mile rate, plus the empty return at a share (half) of the rate.
  *     A return journey carries passengers both ways, so every mile is at the full rate and there is no empty return.
- *   - hourly bookings: booked hours x hourly rate (3-hour minimum). Each hour includes a mileage allowance.
+ *   - hourly bookings: booked hours x hourly rate (6-hour minimum). Each hour includes a mileage allowance.
  * Waiting, parking, tolls, extra time and extra miles are worked out after the trip (see postTripCharges).
  */
 export interface VehicleRate {

@@ -45,7 +45,7 @@ export class VehiclesService {
       publishedHourlyRatePence: row.published_hourly_rate_pence,
       currency: row.currency,
       // The minimum set in Admin > Pricing for the vehicle is the one customers see and are held to; the listing figure is only a fallback.
-      publishedMinHours: Number(row.published_min_hours) || Number(row.rate_min_hours) || 3,
+      publishedMinHours: Number(row.published_min_hours) || Number(row.rate_min_hours) || 6,
       publishedSeatLabel: row.published_seat_label,
       publishedBagLabel: row.published_bag_label,
       verifiedPassengerCapacity: row.verified_passenger_capacity,
