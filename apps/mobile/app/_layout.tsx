@@ -114,7 +114,7 @@ function RootNavigationLayout() {
       <StatusBar style="light" />
       {/* The app mounts underneath once fonts are ready, so the first visible frame is already styled. */}
       {(fontsLoaded || !!fontError || maxElapsed) && (
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.charcoal } }}>
+        <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.charcoal } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(public)" />
           <Stack.Screen name="(auth)" />

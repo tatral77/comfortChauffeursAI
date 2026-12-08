@@ -6,6 +6,7 @@ export default function PublicLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        animation: 'slide_from_right',
         contentStyle: { backgroundColor: colors.charcoal }
       }}
     />

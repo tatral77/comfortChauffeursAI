@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -39,6 +39,7 @@ export default function PartnerCompanyJobs() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [driverId, setDriverId] = useState('');
   const [vehicleId, setVehicleId] = useState('');
@@ -58,7 +59,7 @@ export default function PartnerCompanyJobs() {
     } catch (e: any) {
       setError(e?.message || 'Could not load the jobs.');
     } finally {
-      setRefreshing(false);
+      setRefreshing(false); setLoaded(true);
     }
   }, []);
   useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]));
@@ -86,8 +87,9 @@ export default function PartnerCompanyJobs() {
     <SafeAreaView style={styles.safe}>
       <BrandHeader title="Company Jobs" subtitle="Name drivers and vehicles, watch journeys" />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.gold} onRefresh={() => { setRefreshing(true); load(); }} />}>
+        {!loaded && !error && <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 40 }} accessibilityLabel="Loading" />}
         {!!error && <Text style={styles.error}>{error}</Text>}
-        {!error && jobs.length === 0 && <EmptyState title="No jobs yet" description="Jobs your company wins appear here." icon="📋" />}
+        {loaded && !error && jobs.length === 0 && <EmptyState title="No jobs yet" description="Jobs your company wins appear here." icon="📋" />}
         {jobs.map((j) => {
           const pending = j.commitmentStatus === 'awaiting_named_resources';
           const overdue = pending && j.nominationDueAt && new Date(j.nominationDueAt) < new Date();

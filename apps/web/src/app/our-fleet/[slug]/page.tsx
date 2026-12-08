@@ -19,13 +19,11 @@ import {
   Plane
 } from 'lucide-react';
 
+// Vehicle photos and prices must be current on every visit, so these pages are built per request, not frozen at deploy time.
+export const dynamic = 'force-dynamic';
+
 interface Props {
   params: Promise<{ slug: string }>;
-}
-
-export async function generateStaticParams() {
-  const vehicles = await getVehicles();
-  return vehicles.map((v) => ({ slug: v.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

@@ -9,12 +9,11 @@ import { getVehicles } from '../../../lib/api';
 import { CtaPair, ServiceExtras } from '../../../components/ServiceSections';
 import { VehicleCard } from '../../../components/VehicleCard';
 
+// Vehicle photos and prices must be current on every visit, so these pages are built per request, not frozen at deploy time.
+export const dynamic = 'force-dynamic';
+
 interface Props {
   params: Promise<{ slug: string }>;
-}
-
-export function generateStaticParams() {
-  return SERVICE_PAGES.map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

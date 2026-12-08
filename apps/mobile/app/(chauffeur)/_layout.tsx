@@ -25,6 +25,7 @@ export default function ChauffeurTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         tabBarStyle: {
           backgroundColor: '#090D11',
           borderTopColor: 'rgba(215, 182, 93, 0.25)',

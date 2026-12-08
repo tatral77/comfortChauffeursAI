@@ -370,7 +370,7 @@ export const Header: React.FC = () => {
       )}
 
       <style jsx>{`
-        @media (max-width: 1220px) {
+        @media (max-width: 1500px) {
           :global(.phone-number-text) {
             display: none !important;
           }

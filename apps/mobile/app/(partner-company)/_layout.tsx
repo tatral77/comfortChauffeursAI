@@ -26,6 +26,7 @@ export default function PartnerCompanyTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         tabBarStyle: { backgroundColor: colors.charcoalCard, borderTopColor: colors.charcoalBorder, borderTopWidth: 1, height: 60, paddingBottom: 8, paddingTop: 6 },
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.textSecondary,

@@ -4,15 +4,12 @@ import { LandingPage } from '../../../components/LandingPage';
 import { getVehicles } from '../../../lib/api';
 import { AIRPORTS, airportFaqs } from '../../../lib/landingContent';
 
+// Vehicle photos and prices must be current on every visit, so these pages are built per request, not frozen at deploy time.
+export const dynamic = 'force-dynamic';
+
 interface Props {
   params: Promise<{ airport: string }>;
 }
-
-export function generateStaticParams() {
-  return AIRPORTS.map((a) => ({ airport: a.slug }));
-}
-
-export const dynamicParams = false;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { airport } = await params;

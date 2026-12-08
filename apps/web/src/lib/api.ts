@@ -28,7 +28,8 @@ const API_BASE = typeof window === 'undefined' ? SERVER_API_BASE : '/api/proxy';
 export async function getVehicles(): Promise<Vehicle[]> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/vehicles`, {
-      next: { revalidate: 60 }
+      // Always fresh: a cached copy served once after it expires showed old vehicle photos until the next refresh.
+      cache: 'no-store'
     });
     if (res.ok) {
       return await res.json();
@@ -100,7 +101,8 @@ export async function getSiteStats(): Promise<SiteStat[]> {
 export async function getVehicleBySlug(slug: string): Promise<Vehicle | null> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/vehicles/${slug}`, {
-      next: { revalidate: 60 }
+      // Always fresh: a cached copy served once after it expires showed old vehicle photos until the next refresh.
+      cache: 'no-store'
     });
     if (res.ok) {
       return await res.json();

@@ -21,6 +21,7 @@ import { Footer } from '../components/Footer';
 import { AuthKeepAlive } from '../components/AuthKeepAlive';
 import { WhatsAppButton } from '../components/WhatsAppButton';
 import { BookingChat } from '../components/BookingChat';
+import { PageTransition } from '@/components/PageTransition';
 import { MobileCtaBar } from '../components/MobileCtaBar';
 import { CookieConsent } from '../components/CookieConsent';
 import { BookNowReset } from '../components/BookNowReset';
@@ -114,6 +115,7 @@ export default function RootLayout({
           <Footer />
           <WhatsAppButton />
           <BookingChat />
+          <PageTransition />
           <MobileCtaBar />
           <CookieConsent />
           <ScrollRevealFallback />

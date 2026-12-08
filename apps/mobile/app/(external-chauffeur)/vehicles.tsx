@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -32,6 +32,7 @@ export default function ExternalVehiclesScreen() {
   const [elig, setElig] = useState<any[]>([]);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState<{ id: string | null; f: Form } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -51,7 +52,7 @@ export default function ExternalVehiclesScreen() {
     } catch (e: any) {
       setError(e?.message || 'Could not load your vehicles.');
     } finally {
-      setRefreshing(false);
+      setRefreshing(false); setLoaded(true);
     }
   }, []);
 
@@ -120,7 +121,8 @@ export default function ExternalVehiclesScreen() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.gold} onRefresh={() => { setRefreshing(true); load(); }} />}
         >
-          {!!error && <Text style={styles.error}>{error}</Text>}
+          {!loaded && !error && <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 40 }} accessibilityLabel="Loading" />}
+        {!!error && <Text style={styles.error}>{error}</Text>}
 
           {data?.partnerGaps?.length > 0 && (
             <View style={[styles.card, styles.warn]}>

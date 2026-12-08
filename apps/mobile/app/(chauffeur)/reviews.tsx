@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -15,10 +15,11 @@ export default function ChauffeurReviewsScreen() {
   const [data, setData] = useState<{ summary: { reviews: number; average: number | null }; reviews: Review[] } | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [reporting, setReporting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await api.request('/chauffeur/reviews')); setError(''); } catch (e: any) { setError(e?.message || 'Could not load your ratings.'); } finally { setRefreshing(false); }
+    try { setData(await api.request('/chauffeur/reviews')); setError(''); } catch (e: any) { setError(e?.message || 'Could not load your ratings.'); } finally { setRefreshing(false); setLoaded(true); }
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -30,6 +31,7 @@ export default function ChauffeurReviewsScreen() {
     <SafeAreaView style={styles.safe}>
       <BrandHeader title="My ratings" subtitle="What customers said" />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.gold} onRefresh={() => { setRefreshing(true); load(); }} />}>
+        {!loaded && !error && <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 40 }} accessibilityLabel="Loading" />}
         {!!error && <Text style={styles.error}>{error}</Text>}
         {data && (
           <View style={styles.summary}>

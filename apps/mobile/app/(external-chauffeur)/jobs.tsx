@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TextInput, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { colors, layout, spacing, typography } from '../../src/theme/tokens';
@@ -34,6 +34,7 @@ const when = (iso: string) =>
 export default function ExternalJobsScreen() {
   const [jobs, setJobs] = useState<MyJob[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [collecting, setCollecting] = useState<string | null>(null);
   const [info, setInfo] = useState<any | null>(null);
@@ -80,7 +81,7 @@ export default function ExternalJobsScreen() {
     } catch (e: any) {
       setError(e?.message || 'Could not load your jobs.');
     } finally {
-      setRefreshing(false);
+      setRefreshing(false); setLoaded(true);
     }
   }, []);
 
@@ -93,8 +94,9 @@ export default function ExternalJobsScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.gold} onRefresh={() => { setRefreshing(true); load(); }} />}
       >
+        {!loaded && !error && <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 40 }} accessibilityLabel="Loading" />}
         {!!error && <Text style={styles.error}>{error}</Text>}
-        {!error && jobs.length === 0 && (
+        {loaded && !error && jobs.length === 0 && (
           <EmptyState title="No jobs yet" description="Jobs you win from Available Jobs appear here with the full details." icon="📋" />
         )}
         {jobs.map((j) => (
