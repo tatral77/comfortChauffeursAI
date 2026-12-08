@@ -36,6 +36,7 @@ import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
 import CountInput from './CountInput';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 interface BookingWizardProps {
   vehicles: Vehicle[];
@@ -995,7 +996,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                         />
                       </FormField>
                       <FormField id="returnDateTime" label="Return pickup date & time (Europe/London)" hint="When we collect you from your drop-off address." required>
-                        <input id="returnDateTime" type="datetime-local" className="form-input" value={formData.returnDateTime || ''} onChange={(e) => handleChange('returnDateTime', e.target.value)} />
+                        <DateTimeInput id="returnDateTime" className="form-input" value={formData.returnDateTime || ''} onChange={(e) => handleChange('returnDateTime', e.target.value)} />
                       </FormField>
                     </div>
                     <p style={{ color: '#94A3B8', fontSize: '0.82rem', margin: '8px 0 0' }}>With a return journey every mile you travel is charged at the full per-mile rate, and there is no separate empty-return charge.</p>
@@ -1007,9 +1008,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
             {/* Dates */}
             <div className={derivesEnd ? undefined : 'grid-2'}>
               <FormField id="pickupDateTime" label="Pickup Date & Time (Europe/London)" required>
-                <input
+                <DateTimeInput
                   id="pickupDateTime"
-                  type="datetime-local"
+                 
                   className="form-input"
                   value={formData.pickupDateTime}
                   onChange={(e) => handleChange('pickupDateTime', e.target.value)}
@@ -1023,9 +1024,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 hint="Requested drop-off time (subject to London traffic/routing, not a guaranteed exact arrival)."
                 required
               >
-                <input
+                <DateTimeInput
                   id="requestedDropoffDateTime"
-                  type="datetime-local"
+                 
                   className="form-input"
                   value={formData.requestedDropoffDateTime}
                   onChange={(e) => handleChange('requestedDropoffDateTime', e.target.value)}

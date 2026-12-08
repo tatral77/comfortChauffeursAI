@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import AddressInput from './AddressInput';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 export const QUOTE_PREFILL_KEY = 'cc_quote_prefill';
 
@@ -106,7 +107,7 @@ export const QuickQuote: React.FC = () => {
             )}
             <div className="quote-field">
               <label htmlFor="qq-when">Pickup date &amp; time (London)</label>
-              <input id="qq-when" type="datetime-local" required min={minWhen} value={when} onChange={(e) => setWhen(e.target.value)} />
+              <DateTimeInput id="qq-when" required min={minWhen} value={when} onChange={(e) => setWhen(e.target.value)} />
             </div>
             <button type="submit" className="btn btn-primary quote-submit">
               Continue to booking <ArrowRight size={16} aria-hidden="true" />

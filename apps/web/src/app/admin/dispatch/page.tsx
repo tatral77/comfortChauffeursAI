@@ -20,6 +20,7 @@ import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from '@/components/DialogProvider';
 import { LoadingState } from '@/components/LoadingState';
 import { useLiveTick } from '@/lib/useLiveTick';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 type GroupKey = 'unassigned' | 'offered_externally' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
 const GROUPS: Array<{ key: GroupKey; label: string }> = [
@@ -461,7 +462,7 @@ export default function AdminDispatchPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <label htmlFor="pub-deadline" style={label}>{pubForm.mode === 'fixed_rate' ? 'Closes (optional)' : 'Quotation deadline'}</label>
-                  <input id="pub-deadline" type="datetime-local" required={pubForm.mode !== 'fixed_rate'} value={pubForm.deadline} onChange={(e) => setPubForm({ ...pubForm, deadline: e.target.value })} style={field} />
+                  <DateTimeInput id="pub-deadline" required={pubForm.mode !== 'fixed_rate'} value={pubForm.deadline} onChange={(e) => setPubForm({ ...pubForm, deadline: e.target.value })} style={field} />
                 </div>
                 <div style={{ color: '#9CA3AF', fontSize: '0.85rem', gridColumn: '1 / -1' }}>Favourite chauffeurs see this job for the first 30 minutes; everyone else with a fitting approved vehicle sees it after that.</div>
               </div>

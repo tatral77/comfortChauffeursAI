@@ -5,6 +5,7 @@ import { Check, Pencil, X, XCircle } from 'lucide-react';
 import { useDialogs } from '@/components/DialogProvider';
 import { isoToLondonLocal, londonLocalToIso, penceFromPounds, poundsFromPence, staffCall } from '@/lib/staffApi';
 import { isAirportService } from '@/lib/bookingLabels';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 const box: React.CSSProperties = { backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', padding: '24px', marginBottom: '24px' };
 const h2: React.CSSProperties = { fontFamily: 'var(--font-serif)', fontSize: '1.2rem', color: 'var(--color-gold)', marginBottom: '14px' };
@@ -223,7 +224,7 @@ export default function BookingRequestsPanel({ booking, onChanged }: { booking: 
           {editing && (
             <div style={{ display: 'grid', gap: 14, marginTop: 16 }}>
               <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>The fields show what the booking says now. Change what needs changing. Times are London time. Moving the pickup keeps the journey the same length. The chauffeur is told, and must confirm again if the time moves.</p>
-              <div><label htmlFor="je-when" style={label}>Pickup date and time</label><input id="je-when" type="datetime-local" style={input} value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></div>
+              <div><label htmlFor="je-when" style={label}>Pickup date and time</label><DateTimeInput id="je-when" style={input} value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></div>
               <div><label htmlFor="je-pickup" style={label}>New pickup address</label><input id="je-pickup" style={input} value={f.pickup} onChange={(e) => setF({ ...f, pickup: e.target.value })} /></div>
               <div><label htmlFor="je-drop" style={label}>New drop-off address</label><input id="je-drop" style={input} value={f.dropoff} onChange={(e) => setF({ ...f, dropoff: e.target.value })} /></div>
               <div><label htmlFor="je-veh" style={label}>Vehicle</label>

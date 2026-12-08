@@ -10,6 +10,7 @@ import { ErrorSummary } from './ErrorSummary';
 import { createComprehensiveBooking, saveComprehensiveDraft } from '@/lib/api';
 import { getStoredUser } from '@/lib/auth';
 import { useDialogs } from './DialogProvider';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 const EVENT_TYPES = [
   { value: 'corporate_event', label: 'Corporate event or roadshow' },
@@ -450,9 +451,9 @@ export function ComprehensiveBookingForm({ vehicles }: { vehicles: Vehicle[] }) 
                 <input id={`day-${j.id}`} type="number" min={1} max={days} className="form-input" value={j.dayNumber} onChange={(e) => setJ(j.id, 'dayNumber', e.target.value)} />
               </FormField>
               <FormField id={`pa-${j.id}`} label="Pickup address" required><AddressInput id={`pa-${j.id}`} className="form-input" value={j.pickupAddress} onChange={(t) => setJ(j.id, 'pickupAddress', t)} placeholder="Address or postcode" /></FormField>
-              <FormField id={`pt-${j.id}`} label="Pickup date and time" required><input id={`pt-${j.id}`} type="datetime-local" className="form-input" value={j.pickupAt} onChange={(e) => { setJ(j.id, 'pickupAt', e.target.value); if (!j.dropoffAt || j.dropoffAt <= e.target.value) setJ(j.id, 'dropoffAt', addHours(e.target.value, 2)); }} /></FormField>
+              <FormField id={`pt-${j.id}`} label="Pickup date and time" required><DateTimeInput id={`pt-${j.id}`} className="form-input" value={j.pickupAt} onChange={(e) => { setJ(j.id, 'pickupAt', e.target.value); if (!j.dropoffAt || j.dropoffAt <= e.target.value) setJ(j.id, 'dropoffAt', addHours(e.target.value, 2)); }} /></FormField>
               <FormField id={`da-${j.id}`} label={hourly ? 'Finish location' : 'Drop-off address'} required><AddressInput id={`da-${j.id}`} className="form-input" value={j.dropoffAddress} onChange={(t) => setJ(j.id, 'dropoffAddress', t)} /></FormField>
-              <FormField id={`dt-${j.id}`} label={hourly ? 'Release time' : 'Drop-off date and time'} required><input id={`dt-${j.id}`} type="datetime-local" className="form-input" value={j.dropoffAt} min={j.pickupAt || undefined} onChange={(e) => setJ(j.id, 'dropoffAt', e.target.value)} /></FormField>
+              <FormField id={`dt-${j.id}`} label={hourly ? 'Release time' : 'Drop-off date and time'} required><DateTimeInput id={`dt-${j.id}`} className="form-input" value={j.dropoffAt} min={j.pickupAt || undefined} onChange={(e) => setJ(j.id, 'dropoffAt', e.target.value)} /></FormField>
               <FormField id={`px-${j.id}`} label={`Passengers (up to ${cap(j.vehicleSlug)})`} required><input id={`px-${j.id}`} type="number" min={1} max={cap(j.vehicleSlug)} className="form-input" value={j.passengers} onChange={(e) => setJ(j.id, 'passengers', e.target.value)} /></FormField>
               <div className="grid-2" style={{ gap: 12 }}>
                 <FormField id={`ls-${j.id}`} label="Large suitcases"><input id={`ls-${j.id}`} type="number" min={0} className="form-input" value={j.largeSuitcases} onChange={(e) => setJ(j.id, 'largeSuitcases', e.target.value)} /></FormField>

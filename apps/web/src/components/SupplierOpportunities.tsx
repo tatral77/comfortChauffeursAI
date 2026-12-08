@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getSupplierOpportunities, acceptSupplierOpportunity, withdrawSupplierResponse, getSupplierOptions, submitSupplierQuotation } from '@/lib/api';
 import { LoadingState } from '@/components/LoadingState';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' });
@@ -284,7 +285,7 @@ export default function SupplierOpportunities({ title }: { title: string }) {
                   <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={fld} />
                 </label>
                 <label style={lab}>Price valid until (optional)
-                  <input type="datetime-local" value={form.expires} onChange={(e) => setForm({ ...form, expires: e.target.value })} style={fld} />
+                  <DateTimeInput value={form.expires} onChange={(e) => setForm({ ...form, expires: e.target.value })} style={fld} />
                 </label>
                 <label style={{ color: '#E5E7EB', display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} /> I confirm I am available for this job

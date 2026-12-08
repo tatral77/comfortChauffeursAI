@@ -9,6 +9,7 @@ import { HOURLY_HIRE_MINIMUM_HOURS, SERVICE_TYPES } from '@comfort-chauffeurs/co
 import { londonLocalToIso } from '@/lib/staffApi';
 import { submitBookingRequest } from '../lib/api';
 import AddressInput from './AddressInput';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 const STAFF_AREAS = ['/admin', '/chauffeur', '/external-chauffeur', '/partner-company', '/pay'];
 
@@ -334,7 +335,7 @@ export function BookingChat() {
             )}
             {step === 'when' && (
               <form noValidate onSubmit={(e) => { e.preventDefault(); submitText(); }} style={{ display: 'flex', gap: 8 }}>
-                <input aria-label="Pickup date and time" type="datetime-local" style={input} value={text} min={localIso(new Date())} onChange={(e) => setText(e.target.value)} />
+                <DateTimeInput aria-label="Pickup date and time" style={input} value={text} min={localIso(new Date())} onChange={(e) => setText(e.target.value)} />
                 <button type="submit" style={gold}>Send</button>
               </form>
             )}

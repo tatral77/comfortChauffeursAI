@@ -10,6 +10,7 @@ import AddressInput from '@/components/AddressInput';
 import FareEstimate from '@/components/FareEstimate';
 import AirportSelect, { AirportPick } from '@/components/AirportSelect';
 import CountInput from '@/components/CountInput';
+import { DateTimeInput } from '@/components/DateTimeInput';
 
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' };
 const input: React.CSSProperties = { width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#FFF' };
@@ -156,7 +157,7 @@ export default function AdminNewBookingPage() {
         <div><label htmlFor="nb-vehicle" style={label}>Vehicle *</label>
           <select id="nb-vehicle" style={input} value={f.vehicle} onChange={(e) => set('vehicle', e.target.value)} required>{vehicles.map((v) => <option key={v.slug} value={v.slug}>{v.displayName || v.display_name || v.slug}</option>)}</select></div>
         <div><label htmlFor="nb-when" style={label}>Pickup date and time *</label>
-          <input id="nb-when" type="datetime-local" style={input} value={f.when} onChange={(e) => set('when', e.target.value)} required /></div>
+          <DateTimeInput id="nb-when" style={input} value={f.when} onChange={(e) => set('when', e.target.value)} required /></div>
         {isArrival ? (
           <div><label htmlFor="nb-airport-in" style={label}>Arrival airport and terminal (pickup) *</label>
             <AirportSelect id="nb-airport-in" kind="arrival_pickup" style={input} value={airportPoint} onChange={pickAirport} /></div>
