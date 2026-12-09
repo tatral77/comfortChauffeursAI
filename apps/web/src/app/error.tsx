@@ -3,12 +3,15 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+import { reportClientError } from '@/lib/analytics';
 
 /** Segment-level error boundary: keeps the header and footer, shows a calm retry screen. */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     // Only the opaque digest is logged; never page data, which can contain personal details.
     console.error('Page error', error.digest);
+    // The message and a short stack go to the server log (no page data), so a fault is found without waiting for a customer to call.
+    reportClientError('render', error.message || 'Render error', error.stack);
   }, [error]);
 
   return (

@@ -34,6 +34,7 @@ import AirportSelect, { AirportPick } from './AirportSelect';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { ErrorSummary } from './ErrorSummary';
 import { submitBookingRequest } from '../lib/api';
+import { track } from '@/lib/analytics';
 import { getStoredUser } from '../lib/auth';
 import CountInput from './CountInput';
 import { DateTimeInput } from '@/components/DateTimeInput';
@@ -51,7 +52,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
   const [step, setStep] = useState(1);
   // Furthest step the customer has reached: earlier steps (and ones already visited) can be jumped to from the step bar.
   const [maxStep, setMaxStep] = useState(1);
-  useEffect(() => { setMaxStep((m) => Math.max(m, step)); }, [step]);
+  useEffect(() => { setMaxStep((m) => Math.max(m, step)); track('booking-step', { step }); }, [step]);
   const wizardRef = useRef<HTMLDivElement>(null);
   // After a step changes, glide to the top of the booking form (not the top of the whole page) once the new step has been drawn.
   const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -512,6 +513,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
       };
       const payload = signedIn || !createAccount ? withPlaces : { ...withPlaces, password: guestPassword, confirmPassword: guestPassword2 };
       const result = await submitBookingRequest(payload, idempotencyKey);
+      track('booking-submitted', { service: String(formData.serviceType), vehicle: String(formData.vehicleSlug || '') });
       setGuestPassword('');
       setGuestPassword2('');
       // Record how they chose to pay (card opens the secure card page, the link is emailed, cash is noted for the office).

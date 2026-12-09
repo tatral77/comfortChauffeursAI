@@ -24,6 +24,7 @@ import { BookingChat } from '../components/BookingChat';
 import { PageTransition } from '@/components/PageTransition';
 import { MobileCtaBar } from '../components/MobileCtaBar';
 import { CookieConsent } from '../components/CookieConsent';
+import { SiteMonitor } from '../components/SiteMonitor';
 import { BookNowReset } from '../components/BookNowReset';
 import { ScrollRevealFallback } from '../components/ScrollRevealFallback';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
@@ -118,6 +119,7 @@ export default function RootLayout({
           <PageTransition />
           <MobileCtaBar />
           <CookieConsent />
+          <SiteMonitor />
           <ScrollRevealFallback />
         </DialogProvider>
       </body>

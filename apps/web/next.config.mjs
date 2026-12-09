@@ -1,15 +1,20 @@
 const isDev = process.env.NODE_ENV !== 'production';
 
+// Visit analytics (Plausible by default): its script and its event address are allowed only when a domain is configured.
+const analyticsOrigin = process.env.NEXT_PUBLIC_ANALYTICS_DOMAIN
+  ? (() => { try { return new URL(process.env.NEXT_PUBLIC_ANALYTICS_SRC || 'https://plausible.io/js/script.js').origin; } catch { return 'https://plausible.io'; } })()
+  : '';
+
 // Next.js needs inline bootstrap scripts, and the UI uses inline styles, so 'unsafe-inline' remains
 // until those are migrated to nonces/CSS modules (tracked in the implementation plan).
 const csp = [
   "default-src 'self'",
   // Stripe's card form: its script, its API and its frames. Card numbers go from the customer's browser straight to Stripe.
-  `script-src 'self' 'unsafe-inline' https://js.stripe.com${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' https://js.stripe.com${analyticsOrigin ? ` ${analyticsOrigin}` : ''}${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
-  `connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network${isDev ? ' ws:' : ''}`,
+  `connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network${analyticsOrigin ? ` ${analyticsOrigin}` : ''}${isDev ? ' ws:' : ''}`,
   "frame-src https://www.openstreetmap.org https://www.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
   "frame-ancestors 'none'",
   "base-uri 'self'",

@@ -1,4 +1,4 @@
-# Modern website suggestions (to implement later)
+﻿# Modern website suggestions (to implement later)
 
 Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full audit). Ask the owner which to build. Tick or remove an item when built.
 
@@ -6,7 +6,7 @@ Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full au
 1. DONE (found 2026-12-09): card, Apple Pay and Google Pay already built and live in Stripe test mode. Remaining: native in-app wallet payment in the phone app, saved cards.
 2. Live chauffeur tracking is DONE (commit 6f8f845). Still open: real flight status and delay tracking (the site promises it).
 3. SMS and WhatsApp updates: BUILT 2026-12-09 (Twilio; confirmed, chauffeur assigned, pickup reminder; see docs/messaging-setup.md). Needs Twilio account, UK sender and WhatsApp templates before live; phone app has no opt-in boxes yet.
-4. Analytics, booking-funnel/conversion tracking, performance and error monitoring (only a cookie banner exists).
+4. Analytics and error reporting: BUILT 2026-12-09 (Plausible funnel events, web vitals, browser errors to the API log; see docs/analytics-setup.md). Needs the Plausible domain setting on Railway. Not done: Sentry-style alerts, uptime monitoring.
 5. Reviews on the site (Google or Trustpilot) and local-business / review structured data.
 
 ## Modern web platform

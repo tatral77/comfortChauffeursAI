@@ -77,7 +77,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     sessionDead = true;
   }
 
-  const res = new NextResponse(await upstream.arrayBuffer(), { status: upstream.status });
+  // A 204 (or 205/304) has no body, and constructing a response with one is an error.
+  const noBody = [204, 205, 304].includes(upstream.status);
+  const res = new NextResponse(noBody ? null : await upstream.arrayBuffer(), { status: upstream.status });
   for (const h of FORWARD_RESPONSE_HEADERS) {
     const v = upstream.headers.get(h);
     if (v) res.headers.set(h, v);

@@ -6,6 +6,7 @@ import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { getPublicLink, startPublicCheckout, sandboxComplete } from '@/lib/paymentsApi';
+import { track } from '@/lib/analytics';
 
 const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
 
@@ -204,6 +205,7 @@ export default function PayPage() {
   }
 
   const paid = view?.status === 'paid';
+  useEffect(() => { if (paid) track('payment-received'); }, [paid]);
 
   return (
     <div className="public-light" style={{ minHeight: '70vh', background: '#F5F6F8' }}>
@@ -264,7 +266,7 @@ export default function PayPage() {
                     </div>
                   ) : (
                     <Elements stripe={stripeFor(session.publishableKey)} options={{ clientSecret: session.clientSecret, appearance }}>
-                      <CardForm amountPence={view.amountPence} onSubmitted={() => setSubmitted(true)} />
+                      <CardForm amountPence={view.amountPence} onSubmitted={() => { track('payment-submitted'); setSubmitted(true); }} />
                     </Elements>
                   )
                 ) : (

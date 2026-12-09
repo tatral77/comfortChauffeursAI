@@ -12,6 +12,7 @@ import { AirportsModule } from './airports/airports.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { ContactModule } from './contact/contact.module';
 import { HealthController } from './health/health.controller';
+import { ClientErrorsController } from './health/client-errors.controller';
 import { AuthModule } from './auth/auth.module';
 import { ClaimsModule } from './claims/claims.module';
 import { QuotesModule } from './quotes/quotes.module';
@@ -86,7 +87,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     MessagingModule,
     SiteContentModule
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, ClientErrorsController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
 })
 export class AppModule {}

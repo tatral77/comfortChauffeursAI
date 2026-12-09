@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { MessageCircle, X } from 'lucide-react';
 import { HOURLY_HIRE_MINIMUM_HOURS, SERVICE_TYPES } from '@comfort-chauffeurs/contracts';
+import { track } from '@/lib/analytics';
 import { londonLocalToIso } from '@/lib/staffApi';
 import { submitBookingRequest } from '../lib/api';
 import AddressInput from './AddressInput';
@@ -293,7 +294,7 @@ export function BookingChat() {
   return (
     <>
       {!open && (
-        <button type="button" className="chat-fab" onClick={() => setOpen(true)} aria-label="Book with our chat assistant" style={{ position: 'fixed', left: 18, bottom: 22, zIndex: 60, display: 'flex', alignItems: 'center', gap: 8, background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 28, padding: '12px 18px', fontWeight: 700, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', cursor: 'pointer' }}>
+        <button type="button" className="chat-fab" onClick={() => { track('chat-opened'); setOpen(true); }} aria-label="Book with our chat assistant" style={{ position: 'fixed', left: 18, bottom: 22, zIndex: 60, display: 'flex', alignItems: 'center', gap: 8, background: '#D7B65D', color: '#0A0D12', border: 'none', borderRadius: 28, padding: '12px 18px', fontWeight: 700, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', cursor: 'pointer' }}>
           <MessageCircle size={20} aria-hidden="true" /> Book by chat
         </button>
       )}
