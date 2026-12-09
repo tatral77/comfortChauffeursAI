@@ -38,6 +38,26 @@ export async function getVehicles(): Promise<Vehicle[]> {
   return SEED_VEHICLES.filter((v) => v.active);
 }
 
+export interface GoogleReviewsData {
+  available: boolean;
+  rating?: number;
+  total?: number;
+  mapsUrl?: string;
+  writeReviewUrl?: string;
+  reviews?: { author: string; rating: number; text: string; when: string }[];
+}
+
+/** The business's Google rating and reviews. { available: false } when not set up or Google cannot be reached. */
+export async function getGoogleReviews(): Promise<GoogleReviewsData> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/places/google-reviews`, { next: { revalidate: 3600 } });
+    if (res.ok) return await res.json();
+  } catch {
+    /* Google reviews are optional: the page simply omits the section */
+  }
+  return { available: false };
+}
+
 /** Published customer reviews for the home page. Empty when none are published (or the API is unreachable). */
 export async function getTestimonials(): Promise<Testimonial[]> {
   try {

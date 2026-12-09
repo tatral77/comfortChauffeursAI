@@ -4,6 +4,7 @@ import { UserCheck, Car, Clock, Wrench, ClipboardList, BadgePoundSterling, Plane
 import { SiteStat, Testimonial, Vehicle } from '@comfort-chauffeurs/contracts';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { money } from '../lib/siteConfig';
+import type { GoogleReviewsData } from '../lib/api';
 
 /**
  * Home page sections. All copy is limited to facts in the owner's source site and approved
@@ -238,6 +239,52 @@ export const TestimonialsSection: React.FC<{ items: Testimonial[] }> = ({ items 
             </li>
           ))}
         </ul>
+      </div>
+    </section>
+  );
+};
+
+/**
+ * The business's Google rating and the reviews Google returns, shown as Google gives them (none left out). Renders nothing until
+ * the Google place is set up (see docs/google-reviews-setup.md). Google asks for the attribution and the link to the listing.
+ */
+export const GoogleReviewsSection: React.FC<{ data: GoogleReviewsData }> = ({ data }) => {
+  if (!data.available || !data.rating) return null;
+  const reviews = data.reviews || [];
+  const stars = (n: number) => (
+    <div className="review-stars" role="img" aria-label={`Rated ${n} out of 5`}>
+      {'★'.repeat(Math.round(n))}
+      <span aria-hidden="true" style={{ opacity: 0.25 }}>{'★'.repeat(5 - Math.round(n))}</span>
+    </div>
+  );
+  return (
+    <section className="section tone-white" aria-labelledby="google-reviews-title" id="google-reviews">
+      <div className="container">
+        <div className="section-head">
+          <span className="badge-gold" style={{ marginBottom: '12px' }}>Reviews on Google</span>
+          <h2 id="google-reviews-title">Rated {data.rating.toFixed(1)} out of 5 on Google</h2>
+          {data.total ? <p>Based on {data.total.toLocaleString('en-GB')} Google review{data.total === 1 ? '' : 's'}.</p> : null}
+        </div>
+        {reviews.length > 0 && (
+          <ul className="review-grid">
+            {reviews.map((r, i) => (
+              <li key={i} className="review-card">
+                <span className="review-mark" aria-hidden="true">&ldquo;</span>
+                {stars(r.rating)}
+                <blockquote>{r.text}</blockquote>
+                <footer>
+                  <strong>{r.author}</strong>
+                  {r.when && <span>{r.when}</span>}
+                  <span>Google review</span>
+                </footer>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p style={{ textAlign: 'center', marginTop: 24, display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
+          {data.mapsUrl && <a href={data.mapsUrl} target="_blank" rel="noopener noreferrer" className="link-accent">See all reviews on Google</a>}
+          {data.writeReviewUrl && <a href={data.writeReviewUrl} target="_blank" rel="noopener noreferrer" className="link-accent">Write a review</a>}
+        </p>
       </div>
     </section>
   );

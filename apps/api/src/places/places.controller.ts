@@ -13,6 +13,13 @@ export class PlacesController {
     return { enabled: this.places.enabled };
   }
 
+  /** The business's Google rating and reviews for the home page. { available: false } until GOOGLE_PLACE_ID is set. */
+  @Get('google-reviews')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  googleReviews() {
+    return this.places.googleReviews();
+  }
+
   @Get('autocomplete')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async autocomplete(@Query('q') q: string, @Query('session') session?: string) {

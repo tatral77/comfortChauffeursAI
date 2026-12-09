@@ -7,7 +7,7 @@ Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full au
 2. Live chauffeur tracking is DONE (commit 6f8f845). Still open: real flight status and delay tracking (the site promises it).
 3. SMS and WhatsApp updates: BUILT 2026-12-09 (Twilio; confirmed, chauffeur assigned, pickup reminder; see docs/messaging-setup.md). Needs Twilio account, UK sender and WhatsApp templates before live; phone app has no opt-in boxes yet.
 4. Analytics and error reporting: BUILT 2026-12-09 (Plausible funnel events, web vitals, browser errors to the API log; see docs/analytics-setup.md). Needs the Plausible domain setting on Railway. Not done: Sentry-style alerts, uptime monitoring.
-5. Reviews on the site (Google or Trustpilot) and local-business / review structured data.
+5. Reviews: own published testimonials already existed; Google rating and reviews feed BUILT 2026-12-09 (needs GOOGLE_PLACE_ID on Railway; see docs/google-reviews-setup.md). Not done: review-request messages (need marketing consent).
 
 ## Modern web platform
 6. Installable web app: manifest, service worker, offline page, web push.

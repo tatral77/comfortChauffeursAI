@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { Hero } from '../components/Hero';
 import { VehicleCard } from '../components/VehicleCard';
 import { ServiceCard } from '../components/ServiceCard';
-import { getVehicles, getTestimonials, getSiteStats } from '../lib/api';
+import { getVehicles, getTestimonials, getSiteStats, getGoogleReviews } from '../lib/api';
 import { QuickQuote } from '../components/QuickQuote';
-import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, StatsBand, PremiumService } from '../components/HomeSections';
+import { ValueStrip, WhyChooseUs, PriceGuide, FaqSection, TestimonialsSection, GoogleReviewsSection, StatsBand, PremiumService } from '../components/HomeSections';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
 import { Phone, Calendar, Check, Users } from 'lucide-react';
 import { ARTICLES } from '../lib/articles';
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [vehicles, testimonials, siteStats] = await Promise.all([getVehicles(), getTestimonials(), getSiteStats()]);
+  const [vehicles, testimonials, siteStats, googleReviews] = await Promise.all([getVehicles(), getTestimonials(), getSiteStats(), getGoogleReviews()]);
 
   return (
     <>
@@ -281,6 +281,7 @@ export default async function HomePage() {
 
       {/* 5b. Reviews (grey) and headline figures (gold): each is hidden until staff publish content */}
       <TestimonialsSection items={testimonials} />
+      <GoogleReviewsSection data={googleReviews} />
       <StatsBand items={siteStats} />
       <TrustedBy />
 
