@@ -3,9 +3,9 @@
 Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full audit). Ask the owner which to build. Tick or remove an item when built.
 
 ## Highest value
-1. Real card payments plus Apple Pay and Google Pay (no wallet code exists; real card payments still open, needs the Stripe account).
-2. Live chauffeur tracking for the customer, and real flight tracking (the site promises it).
-3. SMS and WhatsApp automatic updates (confirmed, chauffeur assigned, pickup reminder).
+1. DONE (found 2026-12-09): card, Apple Pay and Google Pay already built and live in Stripe test mode. Remaining: native in-app wallet payment in the phone app, saved cards.
+2. Live chauffeur tracking is DONE (commit 6f8f845). Still open: real flight status and delay tracking (the site promises it).
+3. SMS and WhatsApp updates: BUILT 2026-12-09 (Twilio; confirmed, chauffeur assigned, pickup reminder; see docs/messaging-setup.md). Needs Twilio account, UK sender and WhatsApp templates before live; phone app has no opt-in boxes yet.
 4. Analytics, booking-funnel/conversion tracking, performance and error monitoring (only a cookie banner exists).
 5. Reviews on the site (Google or Trustpilot) and local-business / review structured data.
 

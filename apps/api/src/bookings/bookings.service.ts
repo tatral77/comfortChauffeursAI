@@ -269,8 +269,10 @@ export class BookingsService {
           fare_net_pence,
           fare_vat_pence,
           fare_total_pence,
-          fare_details
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          fare_details,
+          sms_updates,
+          whatsapp_updates
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
         RETURNING id`,
         [
           reference,
@@ -299,7 +301,9 @@ export class BookingsService {
                 includedMiles: quote.includedMiles ?? null,
                 billableHours: quote.billableHours ?? null
               })
-            : null
+            : null,
+          dto.smsUpdates !== false,
+          dto.whatsappUpdates === true
         ]
       );
 

@@ -14,6 +14,9 @@ export interface CreateBookingRequestDto {
   bookerName: string;
   bookerEmail: string;
   bookerPhone: string;
+  /** Booking updates by text message (on unless declined) and by WhatsApp (only when asked for). */
+  smsUpdates?: boolean;
+  whatsappUpdates?: boolean;
   isPassengerBooker: boolean;
   passengerName?: string;
   passengerPhone?: string;

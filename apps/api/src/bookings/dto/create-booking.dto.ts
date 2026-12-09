@@ -88,6 +88,15 @@ export class CreateBookingDto {
   @MaxLength(50)
   bookerPhone: string;
 
+  /** Booking updates by text message (on unless the customer declines) and by WhatsApp (only when the customer asks for it). */
+  @IsOptional()
+  @IsBoolean()
+  smsUpdates?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  whatsappUpdates?: boolean;
+
   @IsBoolean()
   isPassengerBooker: boolean;
 

@@ -136,11 +136,13 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
     bookerName: '',
     bookerEmail: '',
     bookerPhone: '',
+    smsUpdates: true,
+    whatsappUpdates: false,
     isPassengerBooker: true,
     passengerName: '',
     passengerPhone: '',
     journeyNotes: '',
-    hourlyHours: 3,
+    hourlyHours: HOURLY_HIRE_MINIMUM_HOURS,
     termsAccepted: false,
     arrivalAirport: 'LHR',
     departureAirport: 'LHR',
@@ -1302,6 +1304,16 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({ vehicles }) => {
                 onChange={(e) => handleChange('bookerPhone', e.target.value)}
               />
             </FormField>
+            <div style={{ margin: '-6px 0 18px' }}>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.5 }}>
+                <input type="checkbox" checked={formData.smsUpdates !== false} onChange={(e) => handleChange('smsUpdates', e.target.checked)} style={{ width: 18, height: 18, marginTop: 2, accentColor: 'var(--color-gold)' }} />
+                <span>Text me updates about this booking (confirmation, chauffeur details and a pickup reminder)</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.5, marginTop: 8 }}>
+                <input type="checkbox" checked={formData.whatsappUpdates === true} onChange={(e) => handleChange('whatsappUpdates', e.target.checked)} style={{ width: 18, height: 18, marginTop: 2, accentColor: 'var(--color-gold)' }} />
+                <span>Also send these on WhatsApp to the same number</span>
+              </label>
+            </div>
 
             <h4 style={{ color: 'var(--color-gold)', fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', margin: '28px 0 12px', paddingTop: 20, borderTop: '1px solid #232B32' }}>Who is travelling</h4>
             <div style={{ margin: '0 0 20px' }}>

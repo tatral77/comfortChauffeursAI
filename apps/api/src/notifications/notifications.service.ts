@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { PushService } from './push.service';
+import { MessagingService } from '../messaging/messaging.service';
 
 export interface CreateNotificationDto {
   userId: string;
@@ -31,7 +32,8 @@ export class NotificationsService {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly push: PushService
+    private readonly push: PushService,
+    private readonly messaging: MessagingService
   ) {}
 
   async getUserNotifications(userId: string, limit = 50) {
@@ -164,6 +166,8 @@ export class NotificationsService {
       if (j.customer_user_id) {
         await this.createNotification({ userId: j.customer_user_id, title, body, category: 'booking_update', reference: j.public_reference, route: `/(customer)/trip/${j.public_reference}`, data: { chauffeurName: j.chauffeur_name, vehicle, chauffeurNotice: jobId, pairKey } });
       }
+      // Text / WhatsApp, to the customer's choice. Once per chauffeur and vehicle pair, like the email.
+      await this.messaging.chauffeurAssigned({ bookingId: j.booking_id, reference: j.public_reference, pair, changed: !!opts.changed, chauffeurFirstName: first, vehicle: [j.colour, j.make, j.model].filter(Boolean).join(' '), pickupAt: j.pickup_at });
       if (j.booker_email) {
         // event_key is limited to 100 characters, so the chauffeur/vehicle pair is folded into a short hash.
         const key = `chauffeur-assigned-${jobId}-${pair}`;

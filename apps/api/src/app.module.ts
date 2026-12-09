@@ -35,6 +35,7 @@ import { ProvidersModule } from './providers/providers.module';
 import { ComprehensiveModule } from './comprehensive/comprehensive.module';
 import { FinanceModule } from './finance/finance.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MessagingModule } from './messaging/messaging.module';
 import { StorageModule } from './storage/storage.module';
 import { SiteContentModule } from './site-content/site-content.module';
 
@@ -82,6 +83,7 @@ import { SiteContentModule } from './site-content/site-content.module';
     ComprehensiveModule,
     FinanceModule,
     NotificationsModule,
+    MessagingModule,
     SiteContentModule
   ],
   controllers: [HealthController],
