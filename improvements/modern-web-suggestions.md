@@ -1,0 +1,29 @@
+# Modern website suggestions (to implement later)
+
+Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full audit). Ask the owner which to build. Tick or remove an item when built.
+
+## Highest value
+1. Real card payments plus Apple Pay and Google Pay (no wallet code exists; real card payments still open, needs the Stripe account).
+2. Live chauffeur tracking for the customer, and real flight tracking (the site promises it).
+3. SMS and WhatsApp automatic updates (confirmed, chauffeur assigned, pickup reminder).
+4. Analytics, booking-funnel/conversion tracking, performance and error monitoring (only a cookie banner exists).
+5. Reviews on the site (Google or Trustpilot) and local-business / review structured data.
+
+## Modern web platform
+6. Installable web app: manifest, service worker, offline page, web push.
+7. Passwordless sign-in: passkeys, Google and Apple sign-in, email magic links.
+8. AI assistant: plain-sentence booking, fleet and price questions, multilingual.
+9. Languages and currencies (Arabic, Chinese, French, Spanish) with hreflang.
+10. Speed polish: page prefetch, view transitions, edge caching for slow-changing pages, Lighthouse and Core Web Vitals check.
+11. Dark mode (prefers-color-scheme). Low priority.
+
+## Booking features customers expect
+12. Saved addresses and cards, repeat and recurring bookings, favourite chauffeur.
+13. Add to calendar, and an Apple/Google Wallet booking pass.
+14. Company accounts: corporate billing, cost codes, monthly invoices.
+
+## Also still open
+- Cancellation fee schedule and the change/cancellation decision emails (see `outstanding-items.md`).
+- WCAG 2.2 AA accessibility check.
+
+Suggested order: card and wallet payments, then customer tracking, then SMS and WhatsApp, then analytics.
