@@ -11,6 +11,7 @@ import { londonLocalToIso } from '@/lib/staffApi';
 import { submitBookingRequest } from '../lib/api';
 import AddressInput from './AddressInput';
 import { DateTimeInput } from '@/components/DateTimeInput';
+import { AskAssistant } from './AskAssistant';
 
 const STAFF_AREAS = ['/admin', '/chauffeur', '/external-chauffeur', '/partner-company', '/pay'];
 
@@ -104,6 +105,8 @@ export function BookingChat() {
   const [place, setPlace] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [askOn, setAskOn] = useState(false);
   const [terms, setTerms] = useState(false);
   const [airports, setAirports] = useState<Airport[]>([]);
   const [vehicles, setVehicles] = useState<VehicleOption[] | null>(null);
@@ -114,6 +117,11 @@ export function BookingChat() {
 
   useEffect(() => {
     if (open && !started.current) { started.current = true; setMsgs([{ from: 'bot', text: promptFor('service', {}) }]); }
+  }, [open]);
+  // The "Ask a question" option appears only when the site assistant is switched on.
+  useEffect(() => {
+    if (!open) return;
+    fetch('/api/proxy/assistant/status').then((r) => (r.ok ? r.json() : null)).then((d) => setAskOn(!!d?.available)).catch(() => undefined);
   }, [open]);
   // While the chat is open the phone's Call / Book now bar is hidden (see globals.css).
   useEffect(() => {
@@ -304,6 +312,7 @@ export function BookingChat() {
             <strong style={{ color: '#D7B65D' }}>Book your chauffeur</strong>
             <button type="button" onClick={() => { setOpen(false); if (step === 'done') reset(); }} aria-label="Close the chat" style={{ background: 'transparent', border: 'none', color: '#9CA3AF', cursor: 'pointer' }}><X size={20} /></button>
           </header>
+          {asking ? <AskAssistant onBack={() => setAsking(false)} /> : (<>
           <div ref={log} role="log" aria-live="polite" style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'grid', gap: 8, alignContent: 'start' }}>
             {msgs.map((m, i) => (
               <div key={i} style={{ justifySelf: m.from === 'me' ? 'end' : 'start', maxWidth: '88%', background: m.from === 'me' ? 'rgba(215,182,93,0.18)' : '#1F2937', borderRadius: 8, padding: '8px 10px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
@@ -324,7 +333,7 @@ export function BookingChat() {
           </div>
           <div style={{ padding: 12, borderTop: '1px solid #28313E', display: 'grid', gap: 8 }}>
             {error && <div role="alert" style={{ color: '#FCA5A5', fontSize: '0.85rem' }}>{error}</div>}
-            {step === 'service' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{SERVICES.map((s) => <button key={s.value} type="button" style={btn} onClick={() => answer(s.label, { service: s.value })}>{s.label}</button>)}</div>}
+            {step === 'service' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{SERVICES.map((s) => <button key={s.value} type="button" style={btn} onClick={() => answer(s.label, { service: s.value })}>{s.label}</button>)}{askOn && <button type="button" style={{ ...btn, borderStyle: 'dashed' }} onClick={() => setAsking(true)}>Ask a question</button>}</div>}
             {step === 'airport' && (
               <>
                 <input aria-label="Airport" style={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type LHR, Gatwick, T5..." autoFocus />
@@ -385,6 +394,7 @@ export function BookingChat() {
               <button type="button" onClick={reset} style={{ background: 'transparent', border: 'none', color: '#9CA3AF', fontSize: '0.78rem', textAlign: 'left', cursor: 'pointer', padding: 0 }}>Start again</button>
             )}
           </div>
+          </>)}
         </section>
       )}
     </>
