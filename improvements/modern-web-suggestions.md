@@ -10,7 +10,7 @@ Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full au
 5. Reviews: own published testimonials already existed; Google rating and reviews feed BUILT 2026-12-09 (needs GOOGLE_PLACE_ID on Railway; see docs/google-reviews-setup.md). Not done: review-request messages (need marketing consent).
 
 ## Modern web platform
-6. Installable web app: manifest, service worker, offline page, web push.
+6. Installable web app: BUILT 2026-12-09 (manifest, icons, safe service worker, offline page; see docs/installable-app.md). Not done: web push (text/WhatsApp already cover updates).
 7. Passwordless sign-in: passkeys, Google and Apple sign-in, email magic links.
 8. AI assistant: plain-sentence booking, fleet and price questions, multilingual.
 9. Languages and currencies (Arabic, Chinese, French, Spanish) with hreflang.

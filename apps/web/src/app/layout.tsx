@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '@fontsource/taviraj/latin-300.css';
 import '@fontsource/taviraj/latin-300-italic.css';
 import '@fontsource/taviraj/latin-400.css';
@@ -25,9 +25,12 @@ import { PageTransition } from '@/components/PageTransition';
 import { MobileCtaBar } from '../components/MobileCtaBar';
 import { CookieConsent } from '../components/CookieConsent';
 import { SiteMonitor } from '../components/SiteMonitor';
+import { ServiceWorkerRegister } from '../components/ServiceWorkerRegister';
 import { BookNowReset } from '../components/BookNowReset';
 import { ScrollRevealFallback } from '../components/ScrollRevealFallback';
 import { BUSINESS_INFO } from '@comfort-chauffeurs/contracts';
+
+export const viewport: Viewport = { themeColor: '#0E1215' };
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://comfortchauffeur.com'),
@@ -46,6 +49,9 @@ export const metadata: Metadata = {
     'Executive Car Hire London'
   ],
   authors: [{ name: 'Comfort Chauffeurs' }],
+  applicationName: 'Comfort Chauffeurs',
+  icons: { apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Comfort Chauffeurs', statusBarStyle: 'black-translucent' },
   openGraph: {
     title: 'Comfort Chauffeurs — London Luxury Chauffeur Service',
     description:
@@ -120,6 +126,7 @@ export default function RootLayout({
           <MobileCtaBar />
           <CookieConsent />
           <SiteMonitor />
+          <ServiceWorkerRegister />
           <ScrollRevealFallback />
         </DialogProvider>
       </body>
