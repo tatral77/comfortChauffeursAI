@@ -421,6 +421,83 @@ export class AuthService {
     };
   }
 
+  /**
+   * Email sign-in link ("magic link") for customer accounts. Always answers the same way so account existence is not revealed.
+   * Only accounts whose sole role is customer can use it (staff, chauffeurs and admins keep their password), and a
+   * new link is not sent if one went out in the last minute.
+   */
+  async requestMagicLink(email: string) {
+    const r = await this.db.query(
+      `SELECT p.id, p.email, p.status,
+              (SELECT COUNT(*) FROM role_memberships m WHERE m.user_id = p.id AND m.role <> 'customer') AS other_roles,
+              (SELECT COUNT(*) FROM role_memberships m WHERE m.user_id = p.id AND m.role = 'customer') AS customer_roles,
+              (SELECT COUNT(*) FROM auth_one_time_tokens t WHERE t.user_id = p.id AND t.purpose = 'magic_link' AND t.created_at > NOW() - INTERVAL '60 seconds') AS recent
+       FROM profiles p WHERE p.email = $1`,
+      [email.toLowerCase().trim()]
+    );
+    const u = r.rows[0];
+    if (u && u.status !== 'suspended' && Number(u.other_roles) === 0 && Number(u.customer_roles) > 0 && Number(u.recent) === 0) {
+      await this.sendMagicLink(u.id, u.email).catch(() => undefined);
+    }
+    return { success: true, message: 'If an account exists for that address, a sign-in link has been sent. It is valid for 15 minutes.' };
+  }
+
+  private async sendMagicLink(userId: string, email: string) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const web = process.env.WEB_BASE_URL || 'http://localhost:3000';
+    const link = `${web}/auth/magic?token=${token}`;
+    const subject = 'Your Comfort Chauffeurs sign-in link';
+    await this.db.transaction(async (client) => {
+      await client.query(
+        `UPDATE auth_one_time_tokens SET consumed_at = NOW() WHERE user_id = $1 AND purpose = 'magic_link' AND consumed_at IS NULL`,
+        [userId]
+      );
+      await client.query(
+        `INSERT INTO auth_one_time_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'magic_link', $2, $3)`,
+        [userId, sha256(token), new Date(Date.now() + 15 * 60 * 1000)]
+      );
+      await client.query(
+        `INSERT INTO email_outbox (event_key, associated_record_type, associated_record_id, template, recipient, subject, payload)
+         VALUES ($1, 'profile', $2, 'magic_link', $3, $4, $5)`,
+        [
+          `auth-magic-${crypto.randomUUID()}`,
+          userId,
+          email,
+          subject,
+          JSON.stringify({
+            type: 'magic_link',
+            senderName: 'Comfort Chauffeurs Security',
+            subject,
+            rawContent: `Use this link to sign in to your Comfort Chauffeurs account. It works once and is valid for 15 minutes. If you did not ask for it, you can ignore this email; nobody can sign in without it.
+
+${link}`,
+            fullData: {},
+            submittedAt: new Date().toISOString()
+          })
+        ]
+      );
+    });
+  }
+
+  /** Signs the customer in from the emailed link. Using it also proves the email address, so a waiting account is switched on. */
+  async verifyMagicLink(token: string): Promise<AuthResponseDto> {
+    const userId = await this.consumeOneTimeToken(token, 'magic_link');
+    const u = await this.db.query(`SELECT status FROM profiles WHERE id = $1`, [userId]);
+    if (!u.rows[0] || u.rows[0].status === 'suspended') {
+      throw new ForbiddenException('Your account has been suspended. Please contact our office.');
+    }
+    await this.db.query(
+      `UPDATE profiles SET email_verified_at = COALESCE(email_verified_at, NOW()),
+              status = CASE WHEN status = 'pending_verification' THEN 'active' ELSE status END,
+              failed_login_attempts = 0, locked_until = NULL
+       WHERE id = $1`,
+      [userId]
+    );
+    await this.mergeGuestHistory(userId).catch((e) => this.mergeFailed(e));
+    const { profile, tokenVersion } = await this.getAuthContext(userId);
+    return this.issueSession(profile, tokenVersion);
+  }
+
   async resetPassword(token: string, newPassword: string) {
     const userId = await this.consumeOneTimeToken(token, 'password_reset');
     const hash = await this.hashPassword(newPassword);

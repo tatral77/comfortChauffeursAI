@@ -66,6 +66,22 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: HOUR } })
+  @HttpCode(200)
+  @Post(['auth/magic-link/request', 'api/v1/auth/magic-link/request'])
+  async requestMagicLink(@Body() dto: EmailRequestDto) {
+    return this.authService.requestMagicLink(dto.email);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: HOUR } })
+  @HttpCode(200)
+  @Post(['auth/magic-link/verify', 'api/v1/auth/magic-link/verify'])
+  async verifyMagicLink(@Body() dto: TokenRequestDto): Promise<AuthResponseDto> {
+    return this.authService.verifyMagicLink(dto.token);
+  }
+
+  @Public()
   @Throttle({ default: { limit: 10, ttl: HOUR } })
   @HttpCode(200)
   @Post(['auth/password/reset', 'api/v1/auth/password/reset'])

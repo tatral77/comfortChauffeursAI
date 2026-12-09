@@ -192,6 +192,15 @@ export default function LoginPage() {
           </button>
         </form>
 
+        <div style={{ marginTop: '16px', textAlign: 'center' }}>
+          <Link
+            href={`/auth/magic-link${email ? `?email=${encodeURIComponent(email)}` : ''}`}
+            style={{ fontSize: '0.9rem', color: 'var(--color-gold)', textDecoration: 'underline' }}
+          >
+            Email me a sign-in link instead (customers)
+          </Link>
+        </div>
+
         <div style={{ marginTop: '28px', paddingTop: '22px', borderTop: '1px solid var(--color-border)', textAlign: 'center' }}>
           <div style={{ fontSize: '0.8rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
             New to Comfort Chauffeurs?

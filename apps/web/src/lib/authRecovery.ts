@@ -29,3 +29,6 @@ export const resetPassword = (token: string, password: string) =>
   post('auth/password/reset', { token, password }, 'Could not reset the password.');
 
 export const verifyEmail = (token: string) => post('auth/email/verify', { token }, 'Could not verify the email address.');
+
+export const requestMagicLink = (email: string) =>
+  post('auth/magic-link/request', { email: email.trim() }, 'Could not send the sign-in link. Please try again.');

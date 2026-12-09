@@ -91,6 +91,11 @@ export function loginUser(email: string, password: string) {
   return postAuth('/api/auth/login', { email, password }, 'Invalid email or password.');
 }
 
+/** Signs in with the single-use link emailed by "Email me a sign-in link". */
+export function signInWithMagicLink(token: string) {
+  return postAuth('/api/auth/magic-verify', { token }, 'This sign-in link is invalid or has expired.');
+}
+
 /** Confirms the email from the link. For an account a booking created, this also signs the customer in. */
 export async function confirmEmailAndSignIn(token: string): Promise<{ activated: boolean; user?: UserProfile }> {
   const res = await fetch('/api/auth/verify-email', {

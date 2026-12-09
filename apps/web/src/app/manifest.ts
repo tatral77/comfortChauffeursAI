@@ -21,7 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: 'Book a chauffeur', short_name: 'Book', url: '/book?source=pwa' },
-      { name: 'My bookings', short_name: 'Bookings', url: '/customer?source=pwa' }
+      { name: 'My bookings', short_name: 'Bookings', url: '/customer/dashboard?source=pwa' }
     ]
   };
 }
