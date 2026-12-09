@@ -29,7 +29,7 @@ const req = (url, mode = 'cors', method = 'GET') => ({ url: 'https://site.test' 
 
 (async () => {
   await fire('install', {});
-  assert(stores['cc-static-cc-v1'].has('/offline.html'), 'offline page is kept on install');
+  assert(stores['cc-static-cc-v2'].has('/offline.html'), 'offline page is kept on install');
 
   // A page while online goes to the network.
   let res = await fire('fetch', { request: req('/book', 'navigate') });
@@ -46,22 +46,22 @@ const req = (url, mode = 'cors', method = 'GET') => ({ url: 'https://site.test' 
     assert.strictEqual(ev.__resp, undefined, u + ' must be left to the browser');
   }
   // Non-GET and other sites are left alone.
-  let ev = { request: req('/images/logo.png', 'cors', 'POST') }; await fire('fetch', ev); assert.strictEqual(ev.__resp, undefined);
+  let ev = { request: req('/images/logo-small.png', 'cors', 'POST') }; await fire('fetch', ev); assert.strictEqual(ev.__resp, undefined);
   ev = { request: { url: 'https://js.stripe.com/v3', mode: 'cors', method: 'GET' } }; await fire('fetch', ev); assert.strictEqual(ev.__resp, undefined);
 
   // Logo is served from the device when already kept; fonts get kept after first load.
   online = false;
-  res = await fire('fetch', { request: req('/images/logo.png') });
-  assert.strictEqual(res, 'cached:/images/logo.png');
+  res = await fire('fetch', { request: req('/images/logo-small.png') });
+  assert.strictEqual(res, 'cached:/images/logo-small.png');
   online = true;
   await fire('fetch', { request: req('/fonts/a.woff2') });
-  assert(stores['cc-static-cc-v1'].has('/fonts/a.woff2'), 'fonts are kept');
-  const kept = [...stores['cc-static-cc-v1'].keys()];
-  assert(kept.every((k) => ['/offline.html', '/images/logo.png', '/icon-192.png', '/fonts/a.woff2'].includes(k)), 'only static files stored: ' + kept);
+  assert(stores['cc-static-cc-v2'].has('/fonts/a.woff2'), 'fonts are kept');
+  const kept = [...stores['cc-static-cc-v2'].keys()];
+  assert(kept.every((k) => ['/offline.html', '/images/logo-small.png', '/icon-192.png', '/fonts/a.woff2'].includes(k)), 'only static files stored: ' + kept);
 
   // Old versions are cleared on activate.
   stores['cc-static-old'] = new Map(); stores['other'] = new Map();
   await fire('activate', {});
-  assert(!stores['cc-static-old'] && stores['other'] && stores['cc-static-cc-v1']);
+  assert(!stores['cc-static-old'] && stores['other'] && stores['cc-static-cc-v2']);
   console.log('PASS service worker: pages online/offline, private paths untouched, only static files stored, old caches cleared');
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

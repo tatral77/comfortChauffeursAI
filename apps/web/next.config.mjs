@@ -40,6 +40,11 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Fonts, photos and icons in /public were re-checked on every visit (max-age=0). Keep them on the device: fonts for 30 days,
+      // photos and icons for a day, then show the kept copy while a fresh one is fetched quietly (so a replaced photo appears soon).
+      { source: '/fonts/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }] },
+      { source: '/images/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+      { source: '/:icon(icon-192\.png|icon-512\.png|icon-maskable-512\.png|apple-touch-icon\.png)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
       // The service worker must always be re-checked so an update reaches visitors at once.
       { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }, { key: 'Service-Worker-Allowed', value: '/' }] }
     ];

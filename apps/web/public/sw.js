@@ -5,10 +5,10 @@
  * - Never stores pages, API answers, accounts, bookings or payments, so nothing private is kept on the device
  *   and nobody ever sees a stale price or booking.
  */
-const VERSION = 'cc-v1';
+const VERSION = 'cc-v2';
 const STATIC = 'cc-static-' + VERSION;
 const OFFLINE_URL = '/offline.html';
-const PRECACHE = [OFFLINE_URL, '/images/logo.png', '/icon-192.png'];
+const PRECACHE = [OFFLINE_URL, '/images/logo-small.png', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(STATIC).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Fonts and images that never change: serve from the device, refresh in the background.
-  if (url.pathname.startsWith('/fonts/') || /^\/(icon-|apple-touch-icon)/.test(url.pathname) || url.pathname === '/images/logo.png') {
+  if (url.pathname.startsWith('/fonts/') || /^\/(icon-|apple-touch-icon)/.test(url.pathname) || url.pathname === '/images/logo-small.png') {
     event.respondWith(
       caches.open(STATIC).then((cache) =>
         cache.match(req).then((hit) => {

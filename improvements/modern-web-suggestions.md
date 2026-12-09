@@ -14,7 +14,7 @@ Saved 2026-12-08 from a quick scan of the web app (keyword search, not a full au
 7. Passwordless sign-in: email sign-in links BUILT 2026-12-09 (customers only; see docs/passwordless-sign-in.md). Not done: passkeys, Google and Apple sign-in (need library / developer accounts).
 8. AI assistant: question-and-price assistant BUILT 2026-12-09 (see docs/assistant-setup.md; needs ANTHROPIC_API_KEY on Railway and a privacy-notice line). Not done: booking by free text, policies/FAQ knowledge.
 9. Languages and currencies (Arabic, Chinese, French, Spanish) with hreflang.
-10. Speed polish: page prefetch, view transitions, edge caching for slow-changing pages, Lighthouse and Core Web Vitals check.
+10. Speed polish: CHECKED and tuned 2026-12-09 (static file caching, smaller offline logo; home already fast; see docs/performance-notes.md). Not done: storing home/fleet pages (stale-photo risk), view transitions.
 11. Dark mode (prefers-color-scheme). Low priority.
 
 ## Booking features customers expect
